@@ -1020,6 +1020,7 @@ export default function AssemblyWindow({
                 verificacion={verificacion}
                 problemaActivo={problemaActivo}
                 colorPorEstado={colorPorEstado}
+                onAbrirNudo={(id) => seleccionar(claveNudo(id))}
               />
             </ErrorBoundary>
           )}

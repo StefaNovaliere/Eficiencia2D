@@ -13,11 +13,16 @@ import type {
 import type { Vec3 } from "@/core/types";
 import type { AssemblyWarning } from "@/core/final-pieces";
 import {
+  estadoBaseDePieza,
+  pintaPorZonas,
   segmentosDeProblema,
+  zonasParaPintar,
   type EstadoVerificacion,
   type FocoVerificacion,
   type Verificacion,
+  type ZonaParaPintar,
 } from "@/core/verificacion";
+import { prismaDeZona } from "@/core/zonas-3d";
 import {
   computeSequenceBounds,
   prepareAssemblyPiecesForRender,
@@ -514,6 +519,57 @@ function AssemblyPiece({
   );
 }
 
+/**
+ * El lugar de un problema sobre una pieza (§10): un prisma un poco más grueso
+ * que la placa, con el color de la unión. Tocarlo abre su lugar en la lista.
+ */
+function ZonaDeProblema({
+  zona,
+  espesorM,
+  onAbrir,
+}: {
+  zona: ZonaParaPintar;
+  espesorM: number;
+  onAbrir?: (nudo: number) => void;
+}) {
+  const geometria = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(prismaDeZona(zona.poligono, zona.normal, espesorM), 3),
+    );
+    g.computeVertexNormals();
+    return g;
+  }, [zona.poligono, zona.normal, espesorM]);
+  useEffect(() => () => geometria.dispose(), [geometria]);
+  const abre = zona.nudo != null && onAbrir != null;
+  return (
+    <mesh
+      geometry={geometria}
+      renderOrder={2}
+      onClick={
+        abre
+          ? (e) => {
+              e.stopPropagation();
+              onAbrir!(zona.nudo!);
+            }
+          : undefined
+      }
+      onPointerOver={abre ? () => (document.body.style.cursor = "pointer") : undefined}
+      onPointerOut={abre ? () => (document.body.style.cursor = "") : undefined}
+    >
+      <meshStandardMaterial
+        color={ESTADO_COLOR[zona.estado]}
+        emissive={ESTADO_COLOR[zona.estado]}
+        emissiveIntensity={0.45}
+        polygonOffset
+        polygonOffsetFactor={-2}
+        polygonOffsetUnits={-2}
+      />
+    </mesh>
+  );
+}
+
 function AssemblyScene({
   pieces,
   currentStep,
@@ -521,6 +577,9 @@ function AssemblyScene({
   diag,
   conflictPoints,
   segmentos = [],
+  zonas = [],
+  espesorM = 0,
+  onAbrirNudo,
 }: {
   pieces: AssemblySequencePiece[];
   currentStep: number;
@@ -529,6 +588,11 @@ function AssemblyScene({
   conflictPoints: Vec3[];
   /** Tramos de las uniones del problema seleccionado, coloreados por estado. */
   segmentos?: Array<{ a: Vec3; b: Vec3; estado: EstadoVerificacion }>;
+  /** Lugares de los problemas sobre las piezas (§10). */
+  zonas?: ZonaParaPintar[];
+  /** Espesor de la placa en metros de edificio, para el grosor de las zonas. */
+  espesorM?: number;
+  onAbrirNudo?: (nudo: number) => void;
 }) {
   const dropHeight = diag * DROP_HEIGHT_FACTOR;
 
@@ -564,6 +628,9 @@ function AssemblyScene({
             transparent
           />
         </mesh>
+      ))}
+      {zonas.map((z) => (
+        <ZonaDeProblema key={z.clave} zona={z} espesorM={espesorM} onAbrir={onAbrirNudo} />
       ))}
       {segmentos.map((sg, i) => (
         <Line
@@ -639,6 +706,8 @@ export interface InteractiveAssemblyViewerProps {
   problemaActivo?: FocoVerificacion | null;
   /** Pintar por estado (verde/amarillo/rojo) o dejar el color del MDF. */
   colorPorEstado?: boolean;
+  /** Tocar una zona de problema abre su lugar (`uniones[].nudo`). */
+  onAbrirNudo?: (nudo: number) => void;
   className?: string;
 }
 
@@ -651,6 +720,7 @@ export default function InteractiveAssemblyViewer({
   verificacion,
   problemaActivo = null,
   colorPorEstado = true,
+  onAbrirNudo,
   className = "",
 }: InteractiveAssemblyViewerProps) {
   const [currentStep, setCurrentStep] = useState(0);
@@ -699,6 +769,7 @@ export default function InteractiveAssemblyViewer({
    * pudo verificar, y pintar verde diría algo que no se comprobó.
    */
   const usaVerificacion = verificacion !== undefined;
+  const porZonas = useMemo(() => (verificacion ? pintaPorZonas(verificacion) : false), [verificacion]);
   const pintado = useMemo((): Pintado => {
     const enProblema = problemaActivo ? new Set(problemaActivo.piezas) : null;
     const atenuada = (id: string) => enProblema !== null && !enProblema.has(id);
@@ -710,7 +781,9 @@ export default function InteractiveAssemblyViewer({
           // el de las piezas que importan.
           if (atenuada(id)) return null;
           if (!colorPorEstado && !enProblema?.has(id)) return null;
-          const e = verificacion.piezas.get(id)?.estado;
+          // Con zonas, la pieza va con su estado propio y el problema se pinta
+          // en su lugar (§10); sin zonas, la pieza entera como antes.
+          const e = estadoBaseDePieza(verificacion, id, porZonas);
           return e ? ESTADO_COLOR[e] : null;
         },
         atenuada,
@@ -719,7 +792,7 @@ export default function InteractiveAssemblyViewer({
     const ids = new Set<string>();
     for (const w of warnings ?? []) for (const id of w.pieces) ids.add(id);
     return { color: (id) => (ids.has(id) ? CONFLICT_COLOR : null), atenuada };
-  }, [usaVerificacion, verificacion, colorPorEstado, problemaActivo, warnings]);
+  }, [usaVerificacion, verificacion, porZonas, colorPorEstado, problemaActivo, warnings]);
 
   const conflictPoints = useMemo(() => {
     if (usaVerificacion) return problemaActivo?.punto ? [problemaActivo.punto] : [];
@@ -730,6 +803,21 @@ export default function InteractiveAssemblyViewer({
     () => (verificacion && problemaActivo ? segmentosDeProblema(verificacion, problemaActivo) : []),
     [verificacion, problemaActivo],
   );
+
+  /**
+   * Zonas de problema sobre las piezas que se ven (§10). Con un problema
+   * abierto, sólo las suyas: es lo que hay que mirar. Con el color en MDF y
+   * nada abierto, ninguna: el MDF es para ver la maqueta como va a quedar.
+   */
+  const piezasVisiblesKey = useMemo(() => visiblePieces.map((p) => p.id).join("|"), [visiblePieces]);
+  const zonas = useMemo(() => {
+    if (!verificacion || !porZonas) return [];
+    if (!problemaActivo && !colorPorEstado) return [];
+    return zonasParaPintar(verificacion, {
+      piezas: new Set(piezasVisiblesKey.split("|")),
+      uniones: problemaActivo ? new Set(problemaActivo.uniones) : undefined,
+    });
+  }, [verificacion, porZonas, problemaActivo, colorPorEstado, piezasVisiblesKey]);
 
   // Centro y tamaño de la maqueta ENTERA, fijos para todos los pasos: si
   // dependieran de lo visible, la escena se correría en cada "Siguiente".
@@ -826,6 +914,9 @@ export default function InteractiveAssemblyViewer({
               diag={diag}
               conflictPoints={conflictPoints}
               segmentos={segmentos}
+              zonas={zonas}
+              espesorM={slabThicknessM ?? 0}
+              onAbrirNudo={onAbrirNudo}
             />
           </ConflictContext.Provider>
         </SupportMarksContext.Provider>

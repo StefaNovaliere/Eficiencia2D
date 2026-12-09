@@ -10,6 +10,11 @@ ya lee `resumen`, `piezas`, `problemas` y `uniones` sigue funcionando; va a ver 
 problemas, porque las uniones que sólo se tocan de canto dejaron de contar (§2). Lo nuevo
 es `nudos`, `terminaciones`, `quien` y `decisiones_automaticas`.
 
+**Campos nuevos (sólo se agregan, nada cambia de valor):** `uniones[].nudo`,
+`uniones[].zonas`, `piezas[].estado_propio`, `piezas[].estado_uniones` y
+`piezas[].uniones_con_problema`. Sirven para pintar el LUGAR de cada problema y no la
+pieza entera (§2.5.1, §10). Un front que no los lee sigue funcionando igual.
+
 Un solo cambio de valor: la acción de tipo `escala_mas_fina` ahora se llama
 `cambiar_escala` y puede traer la escala a probar (§3). Si el front tiene un caso para el
 nombre viejo, hay que renombrarlo.
@@ -231,11 +236,19 @@ Clave: etiqueta de la pieza, la misma que `panel_id` en `placements`.
 
 ```json
 "A9": { "grupo": 180, "categoria": "wall", "estado": "no_arma",
-        "uniones": 5, "problemas": 2, "terminaciones": 0 }
+        "uniones": 5, "problemas": 2, "terminaciones": 0,
+        "estado_propio": "ok", "estado_uniones": "no_arma",
+        "uniones_con_problema": [12, 40] }
 ```
 
 - `grupo`: id de grupo. Es la clave de `placements` (como string) y de `groups[].id`.
-- `estado`: el peor de sus uniones. Con esto se pinta la pieza en el visor.
+- `estado`: el peor entre `estado_propio` y `estado_uniones`. Es lo que se usaba para
+  pintar la pieza entera; sigue igual.
+- `estado_propio` (nuevo): el estado de la pieza EN SÍ, sin contar sus uniones. Hoy sólo
+  es `revisar` cuando la pieza es más fina que la placa. Con esto se pinta la pieza (§10).
+- `estado_uniones` (nuevo): el peor estado entre sus uniones.
+- `uniones_con_problema` (nuevo): índices en `uniones` de sus uniones con problema. Cada
+  una trae su `zonas` para pintar el lugar.
 - Un grupo que no aparece acá no tiene pieza propia a esta escala (`absorbed_groups`) o
   está descartado. No pintarlo.
 
@@ -413,6 +426,39 @@ Todas las uniones medidas, incluidas las que encajan. Campos nuevos respecto de 
 - `quien`: `null` si la unión está bien.
 - `segmento`: los extremos del tramo donde ocurre, en el mundo. Dibujarlo como línea
   gruesa del color del estado.
+- `nudo` (nuevo): id del nudo de `nudos` que contiene esta unión, o `null` si está bien o
+  es una terminación. Tocar la zona abre ese nudo.
+- `zonas` (nuevo): el LUGAR de la unión sobre cada una de sus piezas (§2.5.1). Vacía si la
+  unión está bien y no es terminación.
+
+#### 2.5.1 `zonas`: dónde está el problema sobre cada pieza
+
+```json
+"zonas": [
+  { "pieza": "B4", "grupo": 2701, "normal": [0.0, 1.0, 0.0],
+    "poligono": [[528.69, 3.14, -12.3], [529.97, 3.14, -12.3],
+                 [529.97, 3.14, -12.0], [528.69, 3.14, -12.0]] },
+  { "pieza": "A264", "grupo": 2696, "normal": [1.0, 0.0, 0.0],
+    "poligono": [ ... ] }
+]
+```
+
+- Una entrada por pieza de la unión (normalmente dos).
+- `poligono`: puntos `[x, y, z]` en **metros de edificio**, en el mismo marco que `punto`
+  y que `placements` (eje Y arriba). Están sobre el **plano medio** de esa pieza.
+- `normal`: normal unitaria de la pieza. Para dibujar la zona en 3D, extruir el polígono
+  ± espesor/2 a lo largo de `normal` (el espesor de la placa en metros de edificio es
+  `plate_thickness_m × escala`), o dibujarlo apenas por delante de la cara visible.
+- Qué abarca:
+  - placas que se cruzan (`choque`, `luz`, `sin_cubrir`): una franja a lo largo de
+    `segmento`, de medio espesor de placa más la medida del problema a cada lado. Si el
+    segmento es más corto que una placa, se alarga a una placa, centrado, para que se vea;
+  - `superpuestas`: el contorno de lo que las dos placas ocupan a la vez (hasta 64
+    vértices).
+- La zona puede pasarse un poco del contorno de la pieza (en un extremo cubre también el
+  espesor de la vecina). Recortarla con el contorno de la pieza es opcional.
+- Para llevarla a 2D (la plancha): restar `origin` y proyectar sobre `u_axis` y `v_axis`
+  del marco de la pieza en `placements`.
 
 ---
 
@@ -664,6 +710,12 @@ constantes del backend.
 | `warnings` | `/nesting-preview` | Avisos de la generación a esa escala. |
 | `panel_id_by_group` | `/verificacion` (usar éste después de una acción, §0.2); `/recompute` | Calculado a la escala pedida. Las etiquetas cambian con la escala. |
 
+**Campo que dejó de llegar:** `topology.raw_faces_packed` (en `/upload`, `/recompute` y al
+abrir un proyecto). Eran las caras antes del eje y los cortes, la mitad de `/upload` (61 de
+124 MB en un modelo de 560 000 caras), y el front sólo las decodificaba a `rawFaces`, que
+nada lee; `mapTopology` ya toma la falta como `[]`. Las caras del visor siguen en
+`faces_packed`, sin cambios, y `pre_split_face_count` sigue llegando. No hay que tocar nada.
+
 ---
 
 ## 8. Qué construir, en orden
@@ -680,7 +732,9 @@ constantes del backend.
    en cada botón (§3.2).
 5. **Terminaciones** en sección plegada.
 6. **Selector de quién cede** leyendo `decisiones_automaticas` (§4.1).
-7. **Pintar las piezas** del visor general por `piezas[etiqueta].estado`.
+7. **Pintar las piezas** del visor general: la pieza con `piezas[etiqueta].estado_propio`
+   y, encima, las `zonas` de sus `uniones_con_problema` con el color de cada unión (§10).
+   Con un backend viejo (sin `zonas`), pintar como antes con `estado`.
 8. Opcional: la plancha coloreada por estado como índice. Tocar una pieza en la plancha
    abre el primer nudo de `nudos` que la contenga.
 
@@ -702,3 +756,25 @@ constantes del backend.
   escala: a la escala sugerida ese problema deja de existir, pero pueden aparecer otros.
 - Un `listo` dice que las piezas encajan entre sí. No dice que el modelo 3D represente
   bien el edificio.
+
+---
+
+## 10. Para quien desarrolla el front: pintar el lugar y no la pieza
+
+Antes: una losa con 76 uniones y 3 malas salía entera en rojo. Ahora:
+
+```
+para cada pieza p en verificacion.piezas:
+    color_base = color(p.estado_propio ?? p.estado)      # ?? : backend viejo
+    pintar la malla de la pieza con color_base
+    para cada i en (p.uniones_con_problema ?? []):
+        u = verificacion.uniones[i]
+        para cada z en u.zonas si z.pieza == etiqueta de p:
+            dibujar z.poligono extruido ± espesor/2 sobre z.normal, color(u.estado)
+            al tocarlo: abrir el nudo u.nudo (si no es null)
+```
+
+- Los ids de nudo cambian entre pedidos. Para reconocer el mismo nudo después de una
+  acción, comparar sus `grupos`.
+- Las zonas pesan poco: en el modelo grande la respuesta pasa de 1.07 a 1.15 MB.
+- `test_contrato_front.py` fija este contrato.
