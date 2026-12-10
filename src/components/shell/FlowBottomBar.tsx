@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, ArrowRight, BookOpen, ChevronUp, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronUp, Search } from "lucide-react";
 import { useUIStore } from "@/stores/uiStore";
 import CameraNavigationSelect from "@/components/CameraNavigationSelect";
 
@@ -15,7 +15,8 @@ const BAR_H = "3.5rem";
  * - Atrás / Continuar: en todo el flujo (review, nesting, payment).
  * - Navegación de cámara, buscador e instructivo: sólo en /review, donde el
  *   modelo es editable y están las herramientas.
- * - Oculta por completo con el instructivo de armado abierto.
+ * - Visible también en el modo Armado de la revisión: es la misma pantalla
+ *   (ENTREGA_FRONT §7), y desde ahí se pasa a planchas.
  */
 export default function FlowBottomBar() {
   const pathname = usePathname() ?? "";
@@ -25,19 +26,16 @@ export default function FlowBottomBar() {
   const openPalette = useUIStore((s) => s.openPalette);
   const collapsed = useUIStore((s) => s.flowBarCollapsed);
   const toggleFlowBar = useUIStore((s) => s.toggleFlowBar);
-  const instructivoOpen = useUIStore((s) => s.instructivoOpen);
   const isMac =
     typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-  const hidden = instructivoOpen || collapsed;
+  const hidden = collapsed;
 
   useEffect(() => {
     const root = document.documentElement.style;
     root.setProperty("--flow-bar-h", hidden ? "0rem" : BAR_H);
     return () => root.setProperty("--flow-bar-h", BAR_H);
   }, [hidden]);
-
-  if (instructivoOpen) return null;
 
   if (collapsed) {
     return (
@@ -110,17 +108,6 @@ export default function FlowBottomBar() {
       </div>
 
       <div className="flex-1 flex justify-end items-center gap-2 min-w-0">
-        {isEditablePreview && nav.onInstructivo && (
-          <button
-            type="button"
-            onClick={nav.onInstructivo}
-            className="btn btn-ghost btn-sm rounded-xl gap-1.5 border border-base-300/40"
-            title="Ver instructivo de armado"
-          >
-            <BookOpen size={15} />
-            <span className="hidden sm:inline">Instructivo</span>
-          </button>
-        )}
         {nav.onNext && (
           <button
             type="button"

@@ -45,10 +45,10 @@ import { resolveSlabThicknessM } from "@/core/assembly-slab";
 import { buildYieldClipSpecs, type WallWallDecisions } from "@/core/wall-yield-clip";
 import { buildAssemblyDump, logAssemblyDump } from "@/core/assembly-dump";
 import { conEtiquetasDeCorte } from "@/core/assembly-cutset";
+import { liftFaces } from "@/core/assembly-lift";
 import {
   claveNudo,
   esAvisoAberturasCerradas,
-  esAvisoAcetato,
   focoDe,
   gruposDeClave,
   mismaSeleccion,
@@ -59,6 +59,7 @@ import {
   type ResumenVerificacion,
 } from "@/core/verificacion";
 import VerificacionPanel from "@/components/VerificacionPanel";
+import SelectorModo from "@/components/SelectorModo";
 
 /** Espesor del material físico de la maqueta. MDF 3 mm por defecto (futuro:
  *  selector MDF/cartón por proyecto). Se escala por la escala de impresión. */
@@ -392,6 +393,17 @@ export interface AssemblyWindowProps {
    * calcula en segundo plano: se consulta hasta que estén todos.
    */
   onPedirEfectos?: () => Promise<EfectosVerificacion>;
+  /**
+   * La selección es una sola para los dos modos (§7): el grupo seleccionado en
+   * Modelo llega acá, y elegir una pieza acá lo selecciona allá.
+   */
+  grupoSeleccionado?: number | null;
+  onSeleccionarGrupo?: (grupo: number | null) => void;
+  /**
+   * En modo Modelo queda montado y oculto, sin dibujar: volver a Armado no
+   * reconstruye la maqueta (en el modelo grande eran varios segundos).
+   */
+  oculto?: boolean;
 }
 
 export default function AssemblyWindow({
@@ -407,6 +419,9 @@ export default function AssemblyWindow({
   onAplicarAccion,
   onDeshacerAccion,
   onPedirEfectos,
+  grupoSeleccionado = null,
+  onSeleccionarGrupo,
+  oculto = false,
 }: AssemblyWindowProps) {
   const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
   const [view, setView] = useState<"elevations" | "table">("elevations");
@@ -436,14 +451,8 @@ export default function AssemblyWindow({
     [phase1, setDeCorte],
   );
 
-  // Close on Escape
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [onClose]);
+  // Ya no se cierra con Escape: no es una ventana, es el modo Armado de la
+  // revisión (§7). Se cambia de modo con el selector.
 
   // Diagnóstico: si el backend no manda `assembly_steps`, el orden de armado
   // usa un respaldo del front (por eso puede verse "igual que antes").
@@ -596,9 +605,21 @@ export default function AssemblyWindow({
    * diferencia entre una maqueta con ventanas y una sin ventanas.
    */
   const avisoAberturas = avisosTodos.find((w) => esAvisoAberturasCerradas(w)) ?? null;
-  /** §7.1: con los vanos abiertos, qué elementos van en acetato. */
-  const avisoAcetato = avisosTodos.find((w) => esAvisoAcetato(w)) ?? null;
-  const avisos = avisosTodos.filter((w) => w !== avisoAberturas && w !== avisoAcetato);
+  const avisos = avisosTodos.filter((w) => w !== avisoAberturas);
+  /** §7.1: los grupos que van en acetato, de la lista del backend (no del texto del aviso). */
+  const acetato = useMemo(() => nestingData?.acetato ?? [], [nestingData?.acetato]);
+  /** Su malla del modelo, para dibujarlos transparentes en el armado. */
+  const piezasAcetato = useMemo(() => {
+    if (acetato.length === 0) return [];
+    const porId = new Map(phase1.groups.map((g) => [g.id, g]));
+    return acetato.flatMap((id) => {
+      const g = porId.get(id);
+      if (!g) return [];
+      const caras = g.faceIndices.map((i) => phase1.faces[i]).filter(Boolean);
+      const { positions } = liftFaces(caras);
+      return positions.length >= 9 ? [{ id, positions, centro: g.centroid }] : [];
+    });
+  }, [acetato, phase1.groups, phase1.faces]);
 
   /**
    * Etiqueta de un grupo para nombrar sus caras alineadas (§7.2): la de su
@@ -891,9 +912,24 @@ export default function AssemblyWindow({
     );
   }, [assemblyPieces, liftContext]);
 
-  const handleSelectPanel = useCallback((id: string | null) => {
-    setSelectedPanelId(id);
-  }, []);
+  /** Grupo de cada etiqueta de pieza, para compartir la selección con el modo Modelo. */
+  const grupoDeEtiqueta = liftContext.labelToGroupId;
+  const handleSelectPanel = useCallback(
+    (id: string | null) => {
+      setSelectedPanelId(id);
+      onSeleccionarGrupo?.(id ? (grupoDeEtiqueta.get(id) ?? null) : null);
+    },
+    [onSeleccionarGrupo, grupoDeEtiqueta],
+  );
+  // Lo seleccionado en Modelo: su pieza (o la que lo contiene, si está fusionado).
+  useEffect(() => {
+    if (grupoSeleccionado == null) return;
+    const dueño = nestingData?.absorbedGroups?.get(grupoSeleccionado) ?? grupoSeleccionado;
+    const etiqueta = phase1Corte.panelIdByGroup?.[dueño];
+    if (etiqueta) setSelectedPanelId(etiqueta);
+    // Sólo cuando cambia la selección de afuera.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [grupoSeleccionado]);
 
   // ---------------------------------------------------------------------------
   // Render
@@ -901,10 +937,14 @@ export default function AssemblyWindow({
 
   return (
     <div
-      className="fixed inset-0 z-[200] flex flex-col bg-base-100 print:bg-white"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Instructivo de armado"
+      // Deja ver la barra del flujo (Volver / Continuar): es un modo de la
+      // revisión, no una ventana encima.
+      className={`fixed inset-x-0 top-0 z-[200] flex-col bg-base-100 print:bg-white print:bottom-0 ${
+        oculto ? "hidden" : "flex"
+      }`}
+      aria-hidden={oculto}
+      style={{ bottom: "var(--flow-bar-h, 0rem)" }}
+      aria-label="Revisar y armar: modo Armado"
     >
       {/* ── Print styles injected via a <style> tag ─────────────────────── */}
       <style>{`
@@ -919,6 +959,7 @@ export default function AssemblyWindow({
 
       {/* ── Header ──────────────────────────────────────────────────────── */}
       <header className="assembly-no-print flex items-center gap-3 px-5 py-3 border-b border-base-300/40 bg-base-100/95 backdrop-blur shrink-0 z-10">
+        <SelectorModo modo="armado" onCambiar={(m) => m === "modelo" && onClose()} />
         <div className="flex items-center gap-2 text-primary">
           <Package className="w-5 h-5" />
           <span className="font-bold tracking-wide text-base">Instructivo de armado</span>
@@ -947,14 +988,6 @@ export default function AssemblyWindow({
           >
             <Printer className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Imprimir</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm btn-square"
-            onClick={onClose}
-            title="Cerrar (Esc)"
-          >
-            <X className="w-4 h-4" />
           </button>
         </div>
       </header>
@@ -1039,6 +1072,8 @@ export default function AssemblyWindow({
                 pieces={piezasDibujables}
                 viewerSchema={displayData.viewerSchema}
                 slabThicknessM={slabThicknessM}
+                acetato={piezasAcetato}
+                pausado={oculto}
                 warnings={assemblyWarnings}
                 verificacion={verificacion}
                 problemaActivo={problemaActivo}
@@ -1292,9 +1327,10 @@ export default function AssemblyWindow({
               <div className="flex-1 space-y-1.5">
                 <p className="text-[11px] leading-snug text-base-content/80">
                   <b className="font-semibold text-info">Ventanas abiertas.</b>{" "}
-                  {avisoAcetato ??
-                    "Lo que el modelo trae dentro de los vanos se corta aparte, en acetato."}{" "}
-                  Esas piezas no son de MDF: no aparecen en el visor ni en la lista.
+                  {acetato.length > 0
+                    ? `${acetato.length === 1 ? "1 elemento" : `${acetato.length} elementos`} de los vanos (vidrios, carpinterías) se cortan aparte, en acetato.`
+                    : "Lo que el modelo trae dentro de los vanos se corta aparte, en acetato."}{" "}
+                  No son piezas de MDF: en el visor se ven transparentes, en celeste.
                 </p>
                 {onAplicarAccion && (
                   <button

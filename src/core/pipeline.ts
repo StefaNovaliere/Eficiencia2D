@@ -207,6 +207,11 @@ export interface NestingPreviewData {
   absorbedGroups?: Map<number, number>;
   /** Avisos de la generación a esta escala (fusiones automáticas, piezas finas…). */
   warnings?: string[];
+  /**
+   * Grupos que van en acetato (§7.1, con `vanos_abiertos`): sin pieza de MDF.
+   * `undefined` en backends anteriores.
+   */
+  acetato?: number[];
 }
 
 /**

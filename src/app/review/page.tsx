@@ -135,14 +135,8 @@ function ReviewPageContent() {
 
   const handleEditingStateChange = useCallback(
     (snapshot: Parameters<typeof buildReviewEditingPatch>[0]) => {
-      // Mantener el contexto al día (también al borrar).
-      setSavedOverrides(snapshot.overrides);
-      setSavedWallWallDecisions(snapshot.wallWallDecisions);
-      setSavedMarks(snapshot.marks);
-      setSavedUserCuts(snapshot.userCuts);
-      setSavedNotes(snapshot.notes);
-      setSavedMarkLines(snapshot.markLines);
-
+      // El estado ya es el del proyecto (useEstadoRevision): acá sólo se
+      // guarda. Copiarlo de vuelta al proyecto volvía a disparar este efecto.
       const fullPatch = buildReviewEditingPatch(snapshot);
       const patchKey = JSON.stringify(fullPatch);
       if (lastEditingPatchKey.current === patchKey) return;
@@ -151,15 +145,7 @@ function ReviewPageContent() {
       // Autosave periódico (debounce): útil si se corta la luz / se cierra la pestaña.
       queuePatch(fullPatch);
     },
-    [
-      queuePatch,
-      setSavedOverrides,
-      setSavedWallWallDecisions,
-      setSavedMarks,
-      setSavedUserCuts,
-      setSavedNotes,
-      setSavedMarkLines,
-    ],
+    [queuePatch],
   );
 
   useEffect(() => {
@@ -185,6 +171,10 @@ function ReviewPageContent() {
    * instructivo aplicó otras; `null` = está al día.
    */
   const [instructivoAbierto, setInstructivoAbierto] = useState(false);
+  /** Etiquetas de la última verificación y el estado al que corresponden. */
+  const etiquetasVerificadas = useRef<{ firma: string; panelIdByGroup: Record<number, string> } | null>(
+    null,
+  );
   const mergesDeLaTopologia = useRef<string | null>(null);
 
   // Toda edición geométrica (eje, área, fusión, división) re-deriva la
@@ -284,6 +274,17 @@ function ReviewPageContent() {
       })
     ) {
       labeledSignature.current = signature;
+      return;
+    }
+
+    // La última verificación ya trae las etiquetas de este estado: son las
+    // mismas que daría /recompute (CONTRATO_verificacion §0.2), sin los 10 a
+    // 40 s que tarda en un modelo grande. Se aplican sólo las etiquetas.
+    const verificadas = etiquetasVerificadas.current;
+    if (verificadas && verificadas.firma === signature) {
+      labeledSignature.current = signature;
+      labelRefreshSeq.current += 1; // invalida cualquier refresco en vuelo
+      setPhase1Result({ ...phase1Result, panelIdByGroup: verificadas.panelIdByGroup });
       return;
     }
 
@@ -689,6 +690,12 @@ function ReviewPageContent() {
   );
 
   const pedidoInstructivo = useRef(0);
+  const enVuelo = useRef<{ clave: string; promesa: ReturnType<typeof fetchVerificacion> } | null>(null);
+  const ultimaGuia = useRef<{
+    clave: string;
+    grupos: NonNullable<typeof phase1Result>["groups"];
+    guia: ReturnType<typeof buildAssemblyGuideFromTopology>;
+  } | null>(null);
   // El instructivo muestra las piezas tal como se cortan: al abrirlo, al cambiar
   // la escala y después de cada acción se pide `/verificacion` (reporte + piezas
   // recortadas, sin planchas ni caras) y esos contornos se llevan a 3D.
@@ -703,11 +710,32 @@ function ReviewPageContent() {
       for (const o of request.overrides) {
         overridesMap.set(o.groupId, o.newCategory as FaceCategory);
       }
+      // Mismo estado y misma topología que el último pedido (volver de Modelo a
+      // Armado sin tocar nada): la guía es la misma, no se pide ni se rearma.
+      const clave = JSON.stringify(payload);
+      const ultimo = ultimaGuia.current;
+      // La topología cuenta sólo si cambió la geometría (los grupos): cambiar
+      // nada más que las etiquetas no cambia la guía.
+      if (ultimo && ultimo.clave === clave && ultimo.grupos === phase1Result.groups) {
+        return ultimo.guia;
+      }
       const pedido = ++pedidoInstructivo.current;
       try {
-        const datos = await fetchVerificacion(payload, token);
+        // Uno igual ya en camino (dos efectos que piden lo mismo al montar):
+        // se espera ése en vez de mandar otro. En el modelo grande, el primer
+        // pedido tarda casi un minuto en el backend.
+        let promesa = enVuelo.current?.clave === clave ? enVuelo.current.promesa : null;
+        if (!promesa) {
+          promesa = fetchVerificacion(payload, token);
+          const propia = promesa;
+          enVuelo.current = { clave, promesa: propia };
+          void propia.finally(() => {
+            if (enVuelo.current?.promesa === propia) enVuelo.current = null;
+          }).catch(() => {});
+        }
+        const datos = await promesa;
         // Llegó tarde: ya se pidió otro estado y este reporte no le corresponde.
-        if (pedido !== pedidoInstructivo.current) throw new Error("Pedido superado por uno más nuevo.");
+        if (pedido !== pedidoInstructivo.current) throw new PedidoSuperado();
         setInstructivoData(datos);
         // La guía sale del SET DE CORTE: las mismas piezas que el DXF, con
         // los nombres de la plancha. La topología numera distinto (cuenta
@@ -715,13 +743,27 @@ function ReviewPageContent() {
         // cada pieza el contorno y el nombre de otra.
         const setDeCorte = datos.nestingPlacements;
         if (setDeCorte && setDeCorte.size > 0) {
-          return buildAssemblyGuideFromTopology(
+          const guia = buildAssemblyGuideFromTopology(
             conEtiquetasDeCorte(phase1Result, setDeCorte),
             { overrides: overridesMap, setDeCorte },
           );
+          ultimaGuia.current = { clave, grupos: phase1Result.groups, guia };
+          etiquetasVerificadas.current = {
+            firma: topologySignature({
+              overrides: payload.overrides,
+              scaleDenom: payload.scale_denom,
+              wallWallDecisions: payload.wall_wall_decisions,
+            }),
+            panelIdByGroup: Object.fromEntries(
+              [...setDeCorte].map(([g, pl]) => [g, pl.panelId] as const).filter(([, id]) => !!id),
+            ),
+          };
+          return guia;
         }
         throw new Error("El backend no devolvió las piezas recortadas (placements).");
       } catch (err) {
+        // Uno más nuevo ya está en camino: quien pidió éste lo descarta.
+        if (err instanceof PedidoSuperado) throw err;
         console.warn("[instructivo] no se pudo obtener el set de corte.", err);
         // El motivo real (timeout, 500 con su detalle) va al final: sin él
         // no hay forma de saber si conviene reintentar o avisar al backend.
@@ -782,6 +824,13 @@ function ReviewPageContent() {
       openAssemblyInstructivo={openAssemblyInstructivo}
     />
   );
+}
+
+/** Un pedido del instructivo que quedó viejo: llegó otro estado después. No es un error. */
+class PedidoSuperado extends Error {
+  constructor() {
+    super("Pedido superado por uno más nuevo.");
+  }
 }
 
 export default function ReviewPage() {

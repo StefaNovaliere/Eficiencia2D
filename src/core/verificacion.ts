@@ -518,12 +518,13 @@ export function fusionarCaras(
 }
 
 /**
- * El aviso de `warnings` que dice que los elementos de los vanos van en
- * acetato (§7.1, con `vanos_abiertos`). Como el de aberturas cerradas, se
- * reconoce por su texto.
+ * Lista `acetato` de la respuesta (§7.1): ids de grupo que, con las ventanas
+ * abiertas, van en acetato y no tienen pieza de MDF. `undefined` si no vino:
+ * backend anterior.
  */
-export function esAvisoAcetato(aviso: string): boolean {
-  return /archivo de acetato/i.test(aviso);
+export function parseAcetato(raw: unknown): number[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.map((x) => Number(x)).filter((n) => Number.isInteger(n));
 }
 
 /**

@@ -8,7 +8,7 @@ export type FlowStep = "upload" | "review" | "nesting" | "payment";
 
 const STEPS: { key: FlowStep; label: string }[] = [
   { key: "upload", label: "Subir" },
-  { key: "review", label: "Revisión" },
+  { key: "review", label: "Revisar y armar" },
   { key: "nesting", label: "Planchas" },
   { key: "payment", label: "Pago" },
 ];

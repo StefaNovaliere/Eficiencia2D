@@ -26,6 +26,7 @@ import {
   parseNestingPlacements,
 } from "@/core/final-pieces";
 import {
+  parseAcetato,
   parseEfectos,
   parseVerificacion,
   type DecisionPorPar,
@@ -621,7 +622,10 @@ export async function recomputeTopology(
  */
 function camposDelCorte(
   raw: Record<string, unknown>,
-): Pick<NestingPreviewData, "nestingPlacements" | "verificacion" | "absorbedGroups" | "warnings"> {
+): Pick<
+  NestingPreviewData,
+  "nestingPlacements" | "verificacion" | "absorbedGroups" | "warnings" | "acetato"
+> {
   const nestingPlacements = parseNestingPlacements(raw.placements);
   const absorbedGroups = new Map<number, number>();
   for (const [k, v] of Object.entries((raw.absorbed_groups ?? {}) as Record<string, unknown>)) {
@@ -638,6 +642,7 @@ function camposDelCorte(
     warnings: Array.isArray(raw.warnings)
       ? raw.warnings.filter((w: unknown): w is string => typeof w === "string")
       : undefined,
+    acetato: parseAcetato(raw.acetato),
   };
 }
 
