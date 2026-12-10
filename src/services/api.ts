@@ -465,6 +465,25 @@ export interface NestingPreviewPayload {
   /** Refuerzos estructurales (nervios/columnas). Ver CONTRATO_nervios_columnas_backend.md. */
   ribs?: Record<string, unknown>[];
   columns?: Record<string, unknown>[];
+  /** §7.1: vanos abiertos, carpintería en acetato. Se manda sólo en `true`. */
+  vanos_abiertos?: boolean;
+  /** §7.2: con qué cara de su muro va cada placa. Se manda sólo si hay alguna. */
+  caras?: Record<number, "exterior" | "interior">;
+}
+
+/**
+ * Las dos preferencias del §7 tal como van en un pedido: sólo si cambian algo.
+ * Sin ellas el pedido es el de siempre, y el backend lo reconoce como el mismo
+ * estado (responde de memoria).
+ */
+export function opcionesDeArmado(
+  vanosAbiertos: boolean,
+  caras: Record<number, "exterior" | "interior">,
+): Pick<NestingPreviewPayload, "vanos_abiertos" | "caras"> {
+  return {
+    ...(vanosAbiertos ? { vanos_abiertos: true } : {}),
+    ...(Object.keys(caras).length > 0 ? { caras } : {}),
+  };
 }
 
 export interface GenerateRequestPayload {
@@ -505,6 +524,10 @@ export interface GenerateRequestPayload {
   bloquear_si_no_arma?: boolean;
   /** Generar igual aunque no arme: la segunda salida del 409. */
   forzar?: boolean;
+  /** §7.1: con `true`, `/generate` agrega los archivos `Acetato_*`. */
+  vanos_abiertos?: boolean;
+  /** §7.2: con qué cara de su muro va cada placa. */
+  caras?: Record<number, "exterior" | "interior">;
   /** Recortes manuales del usuario (panel-local, metros). Campo reservado: la
    *  herramienta de corte se re-implementará contra el backend. */
   user_cuts?: Record<string, unknown>[];

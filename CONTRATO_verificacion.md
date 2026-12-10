@@ -13,7 +13,9 @@ es `nudos`, `terminaciones`, `quien` y `decisiones_automaticas`.
 **Campos nuevos (sólo se agregan, nada cambia de valor):** `uniones[].nudo`,
 `uniones[].zonas`, `piezas[].estado_propio`, `piezas[].estado_uniones` y
 `piezas[].uniones_con_problema`. Sirven para pintar el LUGAR de cada problema y no la
-pieza entera (§2.5.1, §10). Un front que no los lee sigue funcionando igual.
+pieza entera (§2.5.1, §10). Un front que no los lee sigue funcionando igual. En el pedido,
+dos campos opcionales: `vanos_abiertos` (§7.1) y `caras` (§7.2). Quitado: `/upload` ya no
+manda `topology.raw_faces_packed` (§7).
 
 Un solo cambio de valor: la acción de tipo `escala_mas_fina` ahora se llama
 `cambiar_escala` y puede traer la escala a probar (§3). Si el front tiene un caso para el
@@ -447,8 +449,9 @@ Todas las uniones medidas, incluidas las que encajan. Campos nuevos respecto de 
 - `poligono`: puntos `[x, y, z]` en **metros de edificio**, en el mismo marco que `punto`
   y que `placements` (eje Y arriba). Están sobre el **plano medio** de esa pieza.
 - `normal`: normal unitaria de la pieza. Para dibujar la zona en 3D, extruir el polígono
-  ± espesor/2 a lo largo de `normal` (el espesor de la placa en metros de edificio es
-  `plate_thickness_m × escala`), o dibujarlo apenas por delante de la cara visible.
+  ± espesor/2 a lo largo de `normal`, donde espesor es `plate_thickness_m` tal como
+  llega: ya está en metros de edificio (0.3 a 1:100), no hay que multiplicarlo por la
+  escala. O dibujarlo apenas por delante de la cara visible.
 - Qué abarca:
   - placas que se cruzan (`choque`, `luz`, `sin_cubrir`): una franja a lo largo de
     `segmento`, de medio espesor de placa más la medida del problema a cada lado. Si el
@@ -528,6 +531,7 @@ y `/generate`. Aplicar es fusionar ese objeto con el estado de la revisión y pe
 | `overrides: {"245": "discard"}` | Mezclar en `overrides` (claves: id de grupo como string). |
 | `wall_wall_decisions_by_pair: [{group_a, group_b, yield_group_id}]` | Agregar a la lista; si ya hay una entrada para ese par, reemplazarla. |
 | `scale_denom: 75` | **Nuevo.** Cambiar la escala de la revisión a ese valor. |
+| `caras: {"<grupo>": "exterior" \| "interior"}` | **Nuevo (§7.2).** Fusionar con el mapa que ya haya: la entrada de ese grupo reemplaza a la anterior. |
 
 Tipos de acción:
 
@@ -538,6 +542,7 @@ Tipos de acción:
 | `invertir_cede` | `wall_wall_decisions_by_pair` | Se acorta la otra pieza. **Sólo se ofrece si el backend no lo probó ya**: si no aparece, es que invertir no mejora. |
 | `cambiar_escala` | `scale_denom` o `null` | Con valor: botón "Probar a 1:N". Con `null`: llevar al selector de escala. (En v1 se llamaba `escala_mas_fina`; ya no se emite.) |
 | `revisar_modelo` | `null` | Informativa: mostrar la medida en cm y las piezas. No modifica nada. |
+| `alinear_cara` | `caras` | **Nuevo (§7.2).** La placa de esa pieza pasa a ras de la cara elegida de su muro. Sin efecto previsto: el pedido siguiente tarda como un primer armado. |
 
 Las acciones que llegan son las que **sirven**:
 
@@ -718,6 +723,63 @@ nada lee; `mapTopology` ya toma la falta como `[]`. Las caras del visor siguen e
 
 ---
 
+## 7.1 Preferencia `vanos_abiertos`: la carpintería va en acetato
+
+Campo nuevo y opcional en el pedido de `/verificacion`, `/nesting-preview` y `/generate`:
+
+```json
+{ "file_id": "...", "scale_denom": 100, "vanos_abiertos": true }
+```
+
+- **Sin el campo, o en `false`:** como siempre. Lo que el modelo trae dentro de un vano
+  (vidrio, carpintería, paños) se funde con el muro y el vano sale cerrado. Se avisa en
+  `warnings` ("N abertura(s) salen CERRADAS…").
+- **En `true`:** esos elementos NO se funden. El vano se corta abierto en la pieza de MDF y
+  cada elemento sale aparte, como pieza de **acetato**:
+  - `/generate` agrega `<modelo>_Acetato_corte.dxf/.pdf` y
+    `<modelo>_Acetato_con_referencias.dxf/.pdf`: otro material, planchas propias.
+    Etiquetas `V1`, `V2`…, con el contorno del elemento a escala, sin encastres;
+  - en `warnings` llega "N elemento(s) dentro de vanos… van en el archivo de ACETATO";
+  - esos grupos no tienen pieza de MDF: no figuran en `piezas` del reporte ni en
+    `panel_id_by_group`. El visor puede mostrarlos con otro material, transparente.
+- Si el usuario reclasificó a mano uno de esos grupos (`overrides`), manda lo que eligió.
+- Vanos cuya carpintería viene en el MISMO grupo que el muro siguen cerrados (se avisa).
+- Es una preferencia del proyecto: conviene guardarla con el proyecto y mostrarla como un
+  interruptor ("Ventanas: cerradas / abiertas con carpintería en acetato").
+
+---
+
+## 7.2 Decisión `caras`: con qué cara del muro se alinea una pieza
+
+Campo nuevo y opcional en el pedido de `/verificacion`, `/nesting-preview` y `/generate`:
+
+```json
+{ "file_id": "...", "scale_denom": 100, "caras": { "2378": "exterior" } }
+```
+
+- Por omisión, cada placa va en el MEDIO del espesor de su muro.
+- `"exterior"`: la placa queda a ras de la cara exterior de la fachada y su espesor va
+  hacia adentro. `"interior"`: a ras de la cara del lado del ambiente.
+- Para qué sirve: en una fachada de dos pieles, cada unión en T contra un dintel pide un
+  plano distinto para la misma pieza y no hay uno que cierre todas. El usuario elige qué T
+  cierra; la luz pasa a la otra punta, y el reporte lo muestra.
+- El reporte lo ofrece como acción en los nudos donde sirve (sólo con caras que de verdad
+  mueven la placa):
+
+  ```json
+  { "tipo": "alinear_cara", "etiqueta": "Alinear A158 con su cara exterior",
+    "aplicar": { "caras": { "2378": "exterior" } } }
+  ```
+
+  El front fusiona `aplicar.caras` con su estado (una entrada por grupo; la nueva
+  reemplaza a la anterior) y vuelve a pedir, como con las demás acciones. Para volver al
+  medio, se quita la entrada del grupo.
+- Esta acción NO trae efecto previsto (`/verificacion/efectos`): cambia los planos de todo
+  el armado, como cambiar de escala, y el primer pedido con una elección nueva tarda como
+  un primer armado.
+
+---
+
 ## 8. Qué construir, en orden
 
 0. **Cambiar el pedido de las acciones a `/verificacion` y subir el tiempo de espera a
@@ -770,7 +832,8 @@ para cada pieza p en verificacion.piezas:
     para cada i en (p.uniones_con_problema ?? []):
         u = verificacion.uniones[i]
         para cada z en u.zonas si z.pieza == etiqueta de p:
-            dibujar z.poligono extruido ± espesor/2 sobre z.normal, color(u.estado)
+            dibujar z.poligono extruido ± plate_thickness_m/2 sobre z.normal,
+                color(u.estado)
             al tocarlo: abrir el nudo u.nudo (si no es null)
 ```
 

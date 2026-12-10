@@ -31,6 +31,10 @@ export interface ProjectSavedState {
   page_mode?: PdfPageMode;
   /** Anida paredes y pisos en las mismas planchas. */
   combine_sheets?: boolean;
+  /** §7.1: vanos abiertos, con la carpintería en acetato. */
+  vanos_abiertos?: boolean;
+  /** §7.2: con qué cara de su muro va cada placa, por id de grupo. */
+  caras?: Record<string, "exterior" | "interior">;
 }
 
 export type ProjectStatePatch = Partial<ProjectSavedState>;
@@ -62,6 +66,8 @@ export interface RestoredProjectState {
   combineSheets?: boolean;
   sheetConfig?: SheetConfig;
   axis?: "Y" | "Z";
+  vanosAbiertos?: boolean;
+  caras?: Record<number, "exterior" | "interior">;
 }
 
 export interface ReviewEditingSnapshot {
@@ -176,6 +182,16 @@ export function parseSavedState(raw: unknown): ProjectSavedState | null {
   const combine = o.combine_sheets ?? o.combineSheets;
   if (typeof combine === "boolean") state.combine_sheets = combine;
 
+  if (typeof o.vanos_abiertos === "boolean") state.vanos_abiertos = o.vanos_abiertos;
+
+  const caras = parseRecordOfStrings(o.caras);
+  if (caras) {
+    const validas = Object.entries(caras).filter(
+      (e): e is [string, "exterior" | "interior"] => e[1] === "exterior" || e[1] === "interior",
+    );
+    if (validas.length > 0) state.caras = Object.fromEntries(validas);
+  }
+
   return state;
 }
 
@@ -223,6 +239,12 @@ export function restoreProjectState(raw: unknown): RestoredProjectState | null {
     };
   }
   if (state.axis) restored.axis = state.axis;
+  if (state.vanos_abiertos != null) restored.vanosAbiertos = state.vanos_abiertos;
+  if (state.caras) {
+    restored.caras = Object.fromEntries(
+      Object.entries(state.caras).map(([g, c]) => [Number(g), c]),
+    ) as Record<number, "exterior" | "interior">;
+  }
 
   return restored;
 }

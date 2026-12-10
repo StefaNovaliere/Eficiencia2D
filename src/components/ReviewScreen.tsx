@@ -1,6 +1,6 @@
 "use client";
 
-import type { AplicarAccion } from "@/core/verificacion";
+import { fusionarCaras, type AplicarAccion } from "@/core/verificacion";
 import {
   aplicarDecisionesPorPar,
   automaticasPorPar,
@@ -590,6 +590,10 @@ export default function ReviewScreen({
     setSavedColumns,
     nestingData,
     instructivoData,
+    vanosAbiertos,
+    setVanosAbiertos,
+    caras,
+    setCaras,
     scale,
   } = useProjectContext();
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<number>>(
@@ -2287,6 +2291,8 @@ export default function ReviewScreen({
     decisiones: WallWallDecisions;
     merges: number[][];
     escala: number;
+    caras: typeof caras;
+    vanosAbiertos: boolean;
   } | null>(null);
   const handleAplicarAccion = useCallback(
     async (aplicar: AplicarAccion) => {
@@ -2295,6 +2301,8 @@ export default function ReviewScreen({
         decisiones: new Map(wallWallDecisions),
         merges: merges.map((m) => [...m]),
         escala: scale,
+        caras: { ...caras },
+        vanosAbiertos,
       };
       pushHistory();
       if (aplicar.overrides) {
@@ -2326,6 +2334,10 @@ export default function ReviewScreen({
       }
       // "Probar a 1:N" trae la escala en `aplicar`.
       if (aplicar.scale_denom) onPrintScaleChange(aplicar.scale_denom);
+      // §7.2: "Alinear con su cara…"; `null` la vuelve al medio.
+      if (aplicar.caras) setCaras(fusionarCaras(caras, aplicar.caras));
+      // §7.1: ventanas cerradas / abiertas con acetato.
+      if (aplicar.vanos_abiertos != null) setVanosAbiertos(aplicar.vanos_abiertos);
       setRecargaVerificacion((n) => n + 1);
     },
     [
@@ -2334,6 +2346,10 @@ export default function ReviewScreen({
       wallWallDecisions,
       merges,
       scale,
+      caras,
+      vanosAbiertos,
+      setCaras,
+      setVanosAbiertos,
       phase1.wallWallJoints,
       onMergesDeInstructivo,
       onAddMerge,
@@ -2352,9 +2368,11 @@ export default function ReviewScreen({
       else void onReplaceMerges(previo.merges);
     }
     if (previo.escala !== scale) onPrintScaleChange(previo.escala);
+    setCaras(previo.caras);
+    setVanosAbiertos(previo.vanosAbiertos);
     setRecargaVerificacion((n) => n + 1);
     return true;
-  }, [merges, scale, onMergesDeInstructivo, onReplaceMerges, onPrintScaleChange]);
+  }, [merges, scale, onMergesDeInstructivo, onReplaceMerges, onPrintScaleChange, setCaras, setVanosAbiertos]);
 
   useEffect(() => {
     if (recargaVerificacion === 0 || !assemblyWindowOpen) return;

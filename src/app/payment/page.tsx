@@ -19,6 +19,7 @@ import {
   markLinesForApi,
   ribsForApi,
   columnsForApi,
+  opcionesDeArmado,
   type SplitOperation,
   EnsambleNoArmaError,
 } from "@/services/api";
@@ -198,6 +199,8 @@ function PaymentPageContent() {
     savedMarkLines,
     savedRibs,
     savedColumns,
+    vanosAbiertos,
+    caras,
     scale,
     paper,
     pdfPageMode,
@@ -317,6 +320,7 @@ function PaymentPageContent() {
         // devuelve el reporte. `forzar` es la salida "Generar igual".
         bloquear_si_no_arma: true,
         forzar,
+        ...opcionesDeArmado(vanosAbiertos, caras),
       }, token);
 
       if (!backendRes.zip_base64) {
@@ -370,6 +374,8 @@ function PaymentPageContent() {
     savedMarkLines,
     savedRibs,
     savedColumns,
+    vanosAbiertos,
+    caras,
     triggerDownload,
     setAssemblyGuideData,
     token,

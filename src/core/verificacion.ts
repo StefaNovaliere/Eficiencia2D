@@ -31,12 +31,23 @@ export type Quien = "decidir" | "escala" | "modelo";
  * viajan a `/recompute`, `/nesting-preview` y `/generate`: se guarda tal cual
  * llega (snake_case) para mandarlo de vuelta sin traducir.
  */
+/** Con qué cara de su muro va la placa de una pieza (§7.2). Sin entrada, en el medio. */
+export type CaraDeMuro = "exterior" | "interior";
+
 export interface AplicarAccion {
   /** v2: cambiar la escala de la revisión a este valor. */
   scale_denom?: number;
   merges?: number[][];
   overrides?: Record<string, string>;
   wall_wall_decisions_by_pair?: DecisionPorPar[];
+  /**
+   * §7.2, acción `alinear_cara`: se fusiona con el mapa del proyecto (la
+   * entrada de un grupo reemplaza a la anterior). `null` es del front: quita
+   * la entrada y la placa vuelve al medio.
+   */
+  caras?: Record<string, CaraDeMuro | null>;
+  /** Del front, no del reporte: cambiar la preferencia de vanos (§7.1). */
+  vanos_abiertos?: boolean;
 }
 
 export interface DecisionPorPar {
@@ -478,7 +489,41 @@ function aplicar(v: unknown): AplicarAccion | null {
   if (Array.isArray(o.wall_wall_decisions_by_pair)) {
     out.wall_wall_decisions_by_pair = decisionesPar(o.wall_wall_decisions_by_pair);
   }
+  const caras = rec(o.caras);
+  if (caras) {
+    const validas = Object.entries(caras).filter(
+      (e): e is [string, CaraDeMuro] => e[1] === "exterior" || e[1] === "interior",
+    );
+    if (validas.length > 0) out.caras = Object.fromEntries(validas);
+  }
   return Object.keys(out).length > 0 ? out : null;
+}
+
+/**
+ * Las caras del proyecto con las de una acción (§7.2): la entrada nueva de un
+ * grupo reemplaza a la anterior; `null` la quita.
+ */
+export function fusionarCaras(
+  actuales: Record<number, CaraDeMuro>,
+  nuevas: Record<string, CaraDeMuro | null>,
+): Record<number, CaraDeMuro> {
+  const out: Record<number, CaraDeMuro> = { ...actuales };
+  for (const [k, cara] of Object.entries(nuevas)) {
+    const g = Number(k);
+    if (!Number.isFinite(g)) continue;
+    if (cara === "exterior" || cara === "interior") out[g] = cara;
+    else delete out[g];
+  }
+  return out;
+}
+
+/**
+ * El aviso de `warnings` que dice que los elementos de los vanos van en
+ * acetato (§7.1, con `vanos_abiertos`). Como el de aberturas cerradas, se
+ * reconoce por su texto.
+ */
+export function esAvisoAcetato(aviso: string): boolean {
+  return /archivo de acetato/i.test(aviso);
 }
 
 /**

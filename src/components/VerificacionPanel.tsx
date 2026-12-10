@@ -185,9 +185,15 @@ export default function VerificacionPanel({
         if (a.aplicar) {
           const efecto = a.id ? efectos?.efectos.get(a.id) : undefined;
           // Se está calculando: el backend prevé las acciones "para decidir",
-          // no los cambios de escala.
+          // pero no los cambios de escala ni alinear una cara (§7.2), que
+          // cambian los planos de todo el armado.
           const previendo =
-            !efecto && !!a.id && !!efectos && !efectos.listo && !a.aplicar.scale_denom;
+            !efecto &&
+            !!a.id &&
+            !!efectos &&
+            !efectos.listo &&
+            !a.aplicar.scale_denom &&
+            !a.aplicar.caras;
           // Si una sola acción de este lugar mejora, es la que conviene: se destaca.
           const destacar = efecto?.resultado === "mejora" && unicaQueMejora(acciones) === a.id;
           return (

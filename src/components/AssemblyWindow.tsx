@@ -48,6 +48,7 @@ import { conEtiquetasDeCorte } from "@/core/assembly-cutset";
 import {
   claveNudo,
   esAvisoAberturasCerradas,
+  esAvisoAcetato,
   focoDe,
   gruposDeClave,
   mismaSeleccion,
@@ -356,6 +357,10 @@ function DimensionsTable({
   );
 }
 
+/** Claves de los botones de fuera de la lista, para marcar cuál recalcula. */
+const CLAVE_VANOS = "vanos";
+const CLAVE_CARAS = "cara:";
+
 // ---------------------------------------------------------------------------
 // Main AssemblyWindow component
 // ---------------------------------------------------------------------------
@@ -407,7 +412,7 @@ export default function AssemblyWindow({
   const [view, setView] = useState<"elevations" | "table">("elevations");
   // Reporte y piezas recortadas de `/verificacion`. Se llama `nestingData` en
   // lo que sigue porque tiene la misma forma, sin las planchas.
-  const { instructivoData: nestingData, scale } = useProjectContext();
+  const { instructivoData: nestingData, scale, vanosAbiertos, caras } = useProjectContext();
   // Espesor MDF 3 mm a escala de impresión (fiel a la maqueta física).
   // El backend manda el espesor en metros de edificio junto con la topología
   // fiel; sólo si no viene se deriva de la escala en el front.
@@ -591,7 +596,25 @@ export default function AssemblyWindow({
    * diferencia entre una maqueta con ventanas y una sin ventanas.
    */
   const avisoAberturas = avisosTodos.find((w) => esAvisoAberturasCerradas(w)) ?? null;
-  const avisos = avisoAberturas ? avisosTodos.filter((w) => w !== avisoAberturas) : avisosTodos;
+  /** §7.1: con los vanos abiertos, qué elementos van en acetato. */
+  const avisoAcetato = avisosTodos.find((w) => esAvisoAcetato(w)) ?? null;
+  const avisos = avisosTodos.filter((w) => w !== avisoAberturas && w !== avisoAcetato);
+
+  /**
+   * Etiqueta de un grupo para nombrar sus caras alineadas (§7.2): la de su
+   * pieza; si está dentro de otra, la de ésa.
+   */
+  const etiquetaDeGrupo = useCallback(
+    (g: number): string => {
+      const propia = nestingData?.nestingPlacements?.get(g)?.panelId;
+      if (propia) return propia;
+      const dueño = nestingData?.absorbedGroups?.get(g);
+      const deDueño = dueño != null ? nestingData?.nestingPlacements?.get(dueño)?.panelId : undefined;
+      return deDueño ?? `grupo ${g}`;
+    },
+    [nestingData],
+  );
+  const carasAlineadas = Object.entries(caras).map(([g, cara]) => ({ grupo: Number(g), cara }));
   /** Clave de lo abierto en la lista: `n:<id>` un nudo, `p:<id>` un problema. */
   const [seleccion, setSeleccion] = useState<string | null>(null);
   const [colorPorEstado, setColorPorEstado] = useState(true);
@@ -1227,10 +1250,122 @@ export default function AssemblyWindow({
           {avisoAberturas && (
             <div className="assembly-no-print shrink-0 flex items-start gap-2 border-b border-base-300/30 bg-warning/10 px-3 py-2">
               <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0 mt-0.5" />
-              <span className="text-[11px] leading-snug text-base-content/80">
-                <b className="font-semibold text-warning">Ventanas que salen cerradas.</b>{" "}
-                {avisoAberturas}
+              <div className="flex-1 space-y-1.5">
+                <p className="text-[11px] leading-snug text-base-content/80">
+                  <b className="font-semibold text-warning">Ventanas que salen cerradas.</b>{" "}
+                  {avisoAberturas}
+                </p>
+                {onAplicarAccion && !vanosAbiertos && (
+                  <button
+                    type="button"
+                    disabled={enCurso !== null}
+                    onClick={() =>
+                      void aplicarAccion(
+                        {
+                          tipo: "vanos_abiertos",
+                          etiqueta: "Ventanas abiertas, carpintería en acetato",
+                          aplicar: { vanos_abiertos: true },
+                        },
+                        CLAVE_VANOS,
+                        0,
+                      )
+                    }
+                    className="btn btn-xs btn-outline btn-warning"
+                  >
+                    {enCurso?.clave === CLAVE_VANOS ? (
+                      <span className="inline-flex items-center gap-1">
+                        <span className="loading loading-spinner loading-xs" />
+                        Recalculando…
+                      </span>
+                    ) : (
+                      "Abrirlas: la carpintería va en acetato"
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {vanosAbiertos && (
+            <div className="assembly-no-print shrink-0 flex items-start gap-2 border-b border-base-300/30 bg-info/10 px-3 py-2">
+              <Layers className="w-3.5 h-3.5 text-info shrink-0 mt-0.5" />
+              <div className="flex-1 space-y-1.5">
+                <p className="text-[11px] leading-snug text-base-content/80">
+                  <b className="font-semibold text-info">Ventanas abiertas.</b>{" "}
+                  {avisoAcetato ??
+                    "Lo que el modelo trae dentro de los vanos se corta aparte, en acetato."}{" "}
+                  Esas piezas no son de MDF: no aparecen en el visor ni en la lista.
+                </p>
+                {onAplicarAccion && (
+                  <button
+                    type="button"
+                    disabled={enCurso !== null}
+                    onClick={() =>
+                      void aplicarAccion(
+                        {
+                          tipo: "vanos_abiertos",
+                          etiqueta: "Ventanas cerradas",
+                          aplicar: { vanos_abiertos: false },
+                        },
+                        CLAVE_VANOS,
+                        0,
+                      )
+                    }
+                    className="btn btn-xs btn-ghost"
+                  >
+                    {enCurso?.clave === CLAVE_VANOS ? (
+                      <span className="inline-flex items-center gap-1">
+                        <span className="loading loading-spinner loading-xs" />
+                        Recalculando…
+                      </span>
+                    ) : (
+                      "Volver a cerrarlas"
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {carasAlineadas.length > 0 && (
+            <div className="assembly-no-print shrink-0 flex flex-wrap items-center gap-1.5 border-b border-base-300/30 px-3 py-2">
+              <span
+                className="text-[11px] text-base-content/60"
+                title="Por omisión cada placa va en el medio de su muro"
+              >
+                Placas alineadas a una cara:
               </span>
+              {carasAlineadas.map(({ grupo, cara }) => {
+                const etiqueta = etiquetaDeGrupo(grupo);
+                const clave = `${CLAVE_CARAS}${grupo}`;
+                return (
+                  <button
+                    key={grupo}
+                    type="button"
+                    disabled={enCurso !== null || !onAplicarAccion}
+                    title="Volver a ponerla en el medio de su muro"
+                    onClick={() =>
+                      void aplicarAccion(
+                        {
+                          tipo: "alinear_cara",
+                          etiqueta: `Volver ${etiqueta} al medio`,
+                          aplicar: { caras: { [grupo]: null } },
+                        },
+                        clave,
+                        0,
+                      )
+                    }
+                    className="btn btn-xs btn-ghost gap-1 font-mono"
+                  >
+                    {enCurso?.clave === clave ? (
+                      <span className="loading loading-spinner loading-xs" />
+                    ) : (
+                      <X className="w-3 h-3" />
+                    )}
+                    {etiqueta} · {cara}
+                  </button>
+                );
+              })}
             </div>
           )}
 
