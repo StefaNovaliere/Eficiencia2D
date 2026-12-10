@@ -749,6 +749,8 @@ export interface InteractiveAssemblyViewerProps {
    * mundo. No es MDF: se dibuja transparente y rotulado.
    */
   acetato?: Array<{ id: number; positions: number[]; centro: Vec3 }>;
+  /** Montado pero sin dibujar (el modo Modelo está a la vista). */
+  pausado?: boolean;
   className?: string;
 }
 
@@ -763,6 +765,7 @@ export default function InteractiveAssemblyViewer({
   colorPorEstado = true,
   onAbrirNudo,
   acetato = [],
+  pausado = false,
   className = "",
 }: InteractiveAssemblyViewerProps) {
   const [currentStep, setCurrentStep] = useState(0);
@@ -774,8 +777,12 @@ export default function InteractiveAssemblyViewer({
   );
   const piecesKey = useMemo(() => pieces.map((p) => p.id).join("|"), [pieces]);
 
+  // Se arranca con la maqueta completa: en el modo Armado lo primero que se
+  // ve es si arma (ENTREGA_FRONT §7). El paso a paso sigue con Anterior.
   useEffect(() => {
-    setCurrentStep(0);
+    setCurrentStep(Math.max(steps.length - 1, 0));
+    // `steps` cambia con su clave.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepsKey, piecesKey]);
 
   const renderPieces = useMemo(() => {
@@ -913,6 +920,7 @@ export default function InteractiveAssemblyViewer({
     <div className={`relative w-full h-full overflow-hidden bg-[#1a1d24] ${className}`}>
       <Canvas
         className="absolute inset-0"
+        frameloop={pausado ? "never" : "always"}
         shadows
         camera={{
           position: [camDist * 0.75, camDist * 0.65, camDist * 0.75],

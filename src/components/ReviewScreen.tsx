@@ -2,6 +2,7 @@
 
 import { fusionarCaras, type AplicarAccion } from "@/core/verificacion";
 import { useEstadoRevision } from "@/hooks/useEstadoRevision";
+import SelectorModo, { type ModoRevision } from "@/components/SelectorModo";
 import {
   aplicarDecisionesPorPar,
   automaticasPorPar,
@@ -760,7 +761,22 @@ export default function ReviewScreen({
   const [assemblyData, setAssemblyData] = useState<import("@/services/api").AssemblyPreviewData | null>(null);
   const [assemblyLoading, setAssemblyLoading] = useState(false);
   const [assemblyError, setAssemblyError] = useState<string | null>(null);
-  const [assemblyWindowOpen, setAssemblyWindowOpen] = useState(false);
+  /**
+   * "Revisar y armar" (ENTREGA_FRONT §7): una pantalla, dos modos. Se entra en
+   * Armado —lo primero que se ve es si la maqueta arma— y se baja a Modelo sólo
+   * si hace falta. El instructivo ya no es una ventana aparte: es el modo
+   * Armado de esta misma pantalla, con el mismo estado de revisión.
+   */
+  const [modo, setModo] = useState<ModoRevision>(() => (onRequestAssemblyPreview ? "armado" : "modelo"));
+  const assemblyWindowOpen = modo === "armado";
+  /** El modo Armado se monta la primera vez que se abre y después queda montado. */
+  const [armadoMontado, setArmadoMontado] = useState(false);
+  useEffect(() => {
+    if (assemblyWindowOpen) setArmadoMontado(true);
+  }, [assemblyWindowOpen]);
+  const setAssemblyWindowOpen = useCallback((abierto: boolean) => setModo(abierto ? "armado" : "modelo"), []);
+  /** Antes de pasar a planchas con una maqueta que no arma (§7.3): se avisa una vez. */
+  const [avisoNoArma, setAvisoNoArma] = useState(false);
   const setInstructivoOpen = useUIStore((s) => s.setInstructivoOpen);
   useEffect(() => {
     setInstructivoOpen(assemblyWindowOpen);
@@ -1840,6 +1856,21 @@ export default function ReviewScreen({
     [measureLabelScale],
   );
 
+  /**
+   * Pasar a planchas. Si la última verificación dice que no arma, se avisa
+   * antes (§7.3): el freno del backend (`bloquear_si_no_arma`) llega recién al
+   * generar, y para entonces ya se eligieron planchas.
+   */
+  const veredictoActual = instructivoData?.verificacion?.veredicto;
+  const pedirConfirmar = useCallback(() => {
+    if (veredictoActual === "no_arma") {
+      setAvisoNoArma(true);
+      return;
+    }
+    handleConfirmRef.current();
+  }, [veredictoActual]);
+  const handleConfirmRef = useRef<() => void>(() => {});
+
   const handleConfirm = useCallback(() => {
     const result: ClassificationOverride[] = [];
     for (const [groupId, newCategory] of overrides.entries()) {
@@ -1847,6 +1878,7 @@ export default function ReviewScreen({
     }
     onConfirm(result, wallWallDecisions, [...markGroupIds], userCuts, groupNotes);
   }, [overrides, wallWallDecisions, markGroupIds, userCuts, groupNotes, onConfirm]);
+  handleConfirmRef.current = handleConfirm;
 
   const handleBack = useCallback(() => {
     if (isSavingOnExit) return;
@@ -1878,14 +1910,13 @@ export default function ReviewScreen({
     onBack: handleBack,
     backBusy: isSavingOnExit,
     nextLabel: "Continuar",
-    onNext: handleConfirm,
+    onNext: pedirConfirmar,
     canNext: !isGenerating && !isSavingOnExit,
     nextBusy: isGenerating,
     hint:
       overrides.size > 0
         ? `${overrides.size} clasificación${overrides.size !== 1 ? "es" : ""} modificada${overrides.size !== 1 ? "s" : ""}`
         : undefined,
-    onInstructivo: onRequestAssemblyPreview ? () => setAssemblyWindowOpen(true) : undefined,
   });
 
   // Stats (per effective category).
@@ -2797,6 +2828,9 @@ export default function ReviewScreen({
               <aside data-tour="inspector" className="relative w-full h-full flex flex-col border-t md:border-t-0 md:border-r border-base-300/40 e2d-cyber-panel">
           <div className="px-4 pt-4 pb-3 border-b border-base-300/30 shrink-0 bg-base-100/80 text-primary font-semibold tracking-widest">
             <StepIndicator current="review" variant="compact" />
+            {onRequestAssemblyPreview && (
+              <SelectorModo modo={modo} onCambiar={setModo} className="mt-3 font-normal tracking-normal" />
+            )}
           </div>
 
           {bulkActionNotice && (
@@ -3859,7 +3893,11 @@ export default function ReviewScreen({
         )}
         <Panel className="relative overflow-hidden flex-1">
           <div className="w-full h-full relative overflow-hidden e2d-canvas-clean" data-tour="viewer-3d" ref={viewerAreaRef}>
+        {/* Un solo visor dibujando a la vez (§7): en Armado el del modelo queda
+            montado pero quieto, y oculto para que sus rótulos no asomen. */}
+        <div className="contents" style={{ visibility: modo === "modelo" ? "visible" : "hidden" }}>
         <ModelViewer
+          pausado={modo !== "modelo"}
           faces={phase1.faces}
           groups={displayGroups}
           projectionGroups={phase1.groups}
@@ -3903,6 +3941,7 @@ export default function ReviewScreen({
           angleDraft={angleDraft}
           angleMeasures={angleMeasures}
         />
+        </div>
 
         <CutToolOverlay
           active={cutToolMode}
@@ -4306,8 +4345,9 @@ export default function ReviewScreen({
       )}
 
       {/* Assembly window overlay */}
-      {(assemblyWindowOpen && (onRequestAssemblyPreview || assemblyGuideData)) && (
+      {(armadoMontado && (onRequestAssemblyPreview || assemblyGuideData)) && (
         <AssemblyWindow
+          oculto={!assemblyWindowOpen}
           data={assemblyData}
           loading={assemblyLoading}
           error={assemblyError}
@@ -4319,10 +4359,51 @@ export default function ReviewScreen({
           onAplicarAccion={handleAplicarAccion}
           onDeshacerAccion={handleDeshacerAccion}
           onPedirEfectos={pedirEfectos}
+          grupoSeleccionado={selectedGroupIds.size === 1 ? [...selectedGroupIds][0] : null}
+          onSeleccionarGrupo={(g) => setSelectedGroupIds(g == null ? new Set() : new Set([g]))}
         />
       )}
 
       
+
+      {avisoNoArma && (
+        <dialog className="modal modal-open" aria-label="La maqueta no arma">
+          <div className="modal-box max-w-md rounded-2xl">
+            <h3 className="font-bold text-base text-error">La maqueta todavía no arma</h3>
+            <p className="mt-2 text-sm text-base-content/70">
+              {(() => {
+                const r = instructivoData?.verificacion?.resumen;
+                if (!r) return "Hay uniones donde las piezas se pisan o no se tocan.";
+                const lugares = r.nudos === 1 ? "1 lugar" : `${r.nudos} lugares`;
+                const uniones = r.unionesNoArma === 1 ? "1 unión" : `${r.unionesNoArma} uniones`;
+                return `${uniones} no arman, en ${lugares} para mirar. Si pasás igual, las planchas salen con esas piezas tal cual.`;
+              })()}
+            </p>
+            <div className="modal-action">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setAvisoNoArma(false);
+                  handleConfirmRef.current();
+                }}
+              >
+                Pasar a planchas igual
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  setAvisoNoArma(false);
+                  setModo("armado");
+                }}
+              >
+                Revisar en Armado
+              </button>
+            </div>
+          </div>
+        </dialog>
+      )}
 
       {bulkSimilarModal && (
         <dialog className="modal modal-open">

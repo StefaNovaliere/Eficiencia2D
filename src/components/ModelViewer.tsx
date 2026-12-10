@@ -3088,6 +3088,8 @@ export interface ModelViewerProps {
    * Grupos que van en acetato (CONTRATO_verificacion §7.1, con las ventanas
    * abiertas): no son de MDF. Se dibujan aparte, transparentes y rotulados.
    */
+  /** Montado pero sin dibujar (el otro modo de la revisión está a la vista). */
+  pausado?: boolean;
   acetatoGroupIds?: Set<number>;
   /** Plano de sección (corte) para ver el interior. */
   section?: SectionState | null;
@@ -3137,6 +3139,7 @@ export default function ModelViewer({
   flexSpecs = EMPTY_FLEX,
   cameraCommand = null,
   xray = false,
+  pausado = false,
   acetatoGroupIds = EMPTY_ACETATO,
   section = null,
   walkMode = false,
@@ -3206,6 +3209,7 @@ export default function ModelViewer({
 
   return (
     <Canvas
+      frameloop={pausado ? "never" : "always"}
       camera={{
         position: [camDist * 0.9, camDist * 0.6, camDist * 0.9],
         fov: 50,
