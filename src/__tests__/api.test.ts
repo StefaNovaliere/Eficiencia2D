@@ -203,6 +203,29 @@ describe("recomputeTopology", () => {
   });
 });
 
+describe("topología sin raw_faces_packed (CONTRATO_verificacion §7)", () => {
+  it("se carga igual: las caras del visor salen de faces_packed", async () => {
+    const { raw_faces_packed: _sin, ...topo } = minimalTopology();
+    mockFetch.mockResolvedValueOnce(jsonResponse({ topology: { ...topo, pre_split_face_count: 7 } }));
+    const r = await recomputeTopology(
+      buildRecomputePayload({
+        fileId: "abc",
+        originalFilename: "demo.obj",
+        axis: "Y",
+        minAreaM2: 1,
+        merges: [],
+        splits: [],
+        overrides: {},
+        scaleDenom: 100,
+        wallWallDecisions: {},
+      }),
+    );
+    expect(r.faces).toHaveLength(1);
+    expect(r.rawFaces).toEqual([]);
+    expect(r.preSplitFaceCount).toBe(7);
+  });
+});
+
 describe("overridesToRecord", () => {
   it("convierte la lista del front al mapa que espera el backend", () => {
     expect(

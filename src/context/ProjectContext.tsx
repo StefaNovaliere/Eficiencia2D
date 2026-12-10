@@ -17,6 +17,7 @@ import type { Rib, Column } from "@/core/reinforcements";
 import type { FlexSpec } from "@/core/flex-bending";
 import type { AssemblyPreviewData } from "@/services/api";
 import type { RestoredProjectState } from "@/services/project-state";
+import type { CaraDeMuro } from "@/core/verificacion";
 
 interface PersistedSession {
   fileName: string;
@@ -82,6 +83,12 @@ interface ProjectContextType {
    */
   instructivoData: InstructivoData | null;
   setInstructivoData: (data: InstructivoData | null) => void;
+  /** §7.1: vanos abiertos, con la carpintería en acetato. Preferencia del proyecto. */
+  vanosAbiertos: boolean;
+  setVanosAbiertos: (v: boolean) => void;
+  /** §7.2: con qué cara de su muro va cada placa, por id de grupo. Sin entrada, en el medio. */
+  caras: Record<number, CaraDeMuro>;
+  setCaras: (c: Record<number, CaraDeMuro>) => void;
   sheetConfig: SheetConfig;
   setSheetConfig: (config: SheetConfig) => void;
   savedOverrides: ClassificationOverride[];
@@ -131,6 +138,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [phase1Result, setPhase1Result] = useState<Phase1Result | null>(null);
   const [nestingData, setNestingData] = useState<NestingPreviewData | null>(null);
   const [instructivoData, setInstructivoData] = useState<InstructivoData | null>(null);
+  const [vanosAbiertos, setVanosAbiertos] = useState(false);
+  const [caras, setCaras] = useState<Record<number, CaraDeMuro>>({});
   const [savedOverrides, setSavedOverrides] = useState<ClassificationOverride[]>([]);
   const [savedWallWallDecisions, setSavedWallWallDecisions] = useState<Map<number, number>>(new Map());
   const [savedMerges, setSavedMerges] = useState<number[][]>([]);
@@ -248,6 +257,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     if (restored.pdfPageMode != null) setPdfPageMode(restored.pdfPageMode);
     if (restored.combineSheets != null) setCombineSheets(restored.combineSheets);
     if (restored.sheetConfig != null) setSheetConfig(restored.sheetConfig);
+    if (restored.vanosAbiertos != null) setVanosAbiertos(restored.vanosAbiertos);
+    if (restored.caras != null) setCaras(restored.caras);
   }, []);
 
   const resetProject = useCallback(() => {
@@ -264,6 +275,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     setPhase1Result(null);
     setNestingData(null);
     setInstructivoData(null);
+    setVanosAbiertos(false);
+    setCaras({});
     setSavedOverrides([]);
     setSavedWallWallDecisions(new Map());
     setSavedMerges([]);
@@ -297,6 +310,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         phase1Result, setPhase1Result,
         nestingData, setNestingData,
         instructivoData, setInstructivoData,
+        vanosAbiertos, setVanosAbiertos,
+        caras, setCaras,
         sheetConfig, setSheetConfig,
         savedOverrides, setSavedOverrides,
         savedWallWallDecisions, setSavedWallWallDecisions,

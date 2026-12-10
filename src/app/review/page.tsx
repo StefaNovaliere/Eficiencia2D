@@ -14,6 +14,7 @@ import {
   recomputeTopology,
   fetchNestingPreview,
   fetchVerificacion,
+  opcionesDeArmado,
   fetchEfectosVerificacion,
   type NestingPreviewPayload,
   userCutsForApi,
@@ -85,6 +86,8 @@ function ReviewPageContent() {
     combineSheets,
     setNestingData,
     setInstructivoData,
+    vanosAbiertos,
+    caras,
     isLoadingSession,
     resetProject,
   } = useProjectContext();
@@ -494,6 +497,7 @@ function ReviewPageContent() {
           mark_lines: markLinesForApi(savedMarkLines),
           ribs: ribsForApi(savedRibs),
           columns: columnsForApi(savedColumns),
+          ...opcionesDeArmado(vanosAbiertos, caras),
         }, token);
         setNestingData(nesting);
         if (token && fileId) {
@@ -539,6 +543,8 @@ function ReviewPageContent() {
       paper,
       pdfPageMode,
       combineSheets,
+      vanosAbiertos,
+      caras,
       setSavedOverrides,
       setSavedWallWallDecisions,
       setSavedMarks,
@@ -603,6 +609,27 @@ function ReviewPageContent() {
   );
 
   /**
+   * Ventanas y caras (§7.1, §7.2) son del proyecto: se guardan cuando cambian.
+   * La primera pasada es la carga del proyecto, no un cambio.
+   */
+  const armadoGuardado = useRef<string | null>(null);
+  useEffect(() => {
+    const clave = JSON.stringify({ vanosAbiertos, caras });
+    if (armadoGuardado.current === null || isLoadingSession) {
+      armadoGuardado.current = clave;
+      return;
+    }
+    if (armadoGuardado.current === clave) return;
+    armadoGuardado.current = clave;
+    if (token && fileId) {
+      queuePatch({
+        vanos_abiertos: vanosAbiertos,
+        caras: Object.fromEntries(Object.entries(caras).map(([g, c]) => [String(g), c])),
+      });
+    }
+  }, [vanosAbiertos, caras, isLoadingSession, token, fileId, queuePatch]);
+
+  /**
    * Cuerpo de `/verificacion` y `/verificacion/efectos`: el mismo que
    * `/nesting-preview`, con el estado actual de la revisión.
    */
@@ -638,6 +665,7 @@ function ReviewPageContent() {
         mark_lines: markLinesForApi(savedMarkLines),
         ribs: ribsForApi(savedRibs),
         columns: columnsForApi(savedColumns),
+        ...opcionesDeArmado(vanosAbiertos, caras),
       };
     },
     [
@@ -655,6 +683,8 @@ function ReviewPageContent() {
       scale,
       paper,
       pdfPageMode,
+      vanosAbiertos,
+      caras,
     ],
   );
 

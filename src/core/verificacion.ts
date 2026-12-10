@@ -31,12 +31,23 @@ export type Quien = "decidir" | "escala" | "modelo";
  * viajan a `/recompute`, `/nesting-preview` y `/generate`: se guarda tal cual
  * llega (snake_case) para mandarlo de vuelta sin traducir.
  */
+/** Con qué cara de su muro va la placa de una pieza (§7.2). Sin entrada, en el medio. */
+export type CaraDeMuro = "exterior" | "interior";
+
 export interface AplicarAccion {
   /** v2: cambiar la escala de la revisión a este valor. */
   scale_denom?: number;
   merges?: number[][];
   overrides?: Record<string, string>;
   wall_wall_decisions_by_pair?: DecisionPorPar[];
+  /**
+   * §7.2, acción `alinear_cara`: se fusiona con el mapa del proyecto (la
+   * entrada de un grupo reemplaza a la anterior). `null` es del front: quita
+   * la entrada y la placa vuelve al medio.
+   */
+  caras?: Record<string, CaraDeMuro | null>;
+  /** Del front, no del reporte: cambiar la preferencia de vanos (§7.1). */
+  vanos_abiertos?: boolean;
 }
 
 export interface DecisionPorPar {
@@ -189,15 +200,40 @@ export interface UnionVerificacion {
   segmento: [Vec3, Vec3] | null;  /** v2: `true` sólo en `sin_cubrir` (avisos de terminación). */
   terminacion: boolean;
   quien: Quien | null;
+  /** Nudo que la contiene; `null` si está bien o es una terminación. */
+  nudo: number | null;
+  /** Dónde está sobre cada pieza (§2.5.1). Vacío si está bien o en backends anteriores. */
+  zonas: ZonaUnion[];
 }
 
 export interface PiezaVerificacion {
   grupo: number;
   categoria: string;
+  /** El peor entre el estado propio y el de sus uniones: la pieza entera. */
   estado: EstadoVerificacion;
   uniones: number;
   problemas: number;
   terminaciones: number;
+  /**
+   * El estado de la pieza EN SÍ, sin sus uniones (§2.1): hoy sólo `revisar`
+   * cuando es más fina que la placa. `null` en backends anteriores.
+   */
+  estadoPropio: EstadoVerificacion | null;
+  /** El peor de sus uniones. `null` en backends anteriores. */
+  estadoUniones: EstadoVerificacion | null;
+  /** Ids en `uniones` de las que tienen problema. Vacío en backends anteriores. */
+  unionesConProblema: number[];
+}
+
+/**
+ * El lugar de una unión sobre una de sus piezas (§2.5.1): un polígono sobre el
+ * plano medio de la pieza, en metros de edificio y en el marco del mundo.
+ */
+export interface ZonaUnion {
+  pieza: string;
+  grupo: number;
+  normal: Vec3;
+  poligono: Vec3[];
 }
 
 export interface ResumenVerificacion {
@@ -339,6 +375,31 @@ function acciones(v: unknown): AccionProblema[] {
     }));
 }
 
+/** Un punto `[x, y, z]` (así llegan los polígonos de las zonas) o `{x, y, z}`. */
+function punto3(v: unknown): Vec3 | null {
+  if (Array.isArray(v) && v.length >= 3) {
+    const [x, y, z] = v.map((n) => Number(n));
+    return [x, y, z].every(Number.isFinite) ? { x, y, z } : null;
+  }
+  return vec(v);
+}
+
+function zonas(v: unknown): ZonaUnion[] {
+  const out: ZonaUnion[] = [];
+  for (const val of Array.isArray(v) ? v : []) {
+    const z = rec(val);
+    if (!z) continue;
+    const normal = punto3(z.normal);
+    const poligono = (Array.isArray(z.poligono) ? z.poligono : [])
+      .map(punto3)
+      .filter((p): p is Vec3 => p !== null);
+    // Sin normal o con menos de tres puntos no hay superficie que pintar.
+    if (!normal || poligono.length < 3) continue;
+    out.push({ pieza: str(z.pieza), grupo: num(z.grupo, NaN), normal, poligono });
+  }
+  return out;
+}
+
 function detalle(v: unknown): DetalleNudo | null {
   const d = rec(v);
   if (!d) return null;
@@ -428,7 +489,41 @@ function aplicar(v: unknown): AplicarAccion | null {
   if (Array.isArray(o.wall_wall_decisions_by_pair)) {
     out.wall_wall_decisions_by_pair = decisionesPar(o.wall_wall_decisions_by_pair);
   }
+  const caras = rec(o.caras);
+  if (caras) {
+    const validas = Object.entries(caras).filter(
+      (e): e is [string, CaraDeMuro] => e[1] === "exterior" || e[1] === "interior",
+    );
+    if (validas.length > 0) out.caras = Object.fromEntries(validas);
+  }
   return Object.keys(out).length > 0 ? out : null;
+}
+
+/**
+ * Las caras del proyecto con las de una acción (§7.2): la entrada nueva de un
+ * grupo reemplaza a la anterior; `null` la quita.
+ */
+export function fusionarCaras(
+  actuales: Record<number, CaraDeMuro>,
+  nuevas: Record<string, CaraDeMuro | null>,
+): Record<number, CaraDeMuro> {
+  const out: Record<number, CaraDeMuro> = { ...actuales };
+  for (const [k, cara] of Object.entries(nuevas)) {
+    const g = Number(k);
+    if (!Number.isFinite(g)) continue;
+    if (cara === "exterior" || cara === "interior") out[g] = cara;
+    else delete out[g];
+  }
+  return out;
+}
+
+/**
+ * El aviso de `warnings` que dice que los elementos de los vanos van en
+ * acetato (§7.1, con `vanos_abiertos`). Como el de aberturas cerradas, se
+ * reconoce por su texto.
+ */
+export function esAvisoAcetato(aviso: string): boolean {
+  return /archivo de acetato/i.test(aviso);
 }
 
 /**
@@ -454,6 +549,9 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       uniones: num(p.uniones),
       problemas: num(p.problemas),
       terminaciones: num(p.terminaciones),
+      estadoPropio: p.estado_propio == null ? null : estado(p.estado_propio),
+      estadoUniones: p.estado_uniones == null ? null : estado(p.estado_uniones),
+      unionesConProblema: numeros(p.uniones_con_problema),
     });
   }
 
@@ -518,6 +616,8 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       segmento: seg.length === 2 && seg[0] && seg[1] ? [seg[0], seg[1]] : null,
       terminacion: u.terminacion === true,
       quien: quien(u.quien),
+      nudo: u.nudo == null || !Number.isFinite(Number(u.nudo)) ? null : Number(u.nudo),
+      zonas: zonas(u.zonas),
     });
   }
 
@@ -756,4 +856,72 @@ export function parseEfectos(raw: unknown): EfectosVerificacion | undefined {
  */
 export function esAvisoAberturasCerradas(aviso: string): boolean {
   return /abertura\(s\) salen cerradas/i.test(aviso);
+}
+
+/**
+ * ¿El backend manda dónde está cada problema? Con `zonas` se pinta el LUGAR y
+ * la pieza con su estado propio (§10); sin ellas, la pieza entera como antes.
+ */
+export function pintaPorZonas(v: Verificacion): boolean {
+  for (const u of v.uniones.values()) if (u.zonas.length > 0) return true;
+  return false;
+}
+
+/**
+ * Color de base de una pieza (§10). Con zonas, su estado propio: una losa con
+ * 76 uniones y 3 malas ya no sale entera en rojo, el rojo va en la zona. Sin
+ * zonas (backend anterior), el estado de siempre.
+ */
+export function estadoBaseDePieza(
+  v: Verificacion,
+  etiqueta: string,
+  porZonas = pintaPorZonas(v),
+): EstadoVerificacion | null {
+  const p = v.piezas.get(etiqueta);
+  if (!p) return null;
+  return porZonas ? (p.estadoPropio ?? p.estado) : p.estado;
+}
+
+/** Una zona lista para dibujar: dónde, de qué color y qué nudo abre. */
+export interface ZonaParaPintar {
+  clave: string;
+  pieza: string;
+  union: number;
+  estado: EstadoVerificacion;
+  nudo: number | null;
+  normal: Vec3;
+  poligono: Vec3[];
+}
+
+/**
+ * Las zonas de problema de cada pieza (§10): para cada pieza, las zonas de sus
+ * `uniones_con_problema` que caen sobre ella, con el color de la unión.
+ * `piezas` restringe a las que se ven; `uniones`, a las de un problema abierto.
+ */
+export function zonasParaPintar(
+  v: Verificacion,
+  opts: { piezas?: Set<string>; uniones?: Set<number> } = {},
+): ZonaParaPintar[] {
+  const out: ZonaParaPintar[] = [];
+  for (const [etiqueta, p] of v.piezas) {
+    if (opts.piezas && !opts.piezas.has(etiqueta)) continue;
+    for (const id of p.unionesConProblema) {
+      if (opts.uniones && !opts.uniones.has(id)) continue;
+      const u = v.uniones.get(id);
+      if (!u || u.terminacion) continue;
+      u.zonas.forEach((z, i) => {
+        if (z.pieza !== etiqueta) return;
+        out.push({
+          clave: `${id}:${etiqueta}:${i}`,
+          pieza: etiqueta,
+          union: id,
+          estado: u.estado,
+          nudo: u.nudo,
+          normal: z.normal,
+          poligono: z.poligono,
+        });
+      });
+    }
+  }
+  return out;
 }
