@@ -135,14 +135,8 @@ function ReviewPageContent() {
 
   const handleEditingStateChange = useCallback(
     (snapshot: Parameters<typeof buildReviewEditingPatch>[0]) => {
-      // Mantener el contexto al día (también al borrar).
-      setSavedOverrides(snapshot.overrides);
-      setSavedWallWallDecisions(snapshot.wallWallDecisions);
-      setSavedMarks(snapshot.marks);
-      setSavedUserCuts(snapshot.userCuts);
-      setSavedNotes(snapshot.notes);
-      setSavedMarkLines(snapshot.markLines);
-
+      // El estado ya es el del proyecto (useEstadoRevision): acá sólo se
+      // guarda. Copiarlo de vuelta al proyecto volvía a disparar este efecto.
       const fullPatch = buildReviewEditingPatch(snapshot);
       const patchKey = JSON.stringify(fullPatch);
       if (lastEditingPatchKey.current === patchKey) return;
@@ -151,15 +145,7 @@ function ReviewPageContent() {
       // Autosave periódico (debounce): útil si se corta la luz / se cierra la pestaña.
       queuePatch(fullPatch);
     },
-    [
-      queuePatch,
-      setSavedOverrides,
-      setSavedWallWallDecisions,
-      setSavedMarks,
-      setSavedUserCuts,
-      setSavedNotes,
-      setSavedMarkLines,
-    ],
+    [queuePatch],
   );
 
   useEffect(() => {

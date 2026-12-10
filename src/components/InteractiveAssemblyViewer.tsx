@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Grid, Line, OrbitControls } from "@react-three/drei";
+import { Grid, Html, Line, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import gsap from "gsap";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -570,6 +570,37 @@ function ZonaDeProblema({
   );
 }
 
+/** Acetato (§7.1): la malla del modelo, celeste y transparente, rotulada. */
+function PiezaAcetato({ positions, centro }: { positions: number[]; centro: Vec3 }) {
+  const geometria = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    g.computeVertexNormals();
+    return g;
+  }, [positions]);
+  useEffect(() => () => geometria.dispose(), [geometria]);
+  return (
+    <group>
+      <mesh geometry={geometria} renderOrder={1}>
+        <meshStandardMaterial
+          color={0x7dd3fc}
+          transparent
+          opacity={0.35}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+          roughness={0.1}
+          metalness={0.2}
+        />
+      </mesh>
+      <Html position={[centro.x, centro.y, centro.z]} center style={{ pointerEvents: "none" }} zIndexRange={[50, 0]}>
+        <div className="px-1 py-px rounded text-[10px] font-semibold bg-sky-500/80 text-white whitespace-nowrap">
+          Acetato
+        </div>
+      </Html>
+    </group>
+  );
+}
+
 function AssemblyScene({
   pieces,
   currentStep,
@@ -580,6 +611,7 @@ function AssemblyScene({
   zonas = [],
   espesorM = 0,
   onAbrirNudo,
+  acetato = [],
 }: {
   pieces: AssemblySequencePiece[];
   currentStep: number;
@@ -593,6 +625,7 @@ function AssemblyScene({
   /** Espesor de la placa en metros de edificio, para el grosor de las zonas. */
   espesorM?: number;
   onAbrirNudo?: (nudo: number) => void;
+  acetato?: Array<{ id: number; positions: number[]; centro: Vec3 }>;
 }) {
   const dropHeight = diag * DROP_HEIGHT_FACTOR;
 
@@ -628,6 +661,9 @@ function AssemblyScene({
             transparent
           />
         </mesh>
+      ))}
+      {acetato.map((a) => (
+        <PiezaAcetato key={`acetato-${a.id}`} positions={a.positions} centro={a.centro} />
       ))}
       {zonas.map((z) => (
         <ZonaDeProblema key={z.clave} zona={z} espesorM={espesorM} onAbrir={onAbrirNudo} />
@@ -708,6 +744,11 @@ export interface InteractiveAssemblyViewerProps {
   colorPorEstado?: boolean;
   /** Tocar una zona de problema abre su lugar (`uniones[].nudo`). */
   onAbrirNudo?: (nudo: number) => void;
+  /**
+   * Lo que va en acetato (§7.1): la malla del modelo de cada grupo, en el
+   * mundo. No es MDF: se dibuja transparente y rotulado.
+   */
+  acetato?: Array<{ id: number; positions: number[]; centro: Vec3 }>;
   className?: string;
 }
 
@@ -721,6 +762,7 @@ export default function InteractiveAssemblyViewer({
   problemaActivo = null,
   colorPorEstado = true,
   onAbrirNudo,
+  acetato = [],
   className = "",
 }: InteractiveAssemblyViewerProps) {
   const [currentStep, setCurrentStep] = useState(0);
@@ -917,6 +959,7 @@ export default function InteractiveAssemblyViewer({
               zonas={zonas}
               espesorM={slabThicknessM ?? 0}
               onAbrirNudo={onAbrirNudo}
+              acetato={problemaActivo?.soloEstas ? [] : acetato}
             />
           </ConflictContext.Provider>
         </SupportMarksContext.Provider>

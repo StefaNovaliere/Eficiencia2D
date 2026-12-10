@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  esAvisoAcetato,
   esAvisoAberturasCerradas,
   fusionarCaras,
+  parseAcetato,
   parseVerificacion,
 } from "@/core/verificacion";
 import { opcionesDeArmado } from "@/services/api";
@@ -66,16 +66,25 @@ describe("qué va en el pedido", () => {
   });
 });
 
-describe("avisos de ventanas (§0.4, §7.1)", () => {
-  const cerradas =
-    "5 abertura(s) salen CERRADAS: el modelo tiene algo dentro del vano (vidrios, carpinterías, paños) y eso ocupa la misma placa que el muro.";
-  // Texto real del backend con vanos_abiertos: true (demo.obj, 1:100).
-  const acetato =
-    "5 elemento(s) dentro de vanos (vidrios, carpinterías) no se cortan en MDF: el vano sale abierto y esos elementos van en el archivo de ACETATO. Pared Vertical - Norte #188";
+describe("acetato (§7.1)", () => {
+  it("la lista de grupos sale de la respuesta, no del texto del aviso", () => {
+    // Respuesta real de /verificacion con vanos_abiertos (demo.obj, 1:100).
+    expect(parseAcetato([188, 189, 190, 192, 211])).toEqual([188, 189, 190, 192, 211]);
+    expect(parseAcetato([])).toEqual([]);
+  });
 
-  it("cada aviso se reconoce y no se confunde con el otro", () => {
-    expect([esAvisoAberturasCerradas(cerradas), esAvisoAcetato(cerradas)]).toEqual([true, false]);
-    expect([esAvisoAberturasCerradas(acetato), esAvisoAcetato(acetato)]).toEqual([false, true]);
+  it("un backend que no la manda no inventa nada", () => {
+    expect(parseAcetato(undefined)).toBeUndefined();
+    expect(parseAcetato("188")).toBeUndefined();
+    expect(parseAcetato([188, "x", 1.5])).toEqual([188]);
+  });
+
+  it("el aviso de ventanas cerradas sigue reconociéndose (§0.4)", () => {
+    expect(
+      esAvisoAberturasCerradas(
+        "5 abertura(s) salen CERRADAS: el modelo tiene algo dentro del vano (vidrios, carpinterías, paños)",
+      ),
+    ).toBe(true);
   });
 });
 

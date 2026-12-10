@@ -41,6 +41,8 @@ interface PersistedSession {
   columns?: Column[];
   pageMode?: PdfPageMode;
   combineSheets?: boolean;
+  vanosAbiertos?: boolean;
+  caras?: Record<number, CaraDeMuro>;
 }
 
 const SESSION_KEY = "e2d_pending_session";
@@ -193,6 +195,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       setSavedRibs(parsed.ribs ?? []);
       setSavedColumns(parsed.columns ?? []);
       setSavedFlex(parsed.flex ?? []);
+      setVanosAbiertos(parsed.vanosAbiertos ?? false);
+      setCaras(parsed.caras ?? {});
 
       if (!parsed.phase1Result) {
         sessionStorage.removeItem(SESSION_KEY);
@@ -231,12 +235,25 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         ribs: savedRibs,
         columns: savedColumns,
         flex: savedFlex,
+        vanosAbiertos,
+        caras,
       };
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(persisted));
     } catch {
       // Storage full
     }
-  }, [file, fileId, previewObj, phase1Result, projectFileName, scale, paper, pdfPageMode, combineSheets, minAreaM2, sheetConfig, savedOverrides, savedWallWallDecisions, savedMerges, savedSplits, savedMarks, savedUserCuts, savedNotes, savedFlex, savedMarkLines, savedRibs, savedColumns]);
+  }, [file, fileId, previewObj, phase1Result, projectFileName, scale, paper, pdfPageMode, combineSheets, minAreaM2, sheetConfig, savedOverrides, savedWallWallDecisions, savedMerges, savedSplits, savedMarks, savedUserCuts, savedNotes, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, caras]);
+
+  /**
+   * Cada cambio queda en la sesión del navegador, no sólo al pasar a planchas:
+   * recargar la revisión tiene que mostrar lo mismo que antes de recargar
+   * (ENTREGA_FRONT §6.3). Con un respiro, para no serializar en cada clic.
+   */
+  useEffect(() => {
+    if (isLoadingSession) return;
+    const t = setTimeout(() => void persistSession(), 600);
+    return () => clearTimeout(t);
+  }, [persistSession, isLoadingSession]);
 
   const applyRestoredState = useCallback((restored: RestoredProjectState) => {
     if (restored.projectFileName != null) setProjectFileName(restored.projectFileName);

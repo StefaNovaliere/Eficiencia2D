@@ -45,10 +45,10 @@ import { resolveSlabThicknessM } from "@/core/assembly-slab";
 import { buildYieldClipSpecs, type WallWallDecisions } from "@/core/wall-yield-clip";
 import { buildAssemblyDump, logAssemblyDump } from "@/core/assembly-dump";
 import { conEtiquetasDeCorte } from "@/core/assembly-cutset";
+import { liftFaces } from "@/core/assembly-lift";
 import {
   claveNudo,
   esAvisoAberturasCerradas,
-  esAvisoAcetato,
   focoDe,
   gruposDeClave,
   mismaSeleccion,
@@ -596,9 +596,21 @@ export default function AssemblyWindow({
    * diferencia entre una maqueta con ventanas y una sin ventanas.
    */
   const avisoAberturas = avisosTodos.find((w) => esAvisoAberturasCerradas(w)) ?? null;
-  /** §7.1: con los vanos abiertos, qué elementos van en acetato. */
-  const avisoAcetato = avisosTodos.find((w) => esAvisoAcetato(w)) ?? null;
-  const avisos = avisosTodos.filter((w) => w !== avisoAberturas && w !== avisoAcetato);
+  const avisos = avisosTodos.filter((w) => w !== avisoAberturas);
+  /** §7.1: los grupos que van en acetato, de la lista del backend (no del texto del aviso). */
+  const acetato = useMemo(() => nestingData?.acetato ?? [], [nestingData?.acetato]);
+  /** Su malla del modelo, para dibujarlos transparentes en el armado. */
+  const piezasAcetato = useMemo(() => {
+    if (acetato.length === 0) return [];
+    const porId = new Map(phase1.groups.map((g) => [g.id, g]));
+    return acetato.flatMap((id) => {
+      const g = porId.get(id);
+      if (!g) return [];
+      const caras = g.faceIndices.map((i) => phase1.faces[i]).filter(Boolean);
+      const { positions } = liftFaces(caras);
+      return positions.length >= 9 ? [{ id, positions, centro: g.centroid }] : [];
+    });
+  }, [acetato, phase1.groups, phase1.faces]);
 
   /**
    * Etiqueta de un grupo para nombrar sus caras alineadas (§7.2): la de su
@@ -1039,6 +1051,7 @@ export default function AssemblyWindow({
                 pieces={piezasDibujables}
                 viewerSchema={displayData.viewerSchema}
                 slabThicknessM={slabThicknessM}
+                acetato={piezasAcetato}
                 warnings={assemblyWarnings}
                 verificacion={verificacion}
                 problemaActivo={problemaActivo}
@@ -1292,9 +1305,10 @@ export default function AssemblyWindow({
               <div className="flex-1 space-y-1.5">
                 <p className="text-[11px] leading-snug text-base-content/80">
                   <b className="font-semibold text-info">Ventanas abiertas.</b>{" "}
-                  {avisoAcetato ??
-                    "Lo que el modelo trae dentro de los vanos se corta aparte, en acetato."}{" "}
-                  Esas piezas no son de MDF: no aparecen en el visor ni en la lista.
+                  {acetato.length > 0
+                    ? `${acetato.length === 1 ? "1 elemento" : `${acetato.length} elementos`} de los vanos (vidrios, carpinterías) se cortan aparte, en acetato.`
+                    : "Lo que el modelo trae dentro de los vanos se corta aparte, en acetato."}{" "}
+                  No son piezas de MDF: en el visor se ven transparentes, en celeste.
                 </p>
                 {onAplicarAccion && (
                   <button

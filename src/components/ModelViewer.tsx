@@ -97,6 +97,18 @@ function makeMaterial(hex: string, opacity: number): THREE.MeshStandardMaterial 
   });
 }
 
+const EMPTY_ACETATO = new Set<number>();
+/** Acetato: celeste translúcido, sin tapar lo de atrás. */
+const MATERIAL_ACETATO = new THREE.MeshStandardMaterial({
+  color: 0x7dd3fc,
+  transparent: true,
+  opacity: 0.35,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  roughness: 0.1,
+  metalness: 0.2,
+});
+
 export interface ViewerMaterials {
   normal: Record<FaceCategory, THREE.MeshStandardMaterial>;
   solid: Record<FaceCategory, THREE.MeshStandardMaterial>;
@@ -1645,6 +1657,11 @@ interface SceneProps {
   cameraCommand?: CameraCommand | null;
   /** Rayos X: paredes translúcidas para ver piezas internas. */
   xray?: boolean;
+  /**
+   * Grupos que van en acetato (CONTRATO_verificacion §7.1, con las ventanas
+   * abiertas): no son de MDF. Se dibujan aparte, transparentes y rotulados.
+   */
+  acetatoGroupIds?: Set<number>;
   /** Plano de sección (corte) para ver el interior. */
   section?: SectionState | null;
   /** Ref compartido con las herramientas: plano de sección activo (mundo). */
@@ -1710,6 +1727,7 @@ function Scene({
   flexSpecs = EMPTY_FLEX,
   cameraCommand = null,
   xray = false,
+  acetatoGroupIds = EMPTY_ACETATO,
   section = null,
   walkMode = false,
   userCuts = [],
@@ -1760,6 +1778,21 @@ function Scene({
     };
   }, [faces]);
 
+  // El acetato no va en las mallas de su categoría: se dibuja aparte.
+  const ocultosOAcetato = useMemo(() => {
+    if (acetatoGroupIds.size === 0) return hiddenGroupIds;
+    return new Set([...hiddenGroupIds, ...acetatoGroupIds]);
+  }, [hiddenGroupIds, acetatoGroupIds]);
+
+  const piezasAcetato = useMemo(
+    () =>
+      groups
+        .filter((g) => acetatoGroupIds.has(g.id) && !hiddenGroupIds.has(g.id))
+        .map((g) => ({ group: g, geometry: buildSelectedGeometry(faces, g.faceIndices) })),
+    [groups, faces, acetatoGroupIds, hiddenGroupIds],
+  );
+  useEffect(() => () => piezasAcetato.forEach((p) => p.geometry.dispose()), [piezasAcetato]);
+
   // Merged geometries — rebuilt when categories or overrides change.
   const mergedMeshes = useMemo(
     () =>
@@ -1767,7 +1800,7 @@ function Scene({
         faces,
         groups,
         categoryOverrides,
-        hiddenGroupIds,
+        ocultosOAcetato,
         derivedCutTriangles,
         derivedPanelPolys,
         projectionGroups,
@@ -1778,7 +1811,7 @@ function Scene({
       faces,
       groups,
       categoryOverrides,
-      hiddenGroupIds,
+      ocultosOAcetato,
       derivedCutTriangles,
       derivedPanelPolys,
       projectionGroups,
@@ -2222,6 +2255,30 @@ function Scene({
             />
           );
         })}
+
+        {piezasAcetato.map(({ group, geometry }) => (
+          <group key={`acetato-${group.id}`}>
+            <mesh
+              geometry={geometry}
+              material={MATERIAL_ACETATO}
+              renderOrder={1}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectGroup(group.id);
+              }}
+            />
+            <Html
+              position={[group.centroid.x, group.centroid.y, group.centroid.z]}
+              center
+              style={{ pointerEvents: "none" }}
+              zIndexRange={[50, 0]}
+            >
+              <div className="px-1 py-px rounded text-[10px] font-semibold bg-sky-500/80 text-white whitespace-nowrap">
+                Acetato
+              </div>
+            </Html>
+          </group>
+        ))}
 
         {(selectedGeometry && (selectedGroups.length > 0 || (mergeMemberFaceIndices?.length ?? 0) > 0)) && (
           <>
@@ -3027,6 +3084,11 @@ export interface ModelViewerProps {
   cameraCommand?: CameraCommand | null;
   /** Rayos X: paredes translúcidas para ver piezas internas. */
   xray?: boolean;
+  /**
+   * Grupos que van en acetato (CONTRATO_verificacion §7.1, con las ventanas
+   * abiertas): no son de MDF. Se dibujan aparte, transparentes y rotulados.
+   */
+  acetatoGroupIds?: Set<number>;
   /** Plano de sección (corte) para ver el interior. */
   section?: SectionState | null;
   /** Modo caminar/volar (primera persona) en lugar de órbita. */
@@ -3075,6 +3137,7 @@ export default function ModelViewer({
   flexSpecs = EMPTY_FLEX,
   cameraCommand = null,
   xray = false,
+  acetatoGroupIds = EMPTY_ACETATO,
   section = null,
   walkMode = false,
   userCuts = [],
@@ -3189,6 +3252,7 @@ export default function ModelViewer({
         flexSpecs={flexSpecs}
         cameraCommand={cameraCommand}
         xray={xray}
+        acetatoGroupIds={acetatoGroupIds}
         section={section}
         walkMode={walkMode}
         userCuts={userCuts}
