@@ -31,6 +31,13 @@ import {
 } from "@/services/planCheckout";
 import { aceptarTerminos } from "@/services/users";
 
+/**
+ * Pago DESACTIVADO (pruebas): con `NEXT_PUBLIC_PAGO_DESACTIVADO=1` en `.env.local`, el último
+ * paso no pide sesión, términos ni pago: muestra la verificación y un botón que genera y
+ * descarga directo. Sin la variable, todo sigue como siempre (pasarela de Mercado Pago).
+ */
+const PAGO_DESACTIVADO = process.env.NEXT_PUBLIC_PAGO_DESACTIVADO === "1";
+
 function overridesToRecord(
   overrides: { groupId: number; newCategory: string }[],
 ): Record<number, string> {
@@ -532,6 +539,42 @@ function PaymentPageContent() {
                 Continuar igual
               </button>
             </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (PAGO_DESACTIVADO) {
+    return (
+      <div className="flex flex-col min-h-screen items-center justify-center p-4">
+        {error && (
+          <div className="alert alert-error shadow-lg mb-6 max-w-md w-full">
+            <span>{error}</span>
+          </div>
+        )}
+        <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-md">
+          <div className="card-body gap-4">
+            {verificacionPrevia !== undefined && (
+              <div className="rounded-xl border border-base-300/50 overflow-hidden">
+                <VerificacionPanel verificacion={verificacionPrevia} soloNoArma />
+              </div>
+            )}
+            <h2 className="text-2xl font-bold text-center">Descargá tus planos</h2>
+            <p className="text-sm text-base-content/70 text-center">
+              Planos de corte en DXF + PDF. Pago desactivado (modo de prueba).
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary w-full"
+              onClick={() => void proceedToGeneration()}
+            >
+              Descargar planos
+            </button>
+            <button type="button" className="btn btn-ghost w-full" onClick={handlePaymentCancel}>
+              Volver
+            </button>
+            <ProbetaCard token={token} />
           </div>
         </div>
       </div>
