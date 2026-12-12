@@ -224,7 +224,6 @@ function PaymentPageContent() {
   const [planCheckoutReady, setPlanCheckoutReady] = useState(!fromPlan);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState("");
-  const [guidePdfMissing, setGuidePdfMissing] = useState(false);
   const [download, setDownload] = useState<{ url: string; name: string } | null>(null);
   /**
    * Verificación del backend (CONTRATO_verificacion.md §5). `bloqueo`: el 409 de
@@ -287,7 +286,6 @@ function PaymentPageContent() {
     setIsGenerating(true);
     setError("");
     setBloqueo(null);
-    setGuidePdfMissing(false);
 
     const stem =
       file?.name.replace(/\.[^.]+$/, "") ??
@@ -334,11 +332,8 @@ function PaymentPageContent() {
         throw new Error("El backend no devolvió el archivo ZIP.");
       }
 
-      const hasAssemblyGuide = backendRes.generated_files.some((name) =>
-        name.toLowerCase().includes("guia_ensamble"),
-      );
-      setGuidePdfMissing(!hasAssemblyGuide);
-
+      // El backend ya no arma guia_ensamble.pdf (desde junio): el instructivo es el
+      // interactivo. Antes acá se avisaba "la guía falló al generarse" en cada descarga.
       const guideJson = await extractAssemblyGuideFromZip(backendRes.zip_base64);
       setAssemblyGuideData(guideJson);
 
@@ -436,15 +431,6 @@ function PaymentPageContent() {
               Si la descarga no comenzó, podés volver a bajarla. También podés ver
               el instructivo interactivo de ensamble.
             </p>
-            {guidePdfMissing && (
-              <div className="alert alert-warning text-sm text-left w-full">
-                <span>
-                  El ZIP no incluye <strong>guia_ensamble.pdf</strong>. La guía falló
-                  al generarse — revisá los logs del servidor o usá el instructivo
-                  interactivo.
-                </span>
-              </div>
-            )}
             <button
               type="button"
               className="btn btn-primary w-full gap-2 mt-2"
