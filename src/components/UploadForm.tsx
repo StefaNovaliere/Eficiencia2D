@@ -11,6 +11,10 @@ import { useProjectContext } from "@/context/ProjectContext";
 import { openUserProject, type UserProject } from "@/services/projects";
 import { restoreProjectState, savedStateNeedsRecompute } from "@/services/project-state";
 
+// El demo es la casa que se cortó en láser y encajó entera en el primer armado real
+// (escala 1:50, MDF de 3 mm). Ver public/demo/README.md.
+const DEMO_NOMBRE = "casa_moderna.obj";
+
 export default function UploadForm() {
   const router = useRouter();
   const { token } = useAuth();
@@ -106,10 +110,10 @@ export default function UploadForm() {
       }
       const textContent = await res.text();
       
-      const backendRes = await uploadDemoObj(textContent, "demo.obj", token);
-      
-      setFile(new File([textContent], "demo.obj", { type: "text/plain" }));
-      setProjectFileName("demo.obj");
+      const backendRes = await uploadDemoObj(textContent, DEMO_NOMBRE, token);
+
+      setFile(new File([textContent], DEMO_NOMBRE, { type: "text/plain" }));
+      setProjectFileName(DEMO_NOMBRE);
       setFileId(backendRes.file_id);
       setPhase1Result(backendRes.topology);
       setPreviewObj(backendRes.preview_obj);
