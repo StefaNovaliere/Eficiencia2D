@@ -14,6 +14,9 @@ import { restoreProjectState, savedStateNeedsRecompute } from "@/services/projec
 // El demo es la casa que se cortó en láser y encajó entera en el primer armado real
 // (escala 1:50, MDF de 3 mm). Ver public/demo/README.md.
 const DEMO_NOMBRE = "casa_moderna.obj";
+// La casa está pensada para 1:50: ahí verifica 31/31. A 1:100 (el valor por omisión
+// del selector) marca 2 uniones que no arman, así que el demo fija su escala.
+const DEMO_ESCALA = 50;
 
 export default function UploadForm() {
   const router = useRouter();
@@ -112,6 +115,7 @@ export default function UploadForm() {
       
       const backendRes = await uploadDemoObj(textContent, DEMO_NOMBRE, token);
 
+      setScale(DEMO_ESCALA);
       setFile(new File([textContent], DEMO_NOMBRE, { type: "text/plain" }));
       setProjectFileName(DEMO_NOMBRE);
       setFileId(backendRes.file_id);
