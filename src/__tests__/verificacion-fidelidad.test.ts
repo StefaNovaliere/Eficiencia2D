@@ -13,10 +13,11 @@ import {
   titularVerificacion,
 } from "@/core/verificacion";
 import { explicacionVeredicto } from "@/components/VerificacionPanel";
-// Reportes REALES del backend (compute_verificacion de Eficiencia2D-back, 16/12),
-// a 1:100, de sus casas de prueba.
+// Reportes REALES del backend (compute_verificacion de Eficiencia2D-back, main
+// 0087f62), a 1:100: dos casas de prueba y el caso `techo_un_agua_hundido_40cm`
+// de modelos_raros.py.
 import curva from "./fixtures/verificacion-casa-curva-100.json";
-import cuatroAguas from "./fixtures/verificacion-casa-cuatro-aguas-100.json";
+import techoHundido from "./fixtures/verificacion-techo-hundido-100.json";
 import dosPlantas from "./fixtures/verificacion-casa-dos-plantas-100.json";
 
 // ENTREGA_FRONT §6.1 a §6.5 y CONTRATO_verificacion §2 "Estados", §2.3, §2.7, §2.8.
@@ -54,7 +55,7 @@ describe("sin_verificar (§6.3)", () => {
   });
 
   it("el titular cuenta las verificadas y aparte las sin verificar", () => {
-    expect(titularVerificacion(v)).toMatch(/^33 de 38 piezas verificadas · 3 sin verificar/);
+    expect(titularVerificacion(v)).toMatch(/^34 de 38 piezas verificadas · 3 sin verificar/);
   });
 
   it("cada una llega como un problema sin nudo, con su acción de descartar", () => {
@@ -66,11 +67,13 @@ describe("sin_verificar (§6.3)", () => {
 });
 
 describe("pieza_partida (§6.4)", () => {
-  const v = parseVerificacion(cuatroAguas)!;
+  const v = parseVerificacion(techoHundido)!;
   const partidas = v.problemas.filter((p) => p.tipo === "pieza_partida");
 
   it("llega como problema no_arma sin nudo, con la pieza partida en rojo", () => {
-    expect(partidas).toHaveLength(4);
+    expect(partidas).toHaveLength(1);
+    expect(partidas[0].piezaComun).toBe("A1");
+    expect(partidas[0].partes).toBe(2);
     for (const p of partidas) {
       expect(p.estado).toBe("no_arma");
       expect(p.partes).toBeGreaterThan(1);
@@ -78,13 +81,14 @@ describe("pieza_partida (§6.4)", () => {
       expect(v.piezas.get(p.piezaComun!)!.estadoPropio).toBe("no_arma");
       expect(estadoBaseDePieza(v, p.piezaComun!, true)).toBe("no_arma");
     }
-    expect(problemasSinNudo(v).filter((p) => p.tipo === "pieza_partida")).toHaveLength(4);
+    expect(problemasSinNudo(v).filter((p) => p.tipo === "pieza_partida")).toHaveLength(1);
   });
 
   it("el veredicto no_arma se explica aunque no haya ninguna unión en rojo", () => {
     expect(v.veredicto).toBe("no_arma");
     expect(v.resumen.unionesNoArma).toBe(0);
-    expect(explicacionVeredicto(v)).toMatch(/ranuras/);
+    expect(v.resumen.nudos).toBe(0);
+    expect(explicacionVeredicto(v)).toBe("Hay una pieza que sus propias ranuras cortan en pedazos.");
   });
 
   it("al tocarla se ven la pieza y las que la cruzan", () => {
@@ -136,12 +140,11 @@ describe("faltantes (§6.1, §6.2)", () => {
   });
 
   it("un listo que baja a revisar sólo por faltantes o piezas sin verificar dice por qué", () => {
-    const sinPartidas = parseVerificacion({
-      ...curva,
-      veredicto: "revisar",
-      problemas: curva.problemas.filter((p) => p.tipo !== "pieza_partida"),
-    })!;
-    expect(explicacionVeredicto(sinPartidas)).toBe(
+    // La casa curva da "revisar" sin ningún nudo: sólo por esto.
+    const v2 = parseVerificacion(curva)!;
+    expect(v2.veredicto).toBe("revisar");
+    expect(v2.resumen.nudos).toBe(0);
+    expect(explicacionVeredicto(v2)).toBe(
       "Las uniones encajan, pero 5 partes del modelo no quedaron en ninguna pieza y 3 piezas no tienen ninguna unión medida.",
     );
   });
