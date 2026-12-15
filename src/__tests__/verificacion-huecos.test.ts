@@ -54,6 +54,8 @@ describe("huecos que quedan en la maqueta (§2.6)", () => {
       punto: { x: 5.699, y: 0.432, z: 0.765 },
       uniones: [],
       soloEstas: true,
+      gruposModelo: [],
+      tono: null,
     });
     expect(focoDe(v, claveHueco(99))).toBeNull();
   });

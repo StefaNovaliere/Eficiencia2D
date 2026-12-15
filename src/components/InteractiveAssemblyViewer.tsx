@@ -17,6 +17,7 @@ import {
   pintaPorZonas,
   segmentosDeProblema,
   zonasParaPintar,
+  type EstadoPieza,
   type EstadoVerificacion,
   type FocoVerificacion,
   type Verificacion,
@@ -44,11 +45,15 @@ const CONFLICT_COLOR = 0xef4444; // piezas que choca el chequeo de ensamble
 /** Muestra/oculta las marcas de apoyo rojas en el instructivo. */
 const SupportMarksContext = createContext(false);
 /** Colores por estado de la verificación (ver CONTRATO_verificacion.md). */
-const ESTADO_COLOR: Record<EstadoVerificacion, number> = {
+const ESTADO_COLOR: Record<EstadoPieza, number> = {
   ok: 0x22c55e,
   revisar: 0xeab308,
   no_arma: 0xef4444,
+  // Ninguna unión medida: nadie comprobó que encaje. Nunca verde.
+  sin_verificar: 0x8b7fb8,
 };
+/** Un estado que el front no conoce va en gris: nunca puede verse como "todo bien". */
+const ESTADO_DESCONOCIDO_COLOR = 0x94a3b8;
 
 /**
  * Cómo se pinta cada pieza: por el estado que le da la verificación, o en rojo
@@ -601,6 +606,45 @@ function PiezaAcetato({ positions, centro }: { positions: number[]; centro: Vec3
   );
 }
 
+/** Color del resaltado de una parte del modelo sin pieza (§2.7, §2.8). */
+const TONO_MODELO: Record<NonNullable<FocoVerificacion["tono"]>, number> = {
+  // Falta en la maqueta: cambia el veredicto, va como "revisar".
+  faltante: 0xf97316,
+  // Superficie curva: no es un error del modelo, todavía no se corta.
+  curva: 0xa78bfa,
+  // No va a la plancha a propósito (escaleras): neutro.
+  no_se_corta: 0x94a3b8,
+};
+
+/**
+ * Lo que el modelo tiene y ninguna pieza reproduce, o lo que no se corta: su
+ * malla del modelo, resaltada sobre la maqueta atenuada.
+ */
+function ParteDelModelo({ positions, color }: { positions: number[]; color: number }) {
+  const geometria = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    g.computeVertexNormals();
+    return g;
+  }, [positions]);
+  useEffect(() => () => geometria.dispose(), [geometria]);
+  return (
+    <mesh geometry={geometria} renderOrder={2}>
+      <meshStandardMaterial
+        color={color}
+        emissive={color}
+        emissiveIntensity={0.45}
+        transparent
+        opacity={0.8}
+        side={THREE.DoubleSide}
+        polygonOffset
+        polygonOffsetFactor={-2}
+        polygonOffsetUnits={-2}
+      />
+    </mesh>
+  );
+}
+
 function AssemblyScene({
   pieces,
   currentStep,
@@ -612,6 +656,8 @@ function AssemblyScene({
   espesorM = 0,
   onAbrirNudo,
   acetato = [],
+  partesDelModelo = [],
+  tonoModelo = null,
 }: {
   pieces: AssemblySequencePiece[];
   currentStep: number;
@@ -626,6 +672,8 @@ function AssemblyScene({
   espesorM?: number;
   onAbrirNudo?: (nudo: number) => void;
   acetato?: Array<{ id: number; positions: number[]; centro: Vec3 }>;
+  partesDelModelo?: Array<{ id: number; positions: number[] }>;
+  tonoModelo?: FocoVerificacion["tono"];
 }) {
   const dropHeight = diag * DROP_HEIGHT_FACTOR;
 
@@ -664,6 +712,13 @@ function AssemblyScene({
       ))}
       {acetato.map((a) => (
         <PiezaAcetato key={`acetato-${a.id}`} positions={a.positions} centro={a.centro} />
+      ))}
+      {partesDelModelo.map((p) => (
+        <ParteDelModelo
+          key={`modelo-${p.id}`}
+          positions={p.positions}
+          color={TONO_MODELO[tonoModelo ?? "faltante"]}
+        />
       ))}
       {zonas.map((z) => (
         <ZonaDeProblema key={z.clave} zona={z} espesorM={espesorM} onAbrir={onAbrirNudo} />
@@ -749,6 +804,11 @@ export interface InteractiveAssemblyViewerProps {
    * mundo. No es MDF: se dibuja transparente y rotulado.
    */
   acetato?: Array<{ id: number; positions: number[]; centro: Vec3 }>;
+  /**
+   * La malla del modelo de los grupos de `problemaActivo.gruposModelo` (un
+   * faltante, una escalera): no tienen pieza, se resaltan sobre la maqueta.
+   */
+  partesDelModelo?: Array<{ id: number; positions: number[] }>;
   /** Montado pero sin dibujar (el modo Modelo está a la vista). */
   pausado?: boolean;
   className?: string;
@@ -765,6 +825,7 @@ export default function InteractiveAssemblyViewer({
   colorPorEstado = true,
   onAbrirNudo,
   acetato = [],
+  partesDelModelo = [],
   pausado = false,
   className = "",
 }: InteractiveAssemblyViewerProps) {
@@ -833,7 +894,7 @@ export default function InteractiveAssemblyViewer({
           // Con zonas, la pieza va con su estado propio y el problema se pinta
           // en su lugar (§10); sin zonas, la pieza entera como antes.
           const e = estadoBaseDePieza(verificacion, id, porZonas);
-          return e ? ESTADO_COLOR[e] : null;
+          return e ? (ESTADO_COLOR[e] ?? ESTADO_DESCONOCIDO_COLOR) : null;
         },
         atenuada,
       };
@@ -968,6 +1029,8 @@ export default function InteractiveAssemblyViewer({
               espesorM={slabThicknessM ?? 0}
               onAbrirNudo={onAbrirNudo}
               acetato={problemaActivo?.soloEstas ? [] : acetato}
+              partesDelModelo={problemaActivo?.gruposModelo.length ? partesDelModelo : []}
+              tonoModelo={problemaActivo?.tono ?? null}
             />
           </ConflictContext.Provider>
         </SupportMarksContext.Provider>
@@ -1006,16 +1069,24 @@ export default function InteractiveAssemblyViewer({
               <p className="text-[10px] font-semibold uppercase tracking-widest text-primary/70 mb-0.5">
                 {problemaActivo.clave.startsWith("h:")
                   ? "Hueco · sólo sus piezas"
-                  : problemaActivo.soloEstas
-                    ? "Lugar · sólo sus piezas"
-                    : "Problema · maqueta completa"}
+                  : problemaActivo.tono === "no_se_corta"
+                    ? "No se corta · objeto del modelo"
+                    : problemaActivo.tono === "curva"
+                      ? "Superficie curva · todavía no se corta"
+                      : problemaActivo.tono === "faltante"
+                        ? "Falta en la maqueta · parte del modelo"
+                        : problemaActivo.soloEstas
+                          ? "Lugar · sólo sus piezas"
+                          : "Problema · maqueta completa"}
               </p>
               <h2 className="text-sm font-bold text-base-content leading-tight">
                 {problemaActivo.titulo}
               </h2>
-              <p className="text-xs text-base-content/60 mt-0.5 leading-snug">
-                Piezas: {problemaActivo.piezas.join(", ")}
-              </p>
+              {problemaActivo.piezas.length > 0 && (
+                <p className="text-xs text-base-content/60 mt-0.5 leading-snug">
+                  Piezas: {problemaActivo.piezas.join(", ")}
+                </p>
+              )}
             </>
           ) : (
           <>
