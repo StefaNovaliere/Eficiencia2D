@@ -17,8 +17,21 @@
 import type { Vec3 } from "./types";
 
 export type EstadoVerificacion = "ok" | "revisar" | "no_arma";
+/**
+ * El estado de una PIEZA (§2, "Estados"): además de los de una unión,
+ * `sin_verificar` — no se le midió ninguna unión con otra pieza. Nunca verde.
+ * Orden de gravedad: `ok` < `sin_verificar` < `revisar` < `no_arma`.
+ */
+export type EstadoPieza = EstadoVerificacion | "sin_verificar";
 export type Veredicto = "listo" | "revisar" | "no_arma";
-export type TipoProblema = "choque" | "luz" | "sin_cubrir" | "superpuestas" | "pieza_fina";
+export type TipoProblema =
+  | "choque"
+  | "luz"
+  | "sin_cubrir"
+  | "superpuestas"
+  | "pieza_fina"
+  | "sin_verificar"
+  | "pieza_partida";
 /**
  * Quién arregla un nudo (v2): `decidir` = hay una acción del usuario que cambia
  * el resultado; `escala` = sale de cuánto edificio ocupa la placa; `modelo` =
@@ -117,6 +130,10 @@ export interface ProblemaVerificacion {
   quienTexto: string | null;
   /** v2: escala a la que este problema deja de existir (sale de una cuenta, no se probó). */
   escalaSugerida: number | null;
+  /** `pieza_partida`: en cuántos pedazos queda la pieza (§2.3). 0 en los demás. */
+  partes: number;
+  /** Grupos de las piezas, si vinieron. */
+  grupos: number[];
 }
 
 /** Una placa en el dibujo 2D de un nudo. Coordenadas `[a, b]` en metros de edificio. */
@@ -210,17 +227,21 @@ export interface PiezaVerificacion {
   grupo: number;
   categoria: string;
   /** El peor entre el estado propio y el de sus uniones: la pieza entera. */
-  estado: EstadoVerificacion;
+  estado: EstadoPieza;
   uniones: number;
   problemas: number;
   terminaciones: number;
   /**
-   * El estado de la pieza EN SÍ, sin sus uniones (§2.1): hoy sólo `revisar`
-   * cuando es más fina que la placa. `null` en backends anteriores.
+   * El estado de la pieza EN SÍ, sin sus uniones (§2.1): `revisar` cuando es
+   * más fina que la placa, `no_arma` cuando sus ranuras la parten
+   * (`pieza_partida`). `null` en backends anteriores.
    */
   estadoPropio: EstadoVerificacion | null;
-  /** El peor de sus uniones. `null` en backends anteriores. */
-  estadoUniones: EstadoVerificacion | null;
+  /**
+   * El peor de sus uniones, o `sin_verificar` si no tiene ninguna. `null` en
+   * backends anteriores.
+   */
+  estadoUniones: EstadoPieza | null;
   /** Ids en `uniones` de las que tienen problema. Vacío en backends anteriores. */
   unionesConProblema: number[];
 }
@@ -241,6 +262,8 @@ export interface ResumenVerificacion {
   piezasOk: number;
   piezasRevisar: number;
   piezasNoArma: number;
+  /** Piezas sin ninguna unión medida (§2). `piezasOk` no las cuenta. 0 en backends anteriores. */
+  piezasSinVerificar: number;
   uniones: number;
   unionesOk: number;
   unionesRevisar: number;
@@ -253,6 +276,10 @@ export interface ResumenVerificacion {
   resueltasSolas: number;
   /** Huecos que el modelo deja abiertos en la maqueta (§2.6). 0 en backends anteriores. */
   huecos: number;
+  /** Partes del modelo que no quedaron en ninguna pieza (§2.7). Sí cambian el veredicto. */
+  faltantes: number;
+  /** Objetos del modelo que no van a la plancha (§2.8). No cambian el veredicto. */
+  noSeCortan: number;
 }
 
 /**
@@ -273,6 +300,49 @@ export interface HuecoVerificacion {
   texto: string;
   /** Listo para mostrar: la pregunta a hacerse antes de cortar. */
   pregunta: string;
+}
+
+/**
+ * Clase de un faltante (§2.7): a un muro o losa le falta una parte, un muro
+ * curvo que todavía no se corta, o una superficie plana que el motor descartó.
+ * Un valor desconocido se trata como `pieza_incompleta`.
+ */
+export type TipoFaltante = "pieza_incompleta" | "superficie_curva" | "superficie_descartada";
+
+/**
+ * Algo del modelo que ninguna pieza reproduce (§2.7). Compara las piezas con
+ * la malla del .obj: las piezas pueden encajar todas y aun así faltar media
+ * fachada. Sin acciones: se revisa antes de cortar.
+ */
+export interface FaltanteVerificacion {
+  id: number;
+  tipo: TipoFaltante;
+  /** Grupo del MODELO (el que ve el visor 3D): el primero de `grupos`. */
+  grupo: number;
+  /** Todos los grupos del modelo que forman el faltante: se resaltan todos. */
+  grupos: number[];
+  etiqueta: string;
+  areaM2Edificio: number;
+  punto: Vec3 | null;
+  /** Listo para mostrar. */
+  texto: string;
+}
+
+/**
+ * Un objeto del modelo que no va a la plancha (§2.8): hoy, un tramo de
+ * escalera. No es un defecto y no cambia el veredicto.
+ */
+export interface NoSeCortaVerificacion {
+  id: number;
+  tipo: string;
+  /** Grupos del MODELO que lo forman, para resaltarlo. */
+  grupos: number[];
+  peldanos: number;
+  desdeM: number;
+  hastaM: number;
+  punto: Vec3 | null;
+  /** Listo para mostrar. */
+  texto: string;
 }
 
 export interface Verificacion {
@@ -296,6 +366,10 @@ export interface Verificacion {
   decisionesAutomaticas: DecisionPorPar[];
   /** Ordenados del más grande al más chico. Vacío en backends anteriores. */
   huecos: HuecoVerificacion[];
+  /** §2.7, del más grande al más chico. Vacío en backends anteriores. */
+  faltantes: FaltanteVerificacion[];
+  /** §2.8. Vacío en backends anteriores. */
+  noSeCortan: NoSeCortaVerificacion[];
 }
 
 // ---------------------------------------------------------------------------
@@ -326,6 +400,32 @@ function vec(v: unknown): Vec3 | null {
 
 function estado(v: unknown): EstadoVerificacion {
   return v === "ok" || v === "revisar" || v === "no_arma" ? v : "revisar";
+}
+
+/**
+ * Estado de una pieza. Un valor que el front no conoce cae en `sin_verificar`
+ * (gris): un estado desconocido no puede verse como "todo bien".
+ */
+function estadoPieza(v: unknown): EstadoPieza {
+  return v === "ok" || v === "revisar" || v === "no_arma" || v === "sin_verificar"
+    ? v
+    : "sin_verificar";
+}
+
+const GRAVEDAD_PIEZA: Record<EstadoPieza, number> = {
+  ok: 0,
+  sin_verificar: 1,
+  revisar: 2,
+  no_arma: 3,
+};
+
+/** El peor de dos estados de pieza: `ok` < `sin_verificar` < `revisar` < `no_arma`. */
+export function peorEstadoPieza(a: EstadoPieza, b: EstadoPieza): EstadoPieza {
+  return GRAVEDAD_PIEZA[b] > GRAVEDAD_PIEZA[a] ? b : a;
+}
+
+function tipoFaltante(v: unknown): TipoFaltante {
+  return v === "superficie_curva" || v === "superficie_descartada" ? v : "pieza_incompleta";
 }
 
 function veredicto(v: unknown): Veredicto {
@@ -468,6 +568,8 @@ function problema(p: Rec, i: number): ProblemaVerificacion {
     quien: quien(p.quien),
     quienTexto: p.quien_texto == null ? null : str(p.quien_texto),
     escalaSugerida: p.escala_sugerida == null ? null : num(p.escala_sugerida, NaN) || null,
+    partes: num(p.partes),
+    grupos: numeros(p.grupos),
   };
 }
 
@@ -546,12 +648,12 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     piezas.set(label, {
       grupo: num(p.grupo, NaN),
       categoria: str(p.categoria),
-      estado: estado(p.estado),
+      estado: estadoPieza(p.estado),
       uniones: num(p.uniones),
       problemas: num(p.problemas),
       terminaciones: num(p.terminaciones),
       estadoPropio: p.estado_propio == null ? null : estado(p.estado_propio),
-      estadoUniones: p.estado_uniones == null ? null : estado(p.estado_uniones),
+      estadoUniones: p.estado_uniones == null ? null : estadoPieza(p.estado_uniones),
       unionesConProblema: numeros(p.uniones_con_problema),
     });
   }
@@ -591,6 +693,34 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     punto: vec(h.punto),
     texto: str(h.texto),
     pregunta: str(h.pregunta),
+  }));
+
+  const faltantes: FaltanteVerificacion[] = lista(o.faltantes).map((f, i) => {
+    const grupo = num(f.grupo, NaN);
+    const grupos = numeros(f.grupos);
+    // Backend anterior al 16/12: sólo `grupo`. `grupo` es siempre el primero.
+    if (grupos.length === 0 && Number.isFinite(grupo)) grupos.push(grupo);
+    return {
+      id: num(f.id, i),
+      tipo: tipoFaltante(f.tipo),
+      grupo: Number.isFinite(grupo) ? grupo : (grupos[0] ?? NaN),
+      grupos,
+      etiqueta: str(f.etiqueta),
+      areaM2Edificio: num(f.area_m2_edificio),
+      punto: vec(f.punto),
+      texto: str(f.texto),
+    };
+  });
+
+  const noSeCortan: NoSeCortaVerificacion[] = lista(o.no_se_cortan).map((x, i) => ({
+    id: num(x.id, i),
+    tipo: str(x.tipo),
+    grupos: numeros(x.grupos),
+    peldanos: num(x.peldanos),
+    desdeM: num(x.desde_m),
+    hastaM: num(x.hasta_m),
+    punto: vec(x.punto),
+    texto: str(x.texto),
   }));
 
   const uniones = new Map<number, UnionVerificacion>();
@@ -636,6 +766,10 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       piezasOk: num(r.piezas_ok),
       piezasRevisar: num(r.piezas_revisar),
       piezasNoArma: num(r.piezas_no_arma),
+      piezasSinVerificar: num(
+        r.piezas_sin_verificar,
+        [...piezas.values()].filter((p) => p.estado === "sin_verificar").length,
+      ),
       uniones: num(r.uniones),
       unionesOk: num(r.uniones_ok),
       unionesRevisar: num(r.uniones_revisar),
@@ -650,6 +784,8 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       terminaciones: num(r.terminaciones),
       resueltasSolas: num(r.resueltas_solas),
       huecos: num(r.huecos, huecos.length),
+      faltantes: num(r.faltantes, faltantes.length),
+      noSeCortan: num(r.no_se_cortan, noSeCortan.length),
     },
     piezas,
     problemas,
@@ -658,6 +794,8 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     uniones,
     decisionesAutomaticas: decisionesPar(o.decisiones_automaticas),
     huecos,
+    faltantes,
+    noSeCortan,
   };
 }
 
@@ -668,11 +806,12 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
  * v1: `287 de 295 piezas verificadas · 8 para revisar`.
  */
 export function titularVerificacion(v: Verificacion): string {
-  const { piezas, piezasOk } = v.resumen;
+  const { piezas, piezasOk, piezasSinVerificar } = v.resumen;
   const base = `${piezasOk} de ${piezas} piezas verificadas`;
   if (v.version >= 2) {
     const { nudos, resueltasSolas, terminaciones } = v.resumen;
     const partes = [base];
+    if (piezasSinVerificar > 0) partes.push(`${piezasSinVerificar} sin verificar`);
     if (nudos > 0) {
       const decidir = v.resumen.nudosPorQuien.decidir;
       partes.push(
@@ -732,11 +871,21 @@ export interface FocoVerificacion {
    * problema se atenúa el resto, como en v1.
    */
   soloEstas: boolean;
+  /**
+   * Grupos del MODELO a resaltar (§2.7, §2.8): lo que no tiene pieza (un
+   * faltante, una escalera) se muestra con su malla del modelo. Vacío en lo
+   * demás.
+   */
+  gruposModelo: number[];
+  /** Cómo resaltar `gruposModelo`. */
+  tono: "faltante" | "curva" | "no_se_corta" | null;
 }
 
 export const claveNudo = (id: number) => `n:${id}`;
 export const claveProblema = (id: number) => `p:${id}`;
 export const claveHueco = (id: number) => `h:${id}`;
+export const claveFaltante = (id: number) => `f:${id}`;
+export const claveNoSeCorta = (id: number) => `s:${id}`;
 
 /** Título corto de un hueco para la lista y el visor: "A12 · B1: hueco de 28 cm". */
 export function tituloHueco(h: HuecoVerificacion): string {
@@ -747,22 +896,79 @@ export function tituloHueco(h: HuecoVerificacion): string {
 export function focoDe(v: Verificacion | null | undefined, clave: string | null): FocoVerificacion | null {
   if (!v || !clave) return null;
   const id = Number(clave.slice(2));
+  const sinModelo: Pick<FocoVerificacion, "gruposModelo" | "tono"> = { gruposModelo: [], tono: null };
   if (clave.startsWith("h:")) {
     // Un hueco se mira como un nudo: sólo sus dos piezas, en su lugar (§2.6).
     const h = v.huecos.find((x) => x.id === id);
     return h
-      ? { clave, titulo: tituloHueco(h), piezas: h.piezas, punto: h.punto, uniones: [], soloEstas: true }
+      ? {
+          clave,
+          titulo: tituloHueco(h),
+          piezas: h.piezas,
+          punto: h.punto,
+          uniones: [],
+          soloEstas: true,
+          ...sinModelo,
+        }
       : null;
   }
   if (clave.startsWith("n:")) {
     const n = v.nudos.find((x) => x.id === id);
     return n
-      ? { clave, titulo: n.titulo, piezas: n.piezas, punto: n.punto, uniones: n.uniones, soloEstas: true }
+      ? {
+          clave,
+          titulo: n.titulo,
+          piezas: n.piezas,
+          punto: n.punto,
+          uniones: n.uniones,
+          soloEstas: true,
+          ...sinModelo,
+        }
+      : null;
+  }
+  if (clave.startsWith("f:")) {
+    // No tiene pieza: la maqueta atenuada y la parte del modelo resaltada,
+    // TODOS sus grupos (un muro curvo son decenas de facetas, §2.7).
+    const f = v.faltantes.find((x) => x.id === id);
+    return f
+      ? {
+          clave,
+          titulo: f.texto || f.etiqueta,
+          piezas: [],
+          punto: f.punto,
+          uniones: [],
+          soloEstas: false,
+          gruposModelo: f.grupos,
+          tono: f.tipo === "superficie_curva" ? "curva" : "faltante",
+        }
+      : null;
+  }
+  if (clave.startsWith("s:")) {
+    const s = v.noSeCortan.find((x) => x.id === id);
+    return s
+      ? {
+          clave,
+          titulo: s.texto,
+          piezas: [],
+          punto: s.punto,
+          uniones: [],
+          soloEstas: false,
+          gruposModelo: s.grupos,
+          tono: "no_se_corta",
+        }
       : null;
   }
   const p = v.problemas.find((x) => x.id === id) ?? null;
   return p
-    ? { clave, titulo: p.titulo, piezas: p.piezas, punto: p.punto, uniones: p.uniones, soloEstas: false }
+    ? {
+        clave,
+        titulo: p.titulo,
+        piezas: p.piezas,
+        punto: p.punto,
+        uniones: p.uniones,
+        soloEstas: false,
+        ...sinModelo,
+      }
     : null;
 }
 
@@ -790,18 +996,21 @@ export function mismoNudo(v: Verificacion, grupos: number[]): NudoVerificacion |
   return v.nudos.find((n) => claveGrupos(n.grupos) === k) ?? null;
 }
 
-/** Grupos de lo seleccionado (un nudo o un hueco), para volver a encontrarlo en otro reporte. */
+/** Grupos de lo seleccionado (un nudo, un hueco, un faltante, una escalera), para volver a encontrarlo en otro reporte. */
 export function gruposDeClave(v: Verificacion | null | undefined, clave: string | null): number[] | null {
   if (!v || !clave) return null;
   const id = Number(clave.slice(2));
   if (clave.startsWith("n:")) return v.nudos.find((n) => n.id === id)?.grupos ?? null;
   if (clave.startsWith("h:")) return v.huecos.find((h) => h.id === id)?.grupos ?? null;
+  if (clave.startsWith("f:")) return v.faltantes.find((f) => f.id === id)?.grupos ?? null;
+  if (clave.startsWith("s:")) return v.noSeCortan.find((s) => s.id === id)?.grupos ?? null;
   return null;
 }
 
 /**
- * La misma selección en otro reporte: el nudo o el hueco con esos grupos.
- * `tipo` es el prefijo de la clave seleccionada (`n` o `h`).
+ * La misma selección en otro reporte: el nudo, hueco, faltante u objeto que
+ * no se corta con esos grupos. `tipo` es el prefijo de la clave (`n`, `h`,
+ * `f`, `s`).
  */
 export function mismaSeleccion(v: Verificacion, tipo: string, grupos: number[]): string | null {
   if (grupos.length === 0) return null;
@@ -809,10 +1018,18 @@ export function mismaSeleccion(v: Verificacion, tipo: string, grupos: number[]):
     const n = mismoNudo(v, grupos);
     return n ? claveNudo(n.id) : null;
   }
+  const k = claveGrupos(grupos);
   if (tipo === "h") {
-    const k = claveGrupos(grupos);
     const h = v.huecos.find((x) => claveGrupos(x.grupos) === k);
     return h ? claveHueco(h.id) : null;
+  }
+  if (tipo === "f") {
+    const f = v.faltantes.find((x) => claveGrupos(x.grupos) === k);
+    return f ? claveFaltante(f.id) : null;
+  }
+  if (tipo === "s") {
+    const s = v.noSeCortan.find((x) => claveGrupos(x.grupos) === k);
+    return s ? claveNoSeCorta(s.id) : null;
   }
   return null;
 }
@@ -877,10 +1094,15 @@ export function estadoBaseDePieza(
   v: Verificacion,
   etiqueta: string,
   porZonas = pintaPorZonas(v),
-): EstadoVerificacion | null {
+): EstadoPieza | null {
   const p = v.piezas.get(etiqueta);
   if (!p) return null;
-  return porZonas ? (p.estadoPropio ?? p.estado) : p.estado;
+  if (!porZonas || p.estadoPropio == null) return p.estado;
+  // Una pieza sin ninguna unión medida no tiene zona donde pintar el
+  // problema: con su estado propio (`ok`) saldría verde sin que nadie haya
+  // comprobado nada. Va en gris.
+  const sinVerificar = p.estadoUniones === "sin_verificar" || p.estado === "sin_verificar";
+  return sinVerificar ? peorEstadoPieza(p.estadoPropio, "sin_verificar") : p.estadoPropio;
 }
 
 /** Una zona lista para dibujar: dónde, de qué color y qué nudo abre. */

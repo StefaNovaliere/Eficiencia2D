@@ -10,11 +10,17 @@ import {
   Layers,
   Minus,
   MoveHorizontal,
+  Spline,
+  SquareDashed,
+  Footprints,
+  Unlink,
   XCircle,
   Zap,
 } from "lucide-react";
 import {
+  claveFaltante,
   claveHueco,
+  claveNoSeCorta,
   claveNudo,
   claveProblema,
   medidaProblema,
@@ -25,7 +31,9 @@ import {
   type EfectoAccion,
   type EfectosVerificacion,
   type EstadoVerificacion,
+  type FaltanteVerificacion,
   type HuecoVerificacion,
+  type NoSeCortaVerificacion,
   type NudoVerificacion,
   type ProblemaVerificacion,
   type Quien,
@@ -83,6 +91,17 @@ function IconoTipo({ tipo, className }: { tipo: string; className: string }) {
       return <Minus className={className} />;
     case "sin_cubrir":
       return <CircleDashed className={className} />;
+    case "sin_verificar":
+      return <HelpCircle className={className} />;
+    case "pieza_partida":
+      return <Unlink className={className} />;
+    case "superficie_curva":
+      return <Spline className={className} />;
+    case "pieza_incompleta":
+    case "superficie_descartada":
+      return <SquareDashed className={className} />;
+    case "escalera":
+      return <Footprints className={className} />;
     default:
       return <AlertTriangle className={className} />;
   }
@@ -124,6 +143,42 @@ const EFECTO_TEXTO: Record<EfectoAccion["resultado"], string> = {
   desconocido: "text-base-content/45",
 };
 
+/**
+ * La línea bajo el titular. Un veredicto puede no venir de ninguna unión: un
+ * `revisar` de piezas sin verificar o de partes del modelo que faltan, un
+ * `no_arma` de una pieza que sus ranuras parten. La pantalla tiene que decir
+ * de dónde sale.
+ */
+export function explicacionVeredicto(v: Verificacion): string {
+  const { veredicto, resumen } = v;
+  if (veredicto === "listo") return "Todas las uniones encajan.";
+  const partidas = v.problemas.filter((p) => p.tipo === "pieza_partida").length;
+  if (veredicto === "no_arma") {
+    if (resumen.unionesNoArma > 0 || partidas === 0)
+      return "Hay uniones que no arman: las piezas se pisan o no se tocan.";
+    return partidas === 1
+      ? "Hay una pieza que sus propias ranuras cortan en pedazos."
+      : `Hay ${partidas} piezas que sus propias ranuras cortan en pedazos.`;
+  }
+  if (resumen.unionesRevisar > 0 || resumen.nudos > 0) return "Arma, pero hay uniones para mirar.";
+  const motivos: string[] = [];
+  const { piezasSinVerificar, faltantes } = resumen;
+  if (faltantes > 0)
+    motivos.push(
+      faltantes === 1
+        ? "1 parte del modelo no quedó en ninguna pieza"
+        : `${faltantes} partes del modelo no quedaron en ninguna pieza`,
+    );
+  if (piezasSinVerificar > 0)
+    motivos.push(
+      piezasSinVerificar === 1
+        ? "1 pieza no tiene ninguna unión medida"
+        : `${piezasSinVerificar} piezas no tienen ninguna unión medida`,
+    );
+  if (motivos.length === 0) return "Arma, pero hay algo para mirar.";
+  return `Las uniones encajan, pero ${motivos.join(" y ")}.`;
+}
+
 export default function VerificacionPanel({
   verificacion,
   seleccion = null,
@@ -137,6 +192,8 @@ export default function VerificacionPanel({
   // Plegados (§2.6: en un modelo grande son ~100). Se abren solos si lo
   // seleccionado es un hueco, por ejemplo al volver a encontrarlo tras una acción.
   const [verHuecos, setVerHuecos] = useState(false);
+  // §2.8: plegada al final; se abre sola si lo seleccionado es una de ellas.
+  const [verNoSeCortan, setVerNoSeCortan] = useState(false);
   if (verificacion === null) {
     return (
       <div className="flex items-start gap-2 px-3 py-2 border-b border-base-300/30 bg-base-200/40">
@@ -273,10 +330,20 @@ export default function VerificacionPanel({
 
   const fila = (
     clave: string,
-    item: { titulo: string; estado: EstadoVerificacion | null; peorMm: number; peorCmEdificio: number },
+    item: {
+      titulo: string;
+      estado: EstadoVerificacion | null;
+      peorMm: number;
+      peorCmEdificio: number;
+      /** Reemplaza a la medida en mm: un faltante se mide en m², una pieza sin verificar no tiene. */
+      medida?: string | null;
+      /** Color del ícono cuando no sale del estado. */
+      colorIcono?: string;
+    },
     tipo: string,
     ficha: React.ReactNode,
   ) => {
+    const medida = item.medida !== undefined ? item.medida : medidaProblema(item);
     const activo = clave === seleccion;
     return (
       <li key={clave}>
@@ -292,15 +359,19 @@ export default function VerificacionPanel({
           <div className="flex items-start gap-2">
             <IconoTipo
               tipo={tipo}
-              className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${item.estado ? ESTADO_TEXTO[item.estado] : "text-info"}`}
+              className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                item.colorIcono ?? (item.estado ? ESTADO_TEXTO[item.estado] : "text-info")
+              }`}
             />
             <span className="flex-1 text-[11px] leading-snug text-base-content/85">{item.titulo}</span>
-            <span
-              className="text-[10px] tabular-nums text-base-content/45 shrink-0"
-              title="Milímetros de plancha · centímetros de edificio"
-            >
-              {medidaProblema(item)}
-            </span>
+            {medida && (
+              <span
+                className="text-[10px] tabular-nums text-base-content/45 shrink-0"
+                title={item.medida !== undefined ? undefined : "Milímetros de plancha · centímetros de edificio"}
+              >
+                {medida}
+              </span>
+            )}
           </div>
         </button>
         {activo && <div className="mx-2.5 mb-2 mt-1.5 space-y-2">{ficha}</div>}
@@ -336,6 +407,41 @@ export default function VerificacionPanel({
     </>
   );
 
+  /** Un faltante (§2.7): sin acciones, sólo su texto. Una superficie curva no es un error del modelo. */
+  const fichaFaltante = (f: FaltanteVerificacion) => (
+    <>
+      {/* El `texto` (en la fila) ya explica que las curvas todavía no se cortan. */}
+      {f.tipo === "superficie_curva" ? (
+        <p className="text-[11px] leading-snug text-base-content/55">
+          No es un error del modelo ni algo que se arregle con un botón.
+        </p>
+      ) : (
+        <p className="text-[11px] leading-snug text-base-content/55">
+          Revisalo antes de cortar: la maqueta va a salir sin esta parte.
+        </p>
+      )}
+    </>
+  );
+
+  const fichaNoSeCorta = (x: NoSeCortaVerificacion) =>
+    x.peldanos > 0 ? (
+      <p className="text-[11px] leading-snug text-base-content/55">
+        {x.peldanos} peldaños, de {x.desdeM.toLocaleString("es-AR", { maximumFractionDigits: 2 })} a{" "}
+        {x.hastaM.toLocaleString("es-AR", { maximumFractionDigits: 2 })} m.
+      </p>
+    ) : null;
+
+  /** `9,7 m²`. */
+  const area = (m2: number) =>
+    m2 > 0 ? `${m2.toLocaleString("es-AR", { maximumFractionDigits: 1 })} m²` : null;
+
+  /** La medida de un problema sin nudo: una pieza sin verificar no tiene; una partida, sus pedazos. */
+  const medidaDeProblema = (p: ProblemaVerificacion): string | null | undefined => {
+    if (p.tipo === "sin_verificar") return null;
+    if (p.tipo === "pieza_partida") return p.partes > 1 ? `${p.partes} pedazos` : null;
+    return undefined;
+  };
+
   const filtro = <T extends { estado: EstadoVerificacion }>(xs: T[]) =>
     soloNoArma ? xs.filter((x) => x.estado === "no_arma") : xs;
 
@@ -359,13 +465,7 @@ export default function VerificacionPanel({
               Recalculando la verificación… puede tardar unos segundos.
             </p>
           )}
-          <p className="text-[11px] text-base-content/50">
-            {veredicto === "listo"
-              ? "Todas las uniones encajan."
-              : veredicto === "revisar"
-                ? "Arma, pero hay uniones para mirar."
-                : "Hay uniones que no arman: las piezas se pisan o no se tocan."}
-          </p>
+          <p className="text-[11px] text-base-content/50">{explicacionVeredicto(verificacion)}</p>
         </div>
       </div>
 
@@ -389,12 +489,53 @@ export default function VerificacionPanel({
                       fila(claveNudo(n.id), n, n.tipos[0] ?? "", fichaNudo(n, claveNudo(n.id))),
                     )}
                     {sueltos.map((p) =>
-                      fila(claveProblema(p.id), p, p.tipo, fichaProblema(p, claveProblema(p.id))),
+                      fila(
+                        claveProblema(p.id),
+                        {
+                          ...p,
+                          medida: medidaDeProblema(p),
+                          // Sin verificar: el color de la pieza (gris violáceo), no amarillo.
+                          colorIcono: p.tipo === "sin_verificar" ? "text-violet-400" : undefined,
+                        },
+                        p.tipo,
+                        fichaProblema(p, claveProblema(p.id)),
+                      ),
                     )}
                   </ul>
                 </section>
               );
             })}
+
+            {!soloNoArma && verificacion.faltantes.length > 0 && (
+              <section className="px-2 pt-2">
+                <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50">
+                  Partes del modelo que no quedaron en ninguna pieza{" "}
+                  <span className="font-normal">({verificacion.faltantes.length})</span>
+                </h4>
+                <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/50">
+                  Las piezas encajan, pero a la maqueta le falta esto del modelo. Avisanos si no es
+                  intencional.
+                </p>
+                <ul className="space-y-1">
+                  {verificacion.faltantes.map((f) =>
+                    fila(
+                      claveFaltante(f.id),
+                      {
+                        titulo: f.texto || f.etiqueta,
+                        // Una superficie curva no es un error: violeta, no amarillo.
+                        estado: f.tipo === "superficie_curva" ? null : "revisar",
+                        colorIcono: f.tipo === "superficie_curva" ? "text-violet-400" : undefined,
+                        peorMm: 0,
+                        peorCmEdificio: 0,
+                        medida: area(f.areaM2Edificio),
+                      },
+                      f.tipo,
+                      fichaFaltante(f),
+                    ),
+                  )}
+                </ul>
+              </section>
+            )}
 
             {!soloNoArma && verificacion.huecos.length > 0 && (
               <section className="px-2 pt-2">
@@ -452,6 +593,49 @@ export default function VerificacionPanel({
                   ))}
                 </ul>
               </details>
+            )}
+
+            {!soloNoArma && verificacion.noSeCortan.length > 0 && (
+              <section className="px-2 pt-2">
+                <button
+                  type="button"
+                  aria-expanded={verNoSeCortan || seleccion?.startsWith("s:")}
+                  onClick={() => setVerNoSeCortan((v) => !v)}
+                  className="w-full flex items-center gap-1 px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50"
+                >
+                  <ChevronRight
+                    className={`w-3 h-3 transition-transform ${
+                      verNoSeCortan || seleccion?.startsWith("s:") ? "rotate-90" : ""
+                    }`}
+                  />
+                  Objetos del modelo que no se cortan{" "}
+                  <span className="font-normal">({verificacion.noSeCortan.length})</span>
+                </button>
+                {(verNoSeCortan || seleccion?.startsWith("s:")) && (
+                  <>
+                    <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/50">
+                      No están en ninguna plancha. No cambian el veredicto.
+                    </p>
+                    <ul className="space-y-1">
+                      {verificacion.noSeCortan.map((x) =>
+                        fila(
+                          claveNoSeCorta(x.id),
+                          {
+                            titulo: x.texto,
+                            estado: null,
+                            colorIcono: "text-base-content/45",
+                            peorMm: 0,
+                            peorCmEdificio: 0,
+                            medida: null,
+                          },
+                          x.tipo,
+                          fichaNoSeCorta(x),
+                        ),
+                      )}
+                    </ul>
+                  </>
+                )}
+              </section>
             )}
           </>
         ) : (

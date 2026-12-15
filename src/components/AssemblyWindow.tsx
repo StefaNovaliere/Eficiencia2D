@@ -608,18 +608,24 @@ export default function AssemblyWindow({
   const avisos = avisosTodos.filter((w) => w !== avisoAberturas);
   /** §7.1: los grupos que van en acetato, de la lista del backend (no del texto del aviso). */
   const acetato = useMemo(() => nestingData?.acetato ?? [], [nestingData?.acetato]);
+  /** La malla del modelo de unos grupos (los que no tienen pieza de MDF). */
+  const gruposPorId = useMemo(() => new Map(phase1.groups.map((g) => [g.id, g])), [phase1.groups]);
+  const mallasDeGrupos = useCallback(
+    (ids: number[]) =>
+      ids.flatMap((id) => {
+        const g = gruposPorId.get(id);
+        if (!g) return [];
+        const caras = g.faceIndices.map((i) => phase1.faces[i]).filter(Boolean);
+        const { positions } = liftFaces(caras);
+        return positions.length >= 9 ? [{ id, positions, centro: g.centroid }] : [];
+      }),
+    [gruposPorId, phase1.faces],
+  );
   /** Su malla del modelo, para dibujarlos transparentes en el armado. */
-  const piezasAcetato = useMemo(() => {
-    if (acetato.length === 0) return [];
-    const porId = new Map(phase1.groups.map((g) => [g.id, g]));
-    return acetato.flatMap((id) => {
-      const g = porId.get(id);
-      if (!g) return [];
-      const caras = g.faceIndices.map((i) => phase1.faces[i]).filter(Boolean);
-      const { positions } = liftFaces(caras);
-      return positions.length >= 9 ? [{ id, positions, centro: g.centroid }] : [];
-    });
-  }, [acetato, phase1.groups, phase1.faces]);
+  const piezasAcetato = useMemo(
+    () => (acetato.length === 0 ? [] : mallasDeGrupos(acetato)),
+    [acetato, mallasDeGrupos],
+  );
 
   /**
    * Etiqueta de un grupo para nombrar sus caras alineadas (§7.2): la de su
@@ -640,6 +646,14 @@ export default function AssemblyWindow({
   const [seleccion, setSeleccion] = useState<string | null>(null);
   const [colorPorEstado, setColorPorEstado] = useState(true);
   const problemaActivo = useMemo(() => focoDe(verificacion, seleccion), [verificacion, seleccion]);
+  /**
+   * Un faltante o una escalera (§2.7, §2.8) no tienen pieza: se muestra la
+   * malla del modelo de TODOS sus grupos.
+   */
+  const partesDelModelo = useMemo(
+    () => mallasDeGrupos(problemaActivo?.gruposModelo ?? []),
+    [problemaActivo, mallasDeGrupos],
+  );
   /**
    * Grupos del nudo abierto. Cada reporte renumera nudos y etiquetas, pero no
    * los ids de grupo (§2.2): con esto la ficha sigue abierta en el MISMO lugar
@@ -1073,6 +1087,7 @@ export default function AssemblyWindow({
                 viewerSchema={displayData.viewerSchema}
                 slabThicknessM={slabThicknessM}
                 acetato={piezasAcetato}
+                partesDelModelo={partesDelModelo}
                 pausado={oculto}
                 warnings={assemblyWarnings}
                 verificacion={verificacion}
