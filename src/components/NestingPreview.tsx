@@ -13,7 +13,27 @@ import {
   zoomAt,
 } from "@/core/canvas-view";
 import type { NestingResult, NestingSheet, PlacedNestingPanel } from "@/core/sheet-nester";
-import { rotateEdges } from "@/core/sheet-nester";
+import {
+  aristaTocada,
+  errorTocado,
+  esDelElegido,
+  estiloDeTrazo,
+  layoutPlanchas,
+  trazosDePieza,
+  tramosDeErrores,
+  type ElementoElegido,
+  type LayoutPlanchas,
+  type TramoDeError,
+} from "@/core/plancha-edicion";
+import {
+  COLOR_ERROR_PLANCHA,
+  ETIQUETA_OPERACION,
+  decisionParaGuardar,
+  nombreDeElemento,
+  type ElementoPieza,
+  type Operacion,
+} from "@/core/operaciones";
+import { erroresEnPlancha, type ErrorEnPlancha } from "@/core/verificacion";
 import type { SheetConfig } from "@/core/types";
 import { PRINT_SCALE_OPTIONS } from "@/core/print-scale";
 import { formatSheetSizeCm, smallestHoleMm, smallestPieceMm } from "@/core/cut-sheet-spec";
@@ -41,6 +61,15 @@ export interface NestingPreviewProps {
   onPageModeChange: (mode: PdfPageMode) => void;
   /** True mientras se recalcula el nesting (cambio de escala/plancha). */
   isRecomputing?: boolean;
+  /**
+   * §6.11: el usuario decidió qué hacer con un elemento de una pieza. `null`
+   * vuelve a lo que el backend hace por defecto (se borra la decisión).
+   */
+  onOperacion?: (grupo: number, elemento: string, operacion: Operacion | null) => void;
+  /** Borra del proyecto las decisiones que el backend no pudo aplicar. */
+  onQuitarIgnoradas?: () => void;
+  /** §6.12: abrir en el 3D el lugar de un error marcado en la plancha. */
+  onAbrirError?: (error: ErrorEnPlancha) => void;
 }
 
 const PAPER_OPTIONS = ["A4", "A3", "A2", "A1"];
@@ -59,6 +88,11 @@ function SheetCanvas({
   sheetStroke,
   labelText,
   flexStroke,
+  editando = false,
+  elegido = null,
+  onElegir,
+  errores,
+  onAbrirError,
 }: {
   sheets: NestingSheet[];
   config: SheetConfig;
@@ -68,6 +102,14 @@ function SheetCanvas({
   sheetStroke: string;
   labelText: string;
   flexStroke: string;
+  /** §6.11: tocar una arista elige su elemento. */
+  editando?: boolean;
+  elegido?: ElementoElegido | null;
+  onElegir?: (e: ElementoElegido | null) => void;
+  /** §6.12: errores del instructivo por grupo, para dibujarlos sobre las piezas. */
+  errores?: Map<number, ErrorEnPlancha[]>;
+  /** Tocar un error (fuera del modo edición) abre su lugar en el 3D. */
+  onAbrirError?: (e: ErrorEnPlancha) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -81,7 +123,12 @@ function SheetCanvas({
   const dimsRef = useRef(dims);
   dimsRef.current = dims;
   const dragRef = useRef<{ x: number; y: number } | null>(null);
+  /** Dónde empezó el gesto: un toque que no se movió es un clic, no un arrastre. */
+  const downRef = useRef<{ x: number; y: number } | null>(null);
   const zoomed = viewIsZoomed(view);
+  /** El acomodo del último dibujo, para saber qué se tocó. */
+  const layoutRef = useRef<LayoutPlanchas | null>(null);
+  const [hover, setHover] = useState<{ x: number; y: number; tramo: TramoDeError } | null>(null);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -130,14 +177,37 @@ function SheetCanvas({
   }, []);
 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    downRef.current = { x: e.clientX, y: e.clientY };
     if (!viewIsZoomed(viewRef.current)) return; // sin zoom no hay nada que arrastrar
     dragRef.current = { x: e.clientX, y: e.clientY };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   }, []);
 
+  const tramosRef = useRef<TramoDeError[]>([]);
+  /** Punto del lienzo (metros) bajo el puntero. */
+  const enMetros = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const layout = layoutRef.current;
+    if (!layout) return null;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const cx = e.clientX - rect.left;
+    const cy = e.clientY - rect.top;
+    return {
+      cx,
+      cy,
+      m: { x: (cx - layout.offsetX) / layout.scale, y: (cy - layout.offsetY) / layout.scale },
+      scale: layout.scale,
+    };
+  }, []);
+
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const last = dragRef.current;
-    if (!last) return;
+    if (!last) {
+      // Sin arrastre: el texto del error bajo el puntero (§6.12.3).
+      const p = tramosRef.current.length > 0 ? enMetros(e) : null;
+      const t = p ? errorTocado(tramosRef.current, p.scale, p.m) : null;
+      setHover((h) => (t && p ? { x: p.cx, y: p.cy, tramo: t } : h ? null : h));
+      return;
+    }
     const next = panBy(
       viewRef.current,
       e.clientX - last.x,
@@ -154,6 +224,26 @@ function SheetCanvas({
     const el = e.currentTarget;
     if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
   }, []);
+
+  /** Un toque sin arrastre: elegir un elemento (editando) o abrir un error. */
+  const onPointerUp = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const down = downRef.current;
+      downRef.current = null;
+      endDrag(e);
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
+      const p = enMetros(e);
+      const layout = layoutRef.current;
+      if (!p || !layout) return;
+      if (editando) {
+        onElegir?.(aristaTocada(sheets, layout, p.m));
+        return;
+      }
+      const t = errorTocado(tramosRef.current, p.scale, p.m);
+      if (t) onAbrirError?.(t.error);
+    },
+    [editando, enMetros, endDrag, onAbrirError, onElegir, sheets],
+  );
 
   /** Zoom desde los botones: anclado en el centro del recuadro. */
   const zoomFromCenter = useCallback((factor: number) => {
@@ -181,33 +271,15 @@ function SheetCanvas({
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, dims.w, dims.h);
 
-    const cols = Math.min(sheets.length, 4);
-    const rows = Math.ceil(sheets.length / cols);
-    const spacing = 0.05;
-    const totalW = cols * config.widthM + (cols - 1) * spacing;
-    const totalH = rows * config.heightM + (rows - 1) * spacing;
-
-    const padding = 40;
-    const availW = dims.w - padding * 2;
-    const availH = dims.h - padding * 2;
-    const fitScale = Math.min(availW / totalW, availH / totalH);
-    const { scale, offsetX, offsetY } = applyView(
-      {
-        scale: fitScale,
-        offsetX: padding + (availW - totalW * fitScale) / 2,
-        offsetY: padding + (availH - totalH * fitScale) / 2,
-      },
-      view,
-    );
+    const layout = layoutPlanchas(sheets.length, config, dims, (b) => applyView(b, view));
+    layoutRef.current = layout;
+    const { scale, offsetX, offsetY } = layout;
 
     function toX(v: number) { return offsetX + v * scale; }
     function toY(v: number) { return offsetY + v * scale; }
 
     for (let si = 0; si < sheets.length; si++) {
-      const col = si % cols;
-      const row = Math.floor(si / cols);
-      const sx = col * (config.widthM + spacing);
-      const sy = row * (config.heightM + spacing);
+      const { x: sx, y: sy } = layout.origen(si);
 
       // Sheet background
       ctx.fillStyle = sheetBg;
@@ -236,34 +308,42 @@ function SheetCanvas({
         const py = sy + placed.y;
         const pw = placed.effectiveW;
         const ph = placed.effectiveH;
-        const edges = placed.rotated
-          ? rotateEdges(placed.panel.edges, placed.panel.widthM)
-          : placed.panel.edges;
 
         ctx.fillStyle = color + "18";
         ctx.beginPath();
         ctx.rect(toX(px), toY(py), pw * scale, ph * scale);
         ctx.fill();
 
-        // Marked components engrave their openings (hole edges) — draw those in
-        // red; everything else in the panel colour (cut).
+        // §6.11.4: negro = cortar, rojo = marcar, gris punteado = omitir. Sin
+        // `operacion` (backend anterior), como antes. El "negro" es el trazo de
+        // corte del tema: sobre una plancha oscura, el claro que contrasta.
         const isMark = placed.panel.isMark === true;
-        ctx.lineWidth = 1.25;
+        const colores = { corte: flexStroke, pieza: color, flex: flexStroke, omitir: "#94a3b8" };
         ctx.lineJoin = "round";
-        for (const e of edges) {
-          // Precedencia: patrón de flexión (kerf/auxético) = corte negro;
-          // aberturas grabadas = rojo; resto = color de corte del panel.
-          ctx.strokeStyle = e.flex === true
-            ? flexStroke
-            : isMark && e.hole === true
-              ? "#dc2626"
-              : color;
-          ctx.lineWidth = e.flex === true ? 0.8 : 1.25;
+        for (const t of trazosDePieza(placed, { x: sx, y: sy })) {
+          const estilo = estiloDeTrazo(t, colores, isMark);
+          const elegida = esDelElegido(placed, t, elegido);
+          if (elegida) {
+            // El elemento elegido: un halo debajo, del mismo trazo.
+            ctx.strokeStyle = "#f59e0b";
+            ctx.lineWidth = 6;
+            ctx.setLineDash([]);
+            ctx.globalAlpha = 0.55;
+            ctx.beginPath();
+            ctx.moveTo(toX(t.a.x), toY(t.a.y));
+            ctx.lineTo(toX(t.b.x), toY(t.b.y));
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          }
+          ctx.strokeStyle = estilo.color;
+          ctx.lineWidth = elegida ? estilo.ancho + 0.75 : estilo.ancho;
+          ctx.setLineDash(estilo.punteado ? [4, 3] : []);
           ctx.beginPath();
-          ctx.moveTo(toX(px + e.a.x), toY(py + e.a.y));
-          ctx.lineTo(toX(px + e.b.x), toY(py + e.b.y));
+          ctx.moveTo(toX(t.a.x), toY(t.a.y));
+          ctx.lineTo(toX(t.b.x), toY(t.b.y));
           ctx.stroke();
         }
+        ctx.setLineDash([]);
         ctx.lineWidth = 1.25;
 
         // Panel ID — fixed size in sheet space (8mm) so labels don't scale
@@ -285,7 +365,37 @@ function SheetCanvas({
         }
       }
     }
-  }, [sheets, config, color, dims, view, sheetBg, sheetStroke, labelText, flexStroke]);
+
+    // §6.12: los errores del instructivo encima de las piezas. Magenta (nunca
+    // negro, rojo ni azul) y con un ancho mínimo en pantalla: hay tramos de
+    // 0,1 mm. `cara` punteada: no es un corte, es donde llega la otra pieza.
+    const tramos = tramosDeErrores(sheets, layout, errores ?? new Map());
+    tramosRef.current = tramos;
+    ctx.lineCap = "round";
+    for (const t of tramos) {
+      const cara = t.error.tipoDeTramo === "cara";
+      const largoPx = Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y) * scale;
+      ctx.strokeStyle = COLOR_ERROR_PLANCHA;
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash(cara ? [5, 4] : []);
+      ctx.beginPath();
+      if (largoPx < 3) {
+        // Un tramo casi puntual: un círculo, para que se vea.
+        const cx = toX((t.a.x + t.b.x) / 2);
+        const cy = toY((t.a.y + t.b.y) / 2);
+        ctx.setLineDash([]);
+        ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+      } else {
+        ctx.moveTo(toX(t.a.x), toY(t.a.y));
+        ctx.lineTo(toX(t.b.x), toY(t.b.y));
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
+    ctx.lineCap = "butt";
+  }, [sheets, config, color, dims, view, sheetBg, sheetStroke, labelText, flexStroke, elegido, errores]);
 
   if (sheets.length === 0) return null;
 
@@ -301,13 +411,18 @@ function SheetCanvas({
       </div>
       <div
         className={`group w-full h-[300px] bg-base-200/50 rounded-xl overflow-hidden relative ${
-          zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
+          hover || editando
+            ? "cursor-pointer"
+            : zoomed
+              ? "cursor-grab active:cursor-grabbing"
+              : "cursor-zoom-in"
         }`}
         ref={containerRef}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
+        onPointerUp={onPointerUp}
         onPointerCancel={endDrag}
+        onPointerLeave={() => setHover(null)}
         onDoubleClick={resetView}
         // Sin zoom, arrastrar sobre el lienzo scrollea la página como siempre;
         // con zoom el gesto pasa a mover la vista.
@@ -319,6 +434,18 @@ function SheetCanvas({
           height={dims.h}
           style={{ width: "100%", height: "100%" }}
         />
+
+        {hover && (
+          <div
+            className="pointer-events-none absolute z-10 max-w-xs rounded-lg border border-fuchsia-500/50 bg-base-100/95 px-2.5 py-1.5 text-xs leading-snug shadow-lg"
+            style={{ left: Math.min(hover.x + 12, dims.w - 260), top: hover.y + 12 }}
+          >
+            <b className="font-semibold">{hover.tramo.error.pieza}</b>: {hover.tramo.error.texto}
+            {!editando && hover.tramo.error.nudo != null && (
+              <span className="block text-base-content/50">Tocá para verlo en el 3D.</span>
+            )}
+          </div>
+        )}
 
         <div
           className={`absolute bottom-2 right-2 flex items-center gap-0.5 rounded-lg border border-base-300/60 bg-base-100/90 p-0.5 shadow-md backdrop-blur-sm transition-opacity ${
@@ -380,9 +507,45 @@ export default function NestingPreview({
   combineSheets,
   onCombineSheetsChange,
   isRecomputing = false,
+  onOperacion,
+  onQuitarIgnoradas,
+  onAbrirError,
 }: NestingPreviewProps) {
   const { theme } = useTheme();
   const canvasColors = getNestingCanvasColors(theme);
+
+  // §6.11: editar las planchas. Sólo si el backend manda los elementos.
+  const [editando, setEditando] = useState(false);
+  const [elegido, setElegido] = useState<ElementoElegido | null>(null);
+  const [propuesta, setPropuesta] = useState<Operacion | null>(null);
+  const editable =
+    onOperacion != null &&
+    [nesting.wallNesting, nesting.floorNesting].some((r) =>
+      r.sheets.some((sh) => sh.panels.some((p) => (p.panel.elementos?.length ?? 0) > 0)),
+    );
+  const elegir = useCallback((e: ElementoElegido | null) => {
+    setElegido(e);
+    setPropuesta(null);
+  }, []);
+  const elementoElegido = useMemo((): { pieza: string; elemento: ElementoPieza } | null => {
+    if (!elegido) return null;
+    for (const r of [nesting.wallNesting, nesting.floorNesting]) {
+      for (const sh of r.sheets) {
+        for (const p of sh.panels) {
+          if (p.panel.id !== elegido.panelId) continue;
+          const el = p.panel.elementos?.find((x) => x.id === elegido.elemento);
+          if (el) return { pieza: p.panel.id, elemento: el };
+        }
+      }
+    }
+    return null;
+  }, [elegido, nesting.wallNesting, nesting.floorNesting]);
+
+  // §6.12: los errores del instructivo, por pieza.
+  const errores = useMemo(() => erroresEnPlancha(nesting.verificacion ?? null), [nesting.verificacion]);
+  const listaDeErrores = useMemo(() => [...errores.values()].flat(), [errores]);
+  const avisos = nesting.avisosDeOperaciones ?? [];
+  const ignoradas = nesting.operacionesIgnoradas ?? [];
 
   const [localWidth, setLocalWidth] = useState(String(sheetConfig.widthM));
   const [localHeight, setLocalHeight] = useState(String(sheetConfig.heightM));
@@ -607,7 +770,130 @@ export default function NestingPreview({
         </div>
       )}
 
+      {(avisos.length > 0 || ignoradas.length > 0) && (
+        <div className="shrink-0 border-b border-base-300 bg-warning/10 px-4 py-2.5 text-sm space-y-1.5">
+          {avisos.map((a) => (
+            <p key={`a:${a.groupId}:${a.elemento}`}>
+              <b className="font-semibold">{a.pieza}</b>: {a.mensaje}
+            </p>
+          ))}
+          {ignoradas.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-base-content/70">
+                {ignoradas.length === 1
+                  ? "Una decisión guardada ya no se aplica"
+                  : `${ignoradas.length} decisiones guardadas ya no se aplican`}
+                : {ignoradas.map((x) => x.mensaje).join(" · ")}
+              </span>
+              {onQuitarIgnoradas && (
+                <button className="btn btn-xs btn-ghost border border-base-300" onClick={onQuitarIgnoradas}>
+                  Quitar del proyecto
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="flex-1 overflow-y-auto p-4 md:p-8 bg-base-100 relative e2d-canvas-clean">
+        {(editable || listaDeErrores.length > 0) && (
+          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+            {editable && (
+              <button
+                className={`btn btn-sm ${editando ? "btn-primary" : "btn-outline"}`}
+                onClick={() => {
+                  setEditando((v) => !v);
+                  elegir(null);
+                }}
+              >
+                {editando ? "Listo" : "Editar planchas"}
+              </button>
+            )}
+            {editando && (
+              <span className="text-base-content/60">
+                Tocá una línea para elegir qué hacer con ella.
+              </span>
+            )}
+            <span className="flex items-center gap-3 text-base-content/60">
+              <span className="flex items-center gap-1">
+                <i className="inline-block h-0.5 w-4" style={{ background: canvasColors.flexStroke }} /> corta
+              </span>
+              <span className="flex items-center gap-1">
+                <i className="inline-block h-0.5 w-4 bg-red-600" /> marca
+              </span>
+              <span className="flex items-center gap-1">
+                <i className="inline-block w-4 border-t-2 border-dashed border-slate-400" /> no sale
+              </span>
+              {listaDeErrores.length > 0 && (
+                <span className="flex items-center gap-1">
+                  <i className="inline-block h-1 w-4 rounded" style={{ background: COLOR_ERROR_PLANCHA }} /> a revisar
+                </span>
+              )}
+            </span>
+          </div>
+        )}
+
+        {editando && elementoElegido && (
+          <div className="fixed right-4 top-40 z-20 w-72 rounded-xl border border-base-300 bg-base-100 p-4 shadow-xl text-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-xs text-base-content/50">Pieza {elementoElegido.pieza}</div>
+                <div className="font-semibold">{nombreDeElemento(elementoElegido.elemento)}</div>
+              </div>
+              <button className="btn btn-ghost btn-xs" aria-label="Cerrar" onClick={() => elegir(null)}>
+                ✕
+              </button>
+            </div>
+            <div className="mt-3 flex flex-col gap-1.5" role="radiogroup">
+              {elementoElegido.elemento.permitidas.map((op) => {
+                const actual = (propuesta ?? elementoElegido.elemento.operacion) === op;
+                return (
+                  <label key={op} className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      className="radio radio-sm"
+                      name="operacion-elemento"
+                      checked={actual}
+                      onChange={() => setPropuesta(op)}
+                    />
+                    <span>{ETIQUETA_OPERACION[op]}</span>
+                    {elementoElegido.elemento.porDefecto === op && (
+                      <span className="text-xs text-base-content/45">(lo de siempre)</span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+            {elementoElegido.elemento.aviso && propuesta == null && (
+              <p className="mt-3 rounded-lg bg-warning/15 px-2.5 py-1.5 text-xs">
+                {elementoElegido.elemento.aviso}
+              </p>
+            )}
+            {propuesta != null && propuesta !== elementoElegido.elemento.operacion && (
+              <div className="mt-3 flex gap-2">
+                <button className="btn btn-ghost btn-sm flex-1" onClick={() => setPropuesta(null)}>
+                  Cancelar
+                </button>
+                <button
+                  className="btn btn-primary btn-sm flex-1"
+                  disabled={isRecomputing || elegido?.groupId == null}
+                  onClick={() => {
+                    if (elegido?.groupId == null) return;
+                    onOperacion?.(
+                      elegido.groupId,
+                      elementoElegido.elemento.id,
+                      decisionParaGuardar(elementoElegido.elemento, propuesta),
+                    );
+                    setPropuesta(null);
+                  }}
+                >
+                  Aplicar
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {isRecomputing && (
           <div className="absolute inset-0 z-10 flex items-center justify-center gap-3 bg-base-100/60 backdrop-blur-[1px] text-base-content/70">
             <span className="loading loading-spinner text-primary" />
@@ -623,6 +909,11 @@ export default function NestingPreview({
           sheetStroke={canvasColors.sheetStroke}
           labelText={canvasColors.labelText}
           flexStroke={canvasColors.flexStroke}
+          editando={editando}
+          elegido={elegido}
+          onElegir={elegir}
+          errores={errores}
+          onAbrirError={onAbrirError}
         />
         <SheetCanvas
           sheets={nesting.floorNesting.sheets}
@@ -633,8 +924,39 @@ export default function NestingPreview({
           sheetStroke={canvasColors.sheetStroke}
           labelText={canvasColors.labelText}
           flexStroke={canvasColors.flexStroke}
+          editando={editando}
+          elegido={elegido}
+          onElegir={elegir}
+          errores={errores}
+          onAbrirError={onAbrirError}
         />
       </div>
+
+      {listaDeErrores.length > 0 && (
+        <details className="shrink-0 border-t border-base-300 bg-base-200/30 px-4 py-2 text-sm">
+          <summary className="cursor-pointer font-medium">
+            Piezas con errores del instructivo ({new Set(listaDeErrores.map((e) => e.pieza)).size})
+          </summary>
+          <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto">
+            {listaDeErrores.map((e) => (
+              <li key={e.clave} className="flex items-start gap-2">
+                <i
+                  className="mt-1.5 inline-block h-1 w-3 shrink-0 rounded"
+                  style={{ background: e.tramos.length > 0 ? COLOR_ERROR_PLANCHA : "transparent", border: e.tramos.length > 0 ? undefined : `1px solid ${COLOR_ERROR_PLANCHA}` }}
+                />
+                <span className="flex-1">
+                  <b className="font-semibold">{e.pieza}</b>: {e.texto}
+                </span>
+                {onAbrirError && e.nudo != null && (
+                  <button className="btn btn-ghost btn-xs" onClick={() => onAbrirError(e)}>
+                    Ver en 3D
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <div className="mt-auto border-t border-base-300 p-4 bg-base-200/30 flex flex-col sm:flex-row items-center justify-between gap-4 shrink-0">
         <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-1 text-xs">

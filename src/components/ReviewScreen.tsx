@@ -226,6 +226,8 @@ export interface ReviewScreenProps {
   ) => Promise<import("@/core/verificacion").EfectosVerificacion>;
   /** Abre la ventana del instructivo al montar (p. ej. desde la pantalla de descarga). */
   openAssemblyInstructivo?: boolean;
+  /** Grupos del nudo a abrir en el instructivo (un error tocado en la plancha, §6.12). */
+  nudoInicial?: number[] | null;
 }
 
 const MIN_AREA_OPTIONS = [0, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0];
@@ -578,6 +580,7 @@ export default function ReviewScreen({
   onRequestAssemblyPreview,
   onRequestEfectos,
   openAssemblyInstructivo = false,
+  nudoInicial = null,
 }: ReviewScreenProps) {
   const {
     assemblyGuideData,
@@ -4361,6 +4364,7 @@ export default function ReviewScreen({
           onPedirEfectos={pedirEfectos}
           grupoSeleccionado={selectedGroupIds.size === 1 ? [...selectedGroupIds][0] : null}
           onSeleccionarGrupo={(g) => setSelectedGroupIds(g == null ? new Set() : new Set([g]))}
+          nudoInicial={nudoInicial}
         />
       )}
 

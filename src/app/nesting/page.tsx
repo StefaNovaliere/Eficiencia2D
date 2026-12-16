@@ -6,9 +6,11 @@ import { useRouter } from "next/navigation";
 import { useProjectContext, type PdfPageMode } from "@/context/ProjectContext";
 import { useAuth } from "@/context/AuthContext";
 import NestingPreview from "@/components/NestingPreview";
-import { fetchNestingPreview, resolveOriginalFilename, userCutsForApi, flexForApi, markLinesForApi, ribsForApi, columnsForApi, opcionesDeArmado, type SplitOperation } from "@/services/api";
+import { fetchNestingPreview, resolveOriginalFilename, userCutsForApi, flexForApi, markLinesForApi, ribsForApi, columnsForApi, opcionesDeArmado, operacionesParaApi, type SplitOperation } from "@/services/api";
 import type { SheetConfig } from "@/core/types";
 import { useProjectStateAutosave } from "@/hooks/useProjectStateAutosave";
+import { conOperacion, sinIgnoradas, type Operacion, type OperacionesProyecto } from "@/core/operaciones";
+import type { ErrorEnPlancha } from "@/core/verificacion";
 
 function overridesToRecord(
   overrides: { groupId: number; newCategory: string }[],
@@ -54,6 +56,8 @@ export default function NestingPage() {
     savedColumns,
     vanosAbiertos,
     caras,
+    operaciones,
+    setOperaciones,
     fileId,
     projectFileName,
     persistSession,
@@ -116,6 +120,7 @@ export default function NestingPage() {
       newPaper: string,
       newMode: PdfPageMode,
       newCombine: boolean,
+      ops: OperacionesProyecto = operaciones,
     ) => {
       if (!phase1Result || !fileId) return;
       setIsRecomputing(true);
@@ -149,6 +154,7 @@ export default function NestingPage() {
           ribs: ribsForApi(savedRibs),
           columns: columnsForApi(savedColumns),
           ...opcionesDeArmado(vanosAbiertos, caras),
+          ...operacionesParaApi(ops),
         }, token);
         setNestingData(nesting);
         savePrintSettings(newScale, newConfig, newPaper, newMode, newCombine);
@@ -159,7 +165,7 @@ export default function NestingPage() {
         setIsRecomputing(false);
       }
     },
-    [phase1Result, fileId, projectFileName, minAreaM2, savedMerges, savedSplits, savedOverrides, savedWallWallDecisions, savedMarks, savedUserCuts, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, caras, setNestingData, token, savePrintSettings],
+    [phase1Result, fileId, projectFileName, minAreaM2, savedMerges, savedSplits, savedOverrides, savedWallWallDecisions, savedMarks, savedUserCuts, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, caras, operaciones, setNestingData, token, savePrintSettings],
   );
 
   const handleSheetConfigChange = useCallback((newConfig: SheetConfig) => {
@@ -190,6 +196,33 @@ export default function NestingPage() {
     void recompute(scale, sheetConfig, paper, pdfPageMode, next);
   }, [recompute, scale, sheetConfig, paper, pdfPageMode, setCombineSheets]);
 
+  // §6.11: una decisión sobre un elemento se guarda en el proyecto (campo
+  // `operaciones`, aparte de `marks`) y se vuelve a pedir el nesting con ella.
+  const aplicarOperaciones = useCallback((ops: OperacionesProyecto) => {
+    setOperaciones(ops);
+    queuePatch({ operaciones: ops });
+    void recompute(scale, sheetConfig, paper, pdfPageMode, combineSheets, ops);
+  }, [setOperaciones, queuePatch, recompute, scale, sheetConfig, paper, pdfPageMode, combineSheets]);
+
+  const handleOperacion = useCallback(
+    (grupo: number, elemento: string, op: Operacion | null) =>
+      aplicarOperaciones(conOperacion(operaciones, grupo, elemento, op)),
+    [aplicarOperaciones, operaciones],
+  );
+
+  const handleQuitarIgnoradas = useCallback(
+    () => aplicarOperaciones(sinIgnoradas(operaciones, nestingData?.operacionesIgnoradas ?? [])),
+    [aplicarOperaciones, operaciones, nestingData],
+  );
+
+  // §6.12: un error tocado en la plancha se abre en el instructivo, por los
+  // grupos de su nudo (o de su pieza si no tiene nudo).
+  const handleAbrirError = useCallback((e: ErrorEnPlancha) => {
+    const nudo = e.nudo != null ? nestingData?.verificacion?.nudos.find((n) => n.id === e.nudo) : null;
+    const grupos = nudo?.grupos ?? [e.grupo];
+    router.push(`/review?assembly=1&nudo=${grupos.join(",")}`);
+  }, [nestingData, router]);
+
   if (isLoadingSession) return null;
   if (!nestingData) return null;
 
@@ -209,6 +242,9 @@ export default function NestingPage() {
       combineSheets={combineSheets}
       onCombineSheetsChange={handleCombineSheetsChange}
       isRecomputing={isRecomputing}
+      onOperacion={handleOperacion}
+      onQuitarIgnoradas={handleQuitarIgnoradas}
+      onAbrirError={handleAbrirError}
     />
   );
 }

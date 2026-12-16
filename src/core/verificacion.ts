@@ -14,7 +14,7 @@
 // Ver CONTRATO_verificacion.md.
 // ============================================================================
 
-import type { Vec3 } from "./types";
+import type { Vec2, Vec3 } from "./types";
 
 export type EstadoVerificacion = "ok" | "revisar" | "no_arma";
 /**
@@ -229,6 +229,32 @@ export interface UnionVerificacion {
   nudo: number | null;
   /** Dónde está sobre cada pieza (§2.5.1). Vacío si está bien o en backends anteriores. */
   zonas: ZonaUnion[];
+  /**
+   * Qué tramo de cada pieza PLANA participa (§2.5.2), en el orden `pieza_a`,
+   * `pieza_b`. `null` si está bien, es una terminación o el backend no lo manda.
+   */
+  enPlancha: EnPlanchaPieza[] | null;
+}
+
+/** `borde` (contorno o vano), `ranura` (encastre) o `cara` (no es un corte: donde llega la otra pieza). */
+export type TipoDeTramo = "borde" | "ranura" | "cara";
+
+/**
+ * La parte de UNA pieza que participa de una unión con problema, en el marco
+ * propio de la pieza plana: el mismo de `panel.edges` de `/nesting-preview`,
+ * antes de ubicarla y rotarla (§2.5.2).
+ */
+export interface EnPlanchaPieza {
+  pieza: string;
+  /** Identidad: las etiquetas se renumeran. */
+  grupo: number;
+  /** Vacío: no se pudo ubicar con confianza. No resaltar nada; mostrar `texto`. */
+  tramos: Array<{ a: Vec2; b: Vec2 }>;
+  tipoDeTramo: TipoDeTramo | null;
+  /** mm de plancha de ESTA pieza: + le falta material, − se mete o se pisa. */
+  faltaMm: number | null;
+  /** Listo para mostrar. */
+  texto: string;
 }
 
 export interface PiezaVerificacion {
@@ -527,6 +553,37 @@ function punto3(v: unknown): Vec3 | null {
   return vec(v);
 }
 
+function punto2d(v: unknown): Vec2 | null {
+  const o = rec(v);
+  if (!o) return null;
+  const x = Number(o.x);
+  const y = Number(o.y);
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+}
+
+function tipoDeTramo(v: unknown): TipoDeTramo | null {
+  return v === "borde" || v === "ranura" || v === "cara" ? v : null;
+}
+
+function enPlancha(v: unknown): EnPlanchaPieza[] | null {
+  if (!Array.isArray(v)) return null;
+  return v
+    .map(rec)
+    .filter((e): e is Rec => e !== null)
+    .map((e) => ({
+      pieza: str(e.pieza),
+      grupo: num(e.grupo, NaN),
+      tramos: (Array.isArray(e.tramos) ? e.tramos : [])
+        .map(rec)
+        .filter((t): t is Rec => t !== null)
+        .map((t) => ({ a: punto2d(t.a), b: punto2d(t.b) }))
+        .filter((t): t is { a: Vec2; b: Vec2 } => t.a !== null && t.b !== null),
+      tipoDeTramo: tipoDeTramo(e.tipo_de_tramo),
+      faltaMm: e.falta_mm == null ? null : num(e.falta_mm, NaN),
+      texto: str(e.texto),
+    }));
+}
+
 function zonas(v: unknown): ZonaUnion[] {
   const out: ZonaUnion[] = [];
   for (const val of Array.isArray(v) ? v : []) {
@@ -805,6 +862,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       quien: quien(u.quien),
       nudo: u.nudo == null || !Number.isFinite(Number(u.nudo)) ? null : Number(u.nudo),
       zonas: zonas(u.zonas),
+      enPlancha: enPlancha(u.en_plancha),
     });
   }
 
@@ -1229,6 +1287,53 @@ export function zonasParaPintar(
           poligono: z.poligono,
         });
       });
+    }
+  }
+  return out;
+}
+
+/** Un error del instructivo sobre una pieza de la plancha (§2.5.2, ENTREGA_FRONT §6.12). */
+export interface ErrorEnPlancha {
+  /** Clave estable para la UI: `<union>:<grupo>`. */
+  clave: string;
+  union: number;
+  /** Nudo que la contiene: lo que se abre en el 3D. `null` si no tiene. */
+  nudo: number | null;
+  estado: EstadoVerificacion;
+  pieza: string;
+  grupo: number;
+  tramos: Array<{ a: Vec2; b: Vec2 }>;
+  tipoDeTramo: TipoDeTramo | null;
+  faltaMm: number | null;
+  texto: string;
+}
+
+/**
+ * Los errores de cada pieza para dibujar sobre la plancha, por id de grupo
+ * (la identidad: las etiquetas se renumeran). Una entrada con `tramos` vacío
+ * no se dibuja: sólo se lista su texto.
+ */
+export function erroresEnPlancha(v: Verificacion | null | undefined): Map<number, ErrorEnPlancha[]> {
+  const out = new Map<number, ErrorEnPlancha[]>();
+  if (!v) return out;
+  for (const u of v.uniones.values()) {
+    if (!u.enPlancha || u.terminacion) continue;
+    for (const e of u.enPlancha) {
+      if (!Number.isFinite(e.grupo)) continue;
+      const lista = out.get(e.grupo) ?? [];
+      lista.push({
+        clave: `${u.id}:${e.grupo}`,
+        union: u.id,
+        nudo: u.nudo,
+        estado: u.estado,
+        pieza: e.pieza,
+        grupo: e.grupo,
+        tramos: e.tramos,
+        tipoDeTramo: e.tipoDeTramo,
+        faltaMm: e.faltaMm,
+        texto: e.texto,
+      });
+      out.set(e.grupo, lista);
     }
   }
   return out;

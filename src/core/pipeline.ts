@@ -19,6 +19,7 @@ import type {
   NestingPlacement,
 } from "./final-pieces";
 import type { EfectosVerificacion, Verificacion } from "./verificacion";
+import type { AvisoDeOperacion, OperacionIgnorada } from "./operaciones";
 
 /**
  * Pose 3D de una pieza (grupo) provista por el backend en `topology.placements`.
@@ -212,6 +213,10 @@ export interface NestingPreviewData {
    * `undefined` en backends anteriores.
    */
   acetato?: number[];
+  /** §7.3: decisiones de `operaciones` que no se pudieron aplicar. */
+  operacionesIgnoradas?: OperacionIgnorada[];
+  /** §7.3: lo que las operaciones elegidas rompen del armado (una ranura que no encastra). */
+  avisosDeOperaciones?: AvisoDeOperacion[];
 }
 
 /**

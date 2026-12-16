@@ -1,4 +1,12 @@
 import { decodePackedFaces } from "@/core/packed-faces";
+import type { AristaPieza, NestingPanel, NestingResult } from "@/core/sheet-nester";
+import {
+  esOperacion,
+  parseAvisosDeOperaciones,
+  parseElementos,
+  parseOperacionesIgnoradas,
+  type OperacionesProyecto,
+} from "@/core/operaciones";
 import type {
   Phase1Result,
   NestingPreviewData,
@@ -470,6 +478,18 @@ export interface NestingPreviewPayload {
   vanos_abiertos?: boolean;
   /** §7.2: con qué cara de su muro va cada placa. Se manda sólo si hay alguna. */
   caras?: Record<number, "exterior" | "interior">;
+  /** §7.3: cortar / marcar / omitir cada elemento. Se manda sólo si hay alguna. */
+  operaciones?: OperacionesProyecto;
+}
+
+/**
+ * `operaciones` (§7.3) tal como van en `/nesting-preview` y `/generate`: sólo
+ * si hay alguna decisión. No va a `/verificacion`: no cambia las piezas.
+ */
+export function operacionesParaApi(
+  operaciones: OperacionesProyecto,
+): Pick<NestingPreviewPayload, "operaciones"> {
+  return Object.keys(operaciones).length > 0 ? { operaciones } : {};
 }
 
 /**
@@ -529,6 +549,8 @@ export interface GenerateRequestPayload {
   vanos_abiertos?: boolean;
   /** §7.2: con qué cara de su muro va cada placa. */
   caras?: Record<number, "exterior" | "interior">;
+  /** §7.3: cortar / marcar / omitir cada elemento. */
+  operaciones?: OperacionesProyecto;
   /** Recortes manuales del usuario (panel-local, metros). Campo reservado: la
    *  herramienta de corte se re-implementará contra el backend. */
   user_cuts?: Record<string, unknown>[];
@@ -624,7 +646,13 @@ function camposDelCorte(
   raw: Record<string, unknown>,
 ): Pick<
   NestingPreviewData,
-  "nestingPlacements" | "verificacion" | "absorbedGroups" | "warnings" | "acetato"
+  | "nestingPlacements"
+  | "verificacion"
+  | "absorbedGroups"
+  | "warnings"
+  | "acetato"
+  | "operacionesIgnoradas"
+  | "avisosDeOperaciones"
 > {
   const nestingPlacements = parseNestingPlacements(raw.placements);
   const absorbedGroups = new Map<number, number>();
@@ -643,6 +671,40 @@ function camposDelCorte(
       ? raw.warnings.filter((w: unknown): w is string => typeof w === "string")
       : undefined,
     acetato: parseAcetato(raw.acetato),
+    operacionesIgnoradas: parseOperacionesIgnoradas(raw.operaciones_ignoradas),
+    avisosDeOperaciones: parseAvisosDeOperaciones(raw.avisos_de_operaciones),
+  };
+}
+
+/**
+ * Las piezas de cada plancha, con sus elementos y sus aristas validados
+ * (§7.3). El camelizado no valida: una operación desconocida no puede pasar
+ * como si fuera "cortar".
+ */
+function piezasDeLaPlancha(n: NestingResult | undefined): NestingResult | undefined {
+  if (!n) return n;
+  const pieza = (p: NestingPanel): NestingPanel => {
+    const arista = (e: AristaPieza): AristaPieza => ({
+      ...e,
+      elemento: typeof e.elemento === "string" ? e.elemento : null,
+      operacion: esOperacion(e.operacion) ? e.operacion : undefined,
+    });
+    const g = Number(p.groupId);
+    return {
+      ...p,
+      edges: (p.edges ?? []).map(arista),
+      markSegments: Array.isArray(p.markSegments) ? p.markSegments.map(arista) : undefined,
+      groupId: p.groupId == null || !Number.isFinite(g) ? null : g,
+      elementos: parseElementos(p.elementos),
+    };
+  };
+  return {
+    ...n,
+    sheets: (n.sheets ?? []).map((s) => ({
+      ...s,
+      panels: (s.panels ?? []).map((pp) => ({ ...pp, panel: pieza(pp.panel) })),
+    })),
+    unplaced: (n.unplaced ?? []).map(pieza),
   };
 }
 
@@ -801,6 +863,8 @@ export async function fetchNestingPreview(
       );
       return {
         ...data,
+        wallNesting: piezasDeLaPlancha(data.wallNesting) ?? data.wallNesting,
+        floorNesting: piezasDeLaPlancha(data.floorNesting) ?? data.floorNesting,
         ...(finalPieces.length > 0 ? { finalPieces } : { finalPieces: undefined }),
         ...(assemblyWarnings.length > 0
           ? { assemblyWarnings }
