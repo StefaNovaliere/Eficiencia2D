@@ -484,7 +484,8 @@ export interface NestingPreviewPayload {
 
 /**
  * `operaciones` (§7.3) tal como van en `/nesting-preview` y `/generate`: sólo
- * si hay alguna decisión. No va a `/verificacion`: no cambia las piezas.
+ * si hay alguna decisión. También va a `/verificacion` y `/verificacion/efectos`
+ * (§6.13): una ranura o un contorno sin cortar son un problema del armado.
  */
 export function operacionesParaApi(
   operaciones: OperacionesProyecto,
@@ -716,7 +717,7 @@ function piezasDeLaPlancha(n: NestingResult | undefined): NestingResult | undefi
 export function estadoNoRecibido(
   payload: Pick<
     NestingPreviewPayload,
-    "overrides" | "merges" | "wall_wall_decisions" | "wall_wall_decisions_by_pair"
+    "overrides" | "merges" | "wall_wall_decisions" | "wall_wall_decisions_by_pair" | "operaciones"
   >,
   servidor: unknown,
 ): string[] {
@@ -729,6 +730,8 @@ export function estadoNoRecibido(
     decisiones:
       Object.keys(payload.wall_wall_decisions ?? {}).length +
       (payload.wall_wall_decisions_by_pair ?? []).length,
+    // Elementos con decisión (§7.3).
+    operaciones: Object.values(payload.operaciones ?? {}).reduce((n, g) => n + Object.keys(g).length, 0),
   };
   const out: string[] = [];
   for (const [clave, n] of Object.entries(enviado)) {

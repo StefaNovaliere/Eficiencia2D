@@ -1,5 +1,6 @@
 "use client";
 
+import { conOperacion } from "@/core/operaciones";
 import { fusionarCaras, type AplicarAccion } from "@/core/verificacion";
 import { useEstadoRevision } from "@/hooks/useEstadoRevision";
 import SelectorModo, { type ModoRevision } from "@/components/SelectorModo";
@@ -599,6 +600,8 @@ export default function ReviewScreen({
     setVanosAbiertos,
     caras,
     setCaras,
+    operaciones,
+    setOperaciones,
     scale,
   } = useProjectContext();
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<number>>(
@@ -2345,6 +2348,7 @@ export default function ReviewScreen({
     escala: number;
     caras: typeof caras;
     vanosAbiertos: boolean;
+    operaciones: typeof operaciones;
   } | null>(null);
   const handleAplicarAccion = useCallback(
     async (aplicar: AplicarAccion) => {
@@ -2355,6 +2359,7 @@ export default function ReviewScreen({
         escala: scale,
         caras: { ...caras },
         vanosAbiertos,
+        operaciones,
       };
       pushHistory();
       if (aplicar.overrides) {
@@ -2390,6 +2395,16 @@ export default function ReviewScreen({
       if (aplicar.caras) setCaras(fusionarCaras(caras, aplicar.caras));
       // §7.1: ventanas cerradas / abiertas con acetato.
       if (aplicar.vanos_abiertos != null) setVanosAbiertos(aplicar.vanos_abiertos);
+      // §7.3, "Volver a cortar…": por elemento, sobre las decisiones del usuario.
+      if (aplicar.operaciones) {
+        let ops = operaciones;
+        for (const [g, porElemento] of Object.entries(aplicar.operaciones)) {
+          for (const [elemento, op] of Object.entries(porElemento)) {
+            ops = conOperacion(ops, Number(g), elemento, op);
+          }
+        }
+        setOperaciones(ops);
+      }
       setRecargaVerificacion((n) => n + 1);
     },
     [
@@ -2402,6 +2417,8 @@ export default function ReviewScreen({
       vanosAbiertos,
       setCaras,
       setVanosAbiertos,
+      operaciones,
+      setOperaciones,
       phase1.wallWallJoints,
       onMergesDeInstructivo,
       onAddMerge,
@@ -2422,9 +2439,10 @@ export default function ReviewScreen({
     if (previo.escala !== scale) onPrintScaleChange(previo.escala);
     setCaras(previo.caras);
     setVanosAbiertos(previo.vanosAbiertos);
+    setOperaciones(previo.operaciones);
     setRecargaVerificacion((n) => n + 1);
     return true;
-  }, [merges, scale, onMergesDeInstructivo, onReplaceMerges, onPrintScaleChange, setCaras, setVanosAbiertos]);
+  }, [merges, scale, onMergesDeInstructivo, onReplaceMerges, onPrintScaleChange, setCaras, setVanosAbiertos, setOperaciones]);
 
   useEffect(() => {
     if (recargaVerificacion === 0 || !assemblyWindowOpen) return;

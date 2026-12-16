@@ -14,6 +14,7 @@
 // Ver CONTRATO_verificacion.md.
 // ============================================================================
 
+import { parseOperacionesProyecto, type OperacionesProyecto } from "./operaciones";
 import type { Vec2, Vec3 } from "./types";
 
 export type EstadoVerificacion = "ok" | "revisar" | "no_arma";
@@ -31,7 +32,10 @@ export type TipoProblema =
   | "superpuestas"
   | "pieza_fina"
   | "sin_verificar"
-  | "pieza_partida";
+  | "pieza_partida"
+  /** §2.3: el usuario dejó una ranura de encastre o un contorno en «marcar»/«omitir». */
+  | "ranura_sin_cortar"
+  | "contorno_sin_cortar";
 /**
  * Quién arregla un nudo (v2, §2.2): `decidir` = hay una acción del usuario que
  * cambia el resultado; `escala` = sale de cuánto edificio ocupa la placa;
@@ -69,6 +73,11 @@ export interface AplicarAccion {
   caras?: Record<string, CaraDeMuro | null>;
   /** Del front, no del reporte: cambiar la preferencia de vanos (§7.1). */
   vanos_abiertos?: boolean;
+  /**
+   * §7.3, acción `cortar_elemento`: se fusiona con el mapa `operaciones` del
+   * proyecto, por elemento. Sin efecto previsto.
+   */
+  operaciones?: OperacionesProyecto;
 }
 
 export interface DecisionPorPar {
@@ -142,6 +151,9 @@ export interface ProblemaVerificacion {
   partes: number;
   /** Grupos de las piezas, si vinieron. */
   grupos: number[];
+  /** `ranura_sin_cortar` / `contorno_sin_cortar`: el elemento y lo que el usuario eligió. */
+  elemento: string | null;
+  operacion: string | null;
 }
 
 /** Una placa en el dibujo 2D de un nudo. Coordenadas `[a, b]` en metros de edificio. */
@@ -317,6 +329,9 @@ export interface ResumenVerificacion {
   noSeCortan: number;
   /** Piezas con material que el modelo no tiene (§2.9). Sí cambian el veredicto. */
   inventado: number;
+  /** §2.3: ranuras de encastre y contornos que el usuario dejó sin cortar. Sólo vienen si hay. */
+  ranurasSinCortar: number;
+  contornosSinCortar: number;
 }
 
 /**
@@ -670,6 +685,8 @@ function problema(p: Rec, i: number): ProblemaVerificacion {
     escalaSugerida: p.escala_sugerida == null ? null : num(p.escala_sugerida, NaN) || null,
     partes: num(p.partes),
     grupos: numeros(p.grupos),
+    elemento: p.elemento == null ? null : str(p.elemento),
+    operacion: p.operacion == null ? null : str(p.operacion),
   };
 }
 
@@ -691,6 +708,8 @@ function aplicar(v: unknown): AplicarAccion | null {
   if (Array.isArray(o.wall_wall_decisions_by_pair)) {
     out.wall_wall_decisions_by_pair = decisionesPar(o.wall_wall_decisions_by_pair);
   }
+  const ops = parseOperacionesProyecto(o.operaciones);
+  if (ops && Object.keys(ops).length > 0) out.operaciones = ops;
   const caras = rec(o.caras);
   if (caras) {
     const validas = Object.entries(caras).filter(
@@ -903,6 +922,14 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       faltantes: num(r.faltantes, faltantes.length),
       noSeCortan: num(r.no_se_cortan, noSeCortan.length),
       inventado: num(r.inventado, inventado.length),
+      ranurasSinCortar: num(
+        r.ranuras_sin_cortar,
+        problemas.filter((p) => p.tipo === "ranura_sin_cortar").length,
+      ),
+      contornosSinCortar: num(
+        r.contornos_sin_cortar,
+        problemas.filter((p) => p.tipo === "contorno_sin_cortar").length,
+      ),
     },
     piezas,
     problemas,
