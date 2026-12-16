@@ -13,6 +13,7 @@ import {
   Spline,
   SquareDashed,
   Footprints,
+  SquarePlus,
   Unlink,
   XCircle,
   Zap,
@@ -20,6 +21,7 @@ import {
 import {
   claveFaltante,
   claveHueco,
+  claveInventado,
   claveNoSeCorta,
   claveNudo,
   claveProblema,
@@ -65,7 +67,15 @@ const ESTADO_FONDO: Record<EstadoVerificacion, string> = {
   no_arma: "bg-error/5",
 };
 
-const BLOQUES: Array<{ quien: Quien; titulo: string; ayuda: string }> = [
+interface Bloque {
+  /** `null`: los problemas sin `quien`. */
+  quien: Quien | null;
+  titulo: string;
+  ayuda: string;
+}
+
+/** Los bloques conocidos, en orden (§8). `motor` va último. */
+const BLOQUES: Bloque[] = [
   { quien: "decidir", titulo: "Para decidir", ayuda: "Una decisión tuya cambia el resultado." },
   {
     quien: "escala",
@@ -75,9 +85,36 @@ const BLOQUES: Array<{ quien: Quien; titulo: string; ayuda: string }> = [
   {
     quien: "modelo",
     titulo: "Para corregir en el modelo",
-    ayuda: "No encontramos un arreglo automático: conviene revisar el 3D en esa zona.",
+    ayuda: "Medimos el modelo 3D en ese lugar y trae el defecto: cada lugar dice cuánto.",
+  },
+  {
+    quien: "motor",
+    titulo: "No lo pudimos resolver",
+    // §6.9: no es del modelo. No pedir que se corrija.
+    ayuda: "Encuentros que el programa todavía no resuelve. El modelo 3D está bien ahí.",
   },
 ];
+
+/**
+ * Los bloques de la lista: los conocidos y, al final, uno por cada `quien`
+ * que el front no conoce (§6.9). Con un mapa cerrado, un valor nuevo dejaría
+ * esos nudos sin mostrarse.
+ */
+export function bloquesDeVerificacion(v: Verificacion): Bloque[] {
+  const conocidos = new Set(BLOQUES.map((b) => b.quien));
+  const otros: Array<Quien | null> = [];
+  for (const q of [...v.nudos.map((n) => n.quien), ...problemasSinNudo(v).map((p) => p.quien)]) {
+    if (!conocidos.has(q) && !otros.includes(q)) otros.push(q);
+  }
+  return [
+    ...BLOQUES,
+    ...otros.map((q) => ({
+      quien: q,
+      titulo: "Otros lugares para mirar",
+      ayuda: "Cada lugar explica qué pasa.",
+    })),
+  ];
+}
 
 function IconoTipo({ tipo, className }: { tipo: string; className: string }) {
   switch (tipo) {
@@ -99,7 +136,10 @@ function IconoTipo({ tipo, className }: { tipo: string; className: string }) {
       return <Spline className={className} />;
     case "pieza_incompleta":
     case "superficie_descartada":
+    case "franja_sin_cortar":
       return <SquareDashed className={className} />;
+    case "inventado":
+      return <SquarePlus className={className} />;
     case "escalera":
       return <Footprints className={className} />;
     default:
@@ -162,12 +202,18 @@ export function explicacionVeredicto(v: Verificacion): string {
   }
   if (resumen.unionesRevisar > 0 || resumen.nudos > 0) return "Arma, pero hay uniones para mirar.";
   const motivos: string[] = [];
-  const { piezasSinVerificar, faltantes } = resumen;
+  const { piezasSinVerificar, faltantes, inventado } = resumen;
   if (faltantes > 0)
     motivos.push(
       faltantes === 1
         ? "1 parte del modelo no quedó en ninguna pieza"
         : `${faltantes} partes del modelo no quedaron en ninguna pieza`,
+    );
+  if (inventado > 0)
+    motivos.push(
+      inventado === 1
+        ? "1 pieza agrega material que el modelo no tiene"
+        : `${inventado} piezas agregan material que el modelo no tiene`,
     );
   if (piezasSinVerificar > 0)
     motivos.push(
@@ -176,7 +222,11 @@ export function explicacionVeredicto(v: Verificacion): string {
         : `${piezasSinVerificar} piezas no tienen ninguna unión medida`,
     );
   if (motivos.length === 0) return "Arma, pero hay algo para mirar.";
-  return `Las uniones encajan, pero ${motivos.join(" y ")}.`;
+  const lista =
+    motivos.length === 1
+      ? motivos[0]
+      : `${motivos.slice(0, -1).join(", ")} y ${motivos[motivos.length - 1]}`;
+  return `Las uniones encajan, pero ${lista}.`;
 }
 
 export default function VerificacionPanel({
@@ -374,7 +424,7 @@ export default function VerificacionPanel({
             )}
           </div>
         </button>
-        {activo && <div className="mx-2.5 mb-2 mt-1.5 space-y-2">{ficha}</div>}
+        {activo && ficha && <div className="mx-2.5 mb-2 mt-1.5 space-y-2">{ficha}</div>}
       </li>
     );
   };
@@ -472,12 +522,12 @@ export default function VerificacionPanel({
       <div className="max-h-[55vh] overflow-y-auto custom-scrollbar pb-2">
         {esV2 ? (
           <>
-            {BLOQUES.map((b) => {
+            {bloquesDeVerificacion(verificacion).map((b) => {
               const nudos = filtro(verificacion.nudos.filter((n) => n.quien === b.quien));
               const sueltos = filtro(problemasSinNudo(verificacion).filter((p) => p.quien === b.quien));
               if (nudos.length + sueltos.length === 0) return null;
               return (
-                <section key={b.quien} className="px-2 pt-1">
+                <section key={b.quien ?? "sin-quien"} className="px-2 pt-1">
                   <h4
                     className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50"
                     title={b.ayuda}
@@ -531,6 +581,34 @@ export default function VerificacionPanel({
                       },
                       f.tipo,
                       fichaFaltante(f),
+                    ),
+                  )}
+                </ul>
+              </section>
+            )}
+
+            {!soloNoArma && verificacion.inventado.length > 0 && (
+              <section className="px-2 pt-2">
+                <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50">
+                  Piezas que agregan material que el modelo no tiene{" "}
+                  <span className="font-normal">({verificacion.inventado.length})</span>
+                </h4>
+                <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/50">
+                  Tapan un hueco o sobresalen del modelo. Revisalas antes de cortar.
+                </p>
+                <ul className="space-y-1">
+                  {verificacion.inventado.map((x) =>
+                    fila(
+                      claveInventado(x.id),
+                      {
+                        titulo: x.texto,
+                        estado: "revisar",
+                        peorMm: 0,
+                        peorCmEdificio: 0,
+                        medida: area(x.areaM2Edificio),
+                      },
+                      "inventado",
+                      null,
                     ),
                   )}
                 </ul>

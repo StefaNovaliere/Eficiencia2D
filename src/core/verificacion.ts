@@ -33,11 +33,19 @@ export type TipoProblema =
   | "sin_verificar"
   | "pieza_partida";
 /**
- * Quién arregla un nudo (v2): `decidir` = hay una acción del usuario que cambia
- * el resultado; `escala` = sale de cuánto edificio ocupa la placa; `modelo` =
- * el backend probó lo que podía y no cierra.
+ * Quién arregla un nudo (v2, §2.2): `decidir` = hay una acción del usuario que
+ * cambia el resultado; `escala` = sale de cuánto edificio ocupa la placa;
+ * `modelo` = el .obj trae el defecto, MEDIDO en ese lugar (`quien_texto` trae
+ * la medida); `motor` = el programa todavía no resuelve ese encuentro y el
+ * modelo está bien: no pedir que se corrija.
  */
-export type Quien = "decidir" | "escala" | "modelo";
+export type QuienConocido = "decidir" | "escala" | "modelo" | "motor";
+/**
+ * Un valor que el front no conoce se conserva tal cual: la lista le hace un
+ * bloque propio con su `quien_texto`, para que un valor nuevo nunca oculte un
+ * nudo (ENTREGA_FRONT §6.9).
+ */
+export type Quien = QuienConocido | (string & {});
 
 /**
  * Lo que una acción le cambia al estado de la revisión. Mismas claves que ya
@@ -271,7 +279,8 @@ export interface ResumenVerificacion {
   problemas: number;
   /** v2. En respuestas v1 valen 0. */
   nudos: number;
-  nudosPorQuien: Record<Quien, number>;
+  /** Siempre trae las cuatro claves conocidas; también las desconocidas que vengan. */
+  nudosPorQuien: Record<QuienConocido, number> & Record<string, number>;
   terminaciones: number;
   resueltasSolas: number;
   /** Huecos que el modelo deja abiertos en la maqueta (§2.6). 0 en backends anteriores. */
@@ -280,6 +289,8 @@ export interface ResumenVerificacion {
   faltantes: number;
   /** Objetos del modelo que no van a la plancha (§2.8). No cambian el veredicto. */
   noSeCortan: number;
+  /** Piezas con material que el modelo no tiene (§2.9). Sí cambian el veredicto. */
+  inventado: number;
 }
 
 /**
@@ -307,7 +318,12 @@ export interface HuecoVerificacion {
  * curvo que todavía no se corta, o una superficie plana que el motor descartó.
  * Un valor desconocido se trata como `pieza_incompleta`.
  */
-export type TipoFaltante = "pieza_incompleta" | "superficie_curva" | "superficie_descartada";
+export type TipoFaltante =
+  | "pieza_incompleta"
+  | "superficie_curva"
+  | "superficie_descartada"
+  /** §6.7: una franja entre dos piezas del mismo plano que ninguna llena (una ranura abierta). */
+  | "franja_sin_cortar";
 
 /**
  * Algo del modelo que ninguna pieza reproduce (§2.7). Compara las piezas con
@@ -323,6 +339,29 @@ export interface FaltanteVerificacion {
   grupos: number[];
   etiqueta: string;
   areaM2Edificio: number;
+  punto: Vec3 | null;
+  /** Listo para mostrar. */
+  texto: string;
+  /** `franja_sin_cortar`: las dos piezas entre las que queda. Vacío en los demás. */
+  piezas: string[];
+  /** `franja_sin_cortar`: medidas de la franja, en metros de edificio. `null` en los demás. */
+  anchoM: number | null;
+  largoM: number | null;
+}
+
+/**
+ * Una pieza que ocupa lugar donde el modelo no tiene material (§2.9): tapa un
+ * hueco o sobresale. Es la otra mitad de los faltantes y, como ellos, pasa un
+ * "listo" a "revisar". Sin acciones.
+ */
+export interface InventadoVerificacion {
+  id: number;
+  /** Etiqueta de la pieza. */
+  pieza: string;
+  /** Su grupo: identifica la entrada entre reportes (las etiquetas se renumeran). */
+  grupo: number;
+  areaM2Edificio: number;
+  areaCm2Maqueta: number;
   punto: Vec3 | null;
   /** Listo para mostrar. */
   texto: string;
@@ -370,6 +409,8 @@ export interface Verificacion {
   faltantes: FaltanteVerificacion[];
   /** §2.8. Vacío en backends anteriores. */
   noSeCortan: NoSeCortaVerificacion[];
+  /** §2.9, de la que más inventa a la que menos. Vacío en backends anteriores. */
+  inventado: InventadoVerificacion[];
 }
 
 // ---------------------------------------------------------------------------
@@ -425,7 +466,9 @@ export function peorEstadoPieza(a: EstadoPieza, b: EstadoPieza): EstadoPieza {
 }
 
 function tipoFaltante(v: unknown): TipoFaltante {
-  return v === "superficie_curva" || v === "superficie_descartada" ? v : "pieza_incompleta";
+  return v === "superficie_curva" || v === "superficie_descartada" || v === "franja_sin_cortar"
+    ? v
+    : "pieza_incompleta";
 }
 
 function veredicto(v: unknown): Veredicto {
@@ -433,7 +476,7 @@ function veredicto(v: unknown): Veredicto {
 }
 
 function quien(v: unknown): Quien | null {
-  return v === "decidir" || v === "escala" || v === "modelo" ? v : null;
+  return typeof v === "string" && v.trim() !== "" ? v : null;
 }
 
 function punto2(v: unknown): [number, number] | null {
@@ -665,9 +708,9 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
   const nudos: NudoVerificacion[] = lista(o.nudos).map((n, i) => ({
     id: num(n.id, i),
     estado: estado(n.estado),
-    // Un nudo sin `quien` reconocible se trata como del modelo: es el único
-    // que no promete un arreglo.
-    quien: quien(n.quien) ?? "modelo",
+    // Un nudo sin `quien` se trata como del motor: no promete un arreglo y no
+    // culpa al modelo sin haberlo medido (§2.2).
+    quien: quien(n.quien) ?? "motor",
     quienTexto: str(n.quien_texto),
     titulo: str(n.titulo),
     tipos: Array.isArray(n.tipos) ? n.tipos.map((x) => str(x)) : [],
@@ -709,8 +752,21 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       areaM2Edificio: num(f.area_m2_edificio),
       punto: vec(f.punto),
       texto: str(f.texto),
+      piezas: Array.isArray(f.piezas) ? f.piezas.map((x) => str(x)).filter(Boolean) : [],
+      anchoM: f.ancho_m == null ? null : num(f.ancho_m, NaN),
+      largoM: f.largo_m == null ? null : num(f.largo_m, NaN),
     };
   });
+
+  const inventado: InventadoVerificacion[] = lista(o.inventado).map((x, i) => ({
+    id: num(x.id, i),
+    pieza: str(x.pieza),
+    grupo: num(x.grupo, NaN),
+    areaM2Edificio: num(x.area_m2_edificio),
+    areaCm2Maqueta: num(x.area_cm2_maqueta),
+    punto: vec(x.punto),
+    texto: str(x.texto),
+  }));
 
   const noSeCortan: NoSeCortaVerificacion[] = lista(o.no_se_cortan).map((x, i) => ({
     id: num(x.id, i),
@@ -777,15 +833,18 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       problemas: num(r.problemas),
       nudos: num(r.nudos, nudos.length),
       nudosPorQuien: {
+        ...Object.fromEntries(Object.entries(pq ?? {}).map(([k, n]) => [k, num(n)])),
         decidir: num(pq?.decidir),
         escala: num(pq?.escala),
         modelo: num(pq?.modelo),
+        motor: num(pq?.motor),
       },
       terminaciones: num(r.terminaciones),
       resueltasSolas: num(r.resueltas_solas),
       huecos: num(r.huecos, huecos.length),
       faltantes: num(r.faltantes, faltantes.length),
       noSeCortan: num(r.no_se_cortan, noSeCortan.length),
+      inventado: num(r.inventado, inventado.length),
     },
     piezas,
     problemas,
@@ -796,6 +855,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     huecos,
     faltantes,
     noSeCortan,
+    inventado,
   };
 }
 
@@ -886,6 +946,7 @@ export const claveProblema = (id: number) => `p:${id}`;
 export const claveHueco = (id: number) => `h:${id}`;
 export const claveFaltante = (id: number) => `f:${id}`;
 export const claveNoSeCorta = (id: number) => `s:${id}`;
+export const claveInventado = (id: number) => `i:${id}`;
 
 /** Título corto de un hueco para la lista y el visor: "A12 · B1: hueco de 28 cm". */
 export function tituloHueco(h: HuecoVerificacion): string {
@@ -934,12 +995,28 @@ export function focoDe(v: Verificacion | null | undefined, clave: string | null)
       ? {
           clave,
           titulo: f.texto || f.etiqueta,
-          piezas: [],
+          // Una franja sin cortar queda entre dos piezas: van resaltadas.
+          piezas: f.piezas,
           punto: f.punto,
           uniones: [],
           soloEstas: false,
           gruposModelo: f.grupos,
           tono: f.tipo === "superficie_curva" ? "curva" : "faltante",
+        }
+      : null;
+  }
+  if (clave.startsWith("i:")) {
+    // La pieza que inventa material, resaltada sobre la maqueta (§2.9).
+    const x = v.inventado.find((e) => e.id === id);
+    return x
+      ? {
+          clave,
+          titulo: x.texto,
+          piezas: x.pieza ? [x.pieza] : [],
+          punto: x.punto,
+          uniones: [],
+          soloEstas: false,
+          ...sinModelo,
         }
       : null;
   }
@@ -1004,6 +1081,10 @@ export function gruposDeClave(v: Verificacion | null | undefined, clave: string 
   if (clave.startsWith("h:")) return v.huecos.find((h) => h.id === id)?.grupos ?? null;
   if (clave.startsWith("f:")) return v.faltantes.find((f) => f.id === id)?.grupos ?? null;
   if (clave.startsWith("s:")) return v.noSeCortan.find((s) => s.id === id)?.grupos ?? null;
+  if (clave.startsWith("i:")) {
+    const g = v.inventado.find((x) => x.id === id)?.grupo;
+    return g != null && Number.isFinite(g) ? [g] : null;
+  }
   return null;
 }
 
@@ -1026,6 +1107,10 @@ export function mismaSeleccion(v: Verificacion, tipo: string, grupos: number[]):
   if (tipo === "f") {
     const f = v.faltantes.find((x) => claveGrupos(x.grupos) === k);
     return f ? claveFaltante(f.id) : null;
+  }
+  if (tipo === "i") {
+    const x = v.inventado.find((e) => claveGrupos([e.grupo]) === k);
+    return x ? claveInventado(x.id) : null;
   }
   if (tipo === "s") {
     const s = v.noSeCortan.find((x) => claveGrupos(x.grupos) === k);
