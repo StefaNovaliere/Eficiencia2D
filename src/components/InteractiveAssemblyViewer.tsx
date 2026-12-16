@@ -1069,6 +1069,8 @@ export default function InteractiveAssemblyViewer({
               <p className="text-[10px] font-semibold uppercase tracking-widest text-primary/70 mb-0.5">
                 {problemaActivo.clave.startsWith("h:")
                   ? "Hueco · sólo sus piezas"
+                  : problemaActivo.clave.startsWith("i:")
+                    ? "Material que el modelo no tiene"
                   : problemaActivo.tono === "no_se_corta"
                     ? "No se corta · objeto del modelo"
                     : problemaActivo.tono === "curva"

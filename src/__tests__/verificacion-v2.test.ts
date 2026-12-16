@@ -23,7 +23,7 @@ describe("verificación v2", () => {
     expect(v.terminaciones[0].estado).toBe("ok");
     expect(v.decisionesAutomaticas.length).toBe(10);
     expect(v.resumen.resueltasSolas).toBe(10);
-    expect(v.resumen.nudosPorQuien).toEqual({ decidir: 2, escala: 0, modelo: 4 });
+    expect(v.resumen.nudosPorQuien).toEqual({ decidir: 2, escala: 0, modelo: 4, motor: 0 });
   });
 
   it("lee el detalle 2D tal como viene", () => {
