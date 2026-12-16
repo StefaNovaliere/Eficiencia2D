@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Grid, Html, Line, OrbitControls } from "@react-three/drei";
+import { Grid, Line, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import gsap from "gsap";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -575,8 +575,11 @@ function ZonaDeProblema({
   );
 }
 
-/** Acetato (§7.1): la malla del modelo, celeste y transparente, rotulada. */
-function PiezaAcetato({ positions, centro }: { positions: number[]; centro: Vec3 }) {
+/**
+ * Acetato (§7.1): la malla del modelo, celeste y transparente. Sin rótulo: en
+ * un edificio son decenas y los rótulos tapaban la maqueta.
+ */
+function PiezaAcetato({ positions }: { positions: number[] }) {
   const geometria = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -597,11 +600,6 @@ function PiezaAcetato({ positions, centro }: { positions: number[]; centro: Vec3
           metalness={0.2}
         />
       </mesh>
-      <Html position={[centro.x, centro.y, centro.z]} center style={{ pointerEvents: "none" }} zIndexRange={[50, 0]}>
-        <div className="px-1 py-px rounded text-[10px] font-semibold bg-sky-500/80 text-white whitespace-nowrap">
-          Acetato
-        </div>
-      </Html>
     </group>
   );
 }
@@ -711,7 +709,7 @@ function AssemblyScene({
         </mesh>
       ))}
       {acetato.map((a) => (
-        <PiezaAcetato key={`acetato-${a.id}`} positions={a.positions} centro={a.centro} />
+        <PiezaAcetato key={`acetato-${a.id}`} positions={a.positions} />
       ))}
       {partesDelModelo.map((p) => (
         <ParteDelModelo

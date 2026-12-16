@@ -2267,16 +2267,6 @@ function Scene({
                 onSelectGroup(group.id);
               }}
             />
-            <Html
-              position={[group.centroid.x, group.centroid.y, group.centroid.z]}
-              center
-              style={{ pointerEvents: "none" }}
-              zIndexRange={[50, 0]}
-            >
-              <div className="px-1 py-px rounded text-[10px] font-semibold bg-sky-500/80 text-white whitespace-nowrap">
-                Acetato
-              </div>
-            </Html>
           </group>
         ))}
 
