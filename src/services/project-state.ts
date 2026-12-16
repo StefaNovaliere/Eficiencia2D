@@ -6,6 +6,7 @@ import type { GroupNote } from "@/core/group-notes";
 import { parseGroupNotesFromApi } from "@/core/group-notes";
 import type { MarkLine } from "@/core/mark-lines";
 import { parseMarkLinesFromApi } from "@/core/mark-lines";
+import { parseOperacionesProyecto, type OperacionesProyecto } from "@/core/operaciones";
 import type { PdfPageMode } from "@/context/ProjectContext";
 import type { SplitOperation } from "@/services/api";
 import { groupNotesForApi, markLinesForApi, userCutsForApi } from "@/services/api";
@@ -35,6 +36,11 @@ export interface ProjectSavedState {
   vanos_abiertos?: boolean;
   /** §7.2: con qué cara de su muro va cada placa, por id de grupo. */
   caras?: Record<string, "exterior" | "interior">;
+  /**
+   * §7.3: cortar / marcar / omitir, por grupo y elemento. Campo propio del
+   * estado (`ProyectoPartialSaveRequest.operaciones`), aparte de `marks`.
+   */
+  operaciones?: OperacionesProyecto;
 }
 
 export type ProjectStatePatch = Partial<ProjectSavedState>;
@@ -68,6 +74,7 @@ export interface RestoredProjectState {
   axis?: "Y" | "Z";
   vanosAbiertos?: boolean;
   caras?: Record<number, "exterior" | "interior">;
+  operaciones?: OperacionesProyecto;
 }
 
 export interface ReviewEditingSnapshot {
@@ -192,6 +199,9 @@ export function parseSavedState(raw: unknown): ProjectSavedState | null {
     if (validas.length > 0) state.caras = Object.fromEntries(validas);
   }
 
+  const operaciones = parseOperacionesProyecto(o.operaciones);
+  if (operaciones) state.operaciones = operaciones;
+
   return state;
 }
 
@@ -245,6 +255,7 @@ export function restoreProjectState(raw: unknown): RestoredProjectState | null {
       Object.entries(state.caras).map(([g, c]) => [Number(g), c]),
     ) as Record<number, "exterior" | "interior">;
   }
+  if (state.operaciones) restored.operaciones = state.operaciones;
 
   return restored;
 }

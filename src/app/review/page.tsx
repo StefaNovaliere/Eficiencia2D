@@ -1,7 +1,7 @@
 "use client";
 
 import { decisionesPorPar } from "@/core/decisiones-por-par";
-import { Suspense, useEffect, useCallback, useState, useRef } from "react";
+import { Suspense, useEffect, useCallback, useState, useRef, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useProjectContext } from "@/context/ProjectContext";
 import { useAuth } from "@/context/AuthContext";
@@ -15,6 +15,7 @@ import {
   fetchNestingPreview,
   fetchVerificacion,
   opcionesDeArmado,
+  operacionesParaApi,
   fetchEfectosVerificacion,
   type NestingPreviewPayload,
   userCutsForApi,
@@ -50,6 +51,12 @@ function ReviewPageContent() {
   const { token } = useAuth();
   const { settings, updateSettings, isLoadingSettings } = useSettings();
   const openAssemblyInstructivo = searchParams.get("assembly") === "1";
+  // `?nudo=14,17`: los grupos del nudo a abrir (un error tocado en la plancha).
+  const nudoParam = searchParams.get("nudo");
+  const nudoInicial = useMemo(() => {
+    const grupos = (nudoParam ?? "").split(",").map(Number).filter((g) => Number.isInteger(g) && g >= 0);
+    return grupos.length > 0 ? grupos : null;
+  }, [nudoParam]);
   const {
     phase1Result,
     setPhase1Result,
@@ -88,6 +95,7 @@ function ReviewPageContent() {
     setInstructivoData,
     vanosAbiertos,
     caras,
+    operaciones,
     isLoadingSession,
     resetProject,
   } = useProjectContext();
@@ -499,6 +507,7 @@ function ReviewPageContent() {
           ribs: ribsForApi(savedRibs),
           columns: columnsForApi(savedColumns),
           ...opcionesDeArmado(vanosAbiertos, caras),
+          ...operacionesParaApi(operaciones),
         }, token);
         setNestingData(nesting);
         if (token && fileId) {
@@ -546,6 +555,7 @@ function ReviewPageContent() {
       combineSheets,
       vanosAbiertos,
       caras,
+      operaciones,
       setSavedOverrides,
       setSavedWallWallDecisions,
       setSavedMarks,
@@ -822,6 +832,7 @@ function ReviewPageContent() {
       onRequestAssemblyPreview={handleRequestAssemblyPreview}
       onRequestEfectos={handleRequestEfectos}
       openAssemblyInstructivo={openAssemblyInstructivo}
+      nudoInicial={nudoInicial}
     />
   );
 }

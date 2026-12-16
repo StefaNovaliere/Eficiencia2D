@@ -7,6 +7,7 @@
 // ============================================================================
 
 import type { Vec2 } from "./types";
+import type { ElementoPieza, Operacion } from "./operaciones";
 
 export interface SheetConfig {
   widthM: number;
@@ -20,14 +21,33 @@ export const DEFAULT_SHEET: SheetConfig = {
   gapM: 0.003,
 };
 
+/** Una arista de una pieza en su marco propio (metros de plancha). */
+export interface AristaPieza {
+  a: Vec2;
+  b: Vec2;
+  hole?: boolean;
+  flex?: boolean;
+  joint?: boolean;
+  /** §7.3: id del elemento de la pieza al que pertenece. */
+  elemento?: string | null;
+  /** §7.3: lo que hace la cortadora con ella. Las omitidas llegan igual, para dibujarlas punteadas. */
+  operacion?: Operacion;
+}
+
 export interface NestingPanel {
   id: string;
   category: "wall" | "floor";
   widthM: number;
   heightM: number;
-  edges: Array<{ a: Vec2; b: Vec2; hole?: boolean; flex?: boolean }>;
+  edges: AristaPieza[];
+  /** Grabado (líneas de marca, cortes tipo línea): rojo, en el mismo marco que `edges`. */
+  markSegments?: AristaPieza[];
   /** When true, this component's openings (hole edges) are engraved (red) not cut. */
   isMark?: boolean;
+  /** §7.3: grupo del modelo. Las decisiones se guardan por grupo, no por etiqueta. */
+  groupId?: number | null;
+  /** §7.3: los elementos de la pieza con lo que hace la cortadora con cada uno. */
+  elementos?: ElementoPieza[];
 }
 
 export interface PlacedNestingPanel {
@@ -53,14 +73,10 @@ export interface NestingResult {
 }
 
 /** Rota las aristas de un panel 90° (dibujo 2D puro). Lo usa NestingPreview. */
-export function rotateEdges(
-  edges: Array<{ a: Vec2; b: Vec2; hole?: boolean; flex?: boolean }>,
-  originalW: number,
-): Array<{ a: Vec2; b: Vec2; hole?: boolean; flex?: boolean }> {
+export function rotateEdges<E extends AristaPieza>(edges: E[], originalW: number): E[] {
   return edges.map((e) => ({
+    ...e,
     a: { x: e.a.y, y: originalW - e.a.x },
     b: { x: e.b.y, y: originalW - e.b.x },
-    hole: e.hole,
-    flex: e.flex,
   }));
 }

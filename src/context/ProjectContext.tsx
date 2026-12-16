@@ -18,6 +18,7 @@ import type { FlexSpec } from "@/core/flex-bending";
 import type { AssemblyPreviewData } from "@/services/api";
 import type { RestoredProjectState } from "@/services/project-state";
 import type { CaraDeMuro } from "@/core/verificacion";
+import type { OperacionesProyecto } from "@/core/operaciones";
 
 interface PersistedSession {
   fileName: string;
@@ -43,6 +44,7 @@ interface PersistedSession {
   combineSheets?: boolean;
   vanosAbiertos?: boolean;
   caras?: Record<number, CaraDeMuro>;
+  operaciones?: OperacionesProyecto;
 }
 
 const SESSION_KEY = "e2d_pending_session";
@@ -91,6 +93,12 @@ interface ProjectContextType {
   /** §7.2: con qué cara de su muro va cada placa, por id de grupo. Sin entrada, en el medio. */
   caras: Record<number, CaraDeMuro>;
   setCaras: (c: Record<number, CaraDeMuro>) => void;
+  /**
+   * §7.3: qué hace la cortadora con cada elemento de cada pieza, por id de
+   * grupo. Sin entrada, lo de siempre.
+   */
+  operaciones: OperacionesProyecto;
+  setOperaciones: (o: OperacionesProyecto) => void;
   sheetConfig: SheetConfig;
   setSheetConfig: (config: SheetConfig) => void;
   savedOverrides: ClassificationOverride[];
@@ -142,6 +150,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [instructivoData, setInstructivoData] = useState<InstructivoData | null>(null);
   const [vanosAbiertos, setVanosAbiertos] = useState(false);
   const [caras, setCaras] = useState<Record<number, CaraDeMuro>>({});
+  const [operaciones, setOperaciones] = useState<OperacionesProyecto>({});
   const [savedOverrides, setSavedOverrides] = useState<ClassificationOverride[]>([]);
   const [savedWallWallDecisions, setSavedWallWallDecisions] = useState<Map<number, number>>(new Map());
   const [savedMerges, setSavedMerges] = useState<number[][]>([]);
@@ -197,6 +206,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       setSavedFlex(parsed.flex ?? []);
       setVanosAbiertos(parsed.vanosAbiertos ?? false);
       setCaras(parsed.caras ?? {});
+      setOperaciones(parsed.operaciones ?? {});
 
       if (!parsed.phase1Result) {
         sessionStorage.removeItem(SESSION_KEY);
@@ -237,12 +247,13 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         flex: savedFlex,
         vanosAbiertos,
         caras,
+        operaciones,
       };
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(persisted));
     } catch {
       // Storage full
     }
-  }, [file, fileId, previewObj, phase1Result, projectFileName, scale, paper, pdfPageMode, combineSheets, minAreaM2, sheetConfig, savedOverrides, savedWallWallDecisions, savedMerges, savedSplits, savedMarks, savedUserCuts, savedNotes, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, caras]);
+  }, [file, fileId, previewObj, phase1Result, projectFileName, scale, paper, pdfPageMode, combineSheets, minAreaM2, sheetConfig, savedOverrides, savedWallWallDecisions, savedMerges, savedSplits, savedMarks, savedUserCuts, savedNotes, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, caras, operaciones]);
 
   /**
    * Cada cambio queda en la sesión del navegador, no sólo al pasar a planchas:
@@ -276,6 +287,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     if (restored.sheetConfig != null) setSheetConfig(restored.sheetConfig);
     if (restored.vanosAbiertos != null) setVanosAbiertos(restored.vanosAbiertos);
     if (restored.caras != null) setCaras(restored.caras);
+    if (restored.operaciones != null) setOperaciones(restored.operaciones);
   }, []);
 
   const resetProject = useCallback(() => {
@@ -294,6 +306,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     setInstructivoData(null);
     setVanosAbiertos(false);
     setCaras({});
+    setOperaciones({});
     setSavedOverrides([]);
     setSavedWallWallDecisions(new Map());
     setSavedMerges([]);
@@ -329,6 +342,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         instructivoData, setInstructivoData,
         vanosAbiertos, setVanosAbiertos,
         caras, setCaras,
+        operaciones, setOperaciones,
         sheetConfig, setSheetConfig,
         savedOverrides, setSavedOverrides,
         savedWallWallDecisions, setSavedWallWallDecisions,

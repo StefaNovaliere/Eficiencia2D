@@ -404,6 +404,8 @@ export interface AssemblyWindowProps {
    * reconstruye la maqueta (en el modelo grande eran varios segundos).
    */
   oculto?: boolean;
+  /** Grupos de un nudo a abrir apenas llegue el reporte (§6.12: desde la plancha). */
+  nudoInicial?: number[] | null;
 }
 
 export default function AssemblyWindow({
@@ -422,6 +424,7 @@ export default function AssemblyWindow({
   grupoSeleccionado = null,
   onSeleccionarGrupo,
   oculto = false,
+  nudoInicial = null,
 }: AssemblyWindowProps) {
   const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
   const [view, setView] = useState<"elevations" | "table">("elevations");
@@ -668,6 +671,15 @@ export default function AssemblyWindow({
     },
     [verificacion],
   );
+  // §6.12: un error tocado en la plancha abre su nudo, por grupos (el reporte
+  // del instructivo numera los nudos a su manera). Una sola vez.
+  const nudoInicialUsado = useRef(false);
+  useEffect(() => {
+    if (nudoInicialUsado.current || !nudoInicial || !verificacion) return;
+    nudoInicialUsado.current = true;
+    const nudo = mismoNudo(verificacion, nudoInicial);
+    if (nudo) seleccionar(claveNudo(nudo.id));
+  }, [nudoInicial, verificacion, seleccionar]);
   // Un nudo o un hueco se vuelve a encontrar por sus grupos (§2.2, §2.6).
   useEffect(() => {
     const sel = gruposSeleccion.current;

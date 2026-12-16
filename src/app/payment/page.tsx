@@ -20,6 +20,7 @@ import {
   ribsForApi,
   columnsForApi,
   opcionesDeArmado,
+  operacionesParaApi,
   type SplitOperation,
   EnsambleNoArmaError,
 } from "@/services/api";
@@ -208,6 +209,7 @@ function PaymentPageContent() {
     savedColumns,
     vanosAbiertos,
     caras,
+    operaciones,
     scale,
     paper,
     pdfPageMode,
@@ -326,6 +328,7 @@ function PaymentPageContent() {
         bloquear_si_no_arma: true,
         forzar,
         ...opcionesDeArmado(vanosAbiertos, caras),
+        ...operacionesParaApi(operaciones),
       }, token);
 
       if (!backendRes.zip_base64) {
@@ -378,6 +381,7 @@ function PaymentPageContent() {
     savedColumns,
     vanosAbiertos,
     caras,
+    operaciones,
     triggerDownload,
     setAssemblyGuideData,
     token,
