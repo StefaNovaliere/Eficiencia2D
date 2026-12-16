@@ -11,6 +11,7 @@ import type { SheetConfig } from "@/core/types";
 import { useProjectStateAutosave } from "@/hooks/useProjectStateAutosave";
 import { conOperacion, sinIgnoradas, type Operacion, type OperacionesProyecto } from "@/core/operaciones";
 import type { ErrorEnPlancha } from "@/core/verificacion";
+import type { ClassificationOverride } from "@/core/pipeline";
 
 function overridesToRecord(
   overrides: { groupId: number; newCategory: string }[],
@@ -45,6 +46,7 @@ export default function NestingPage() {
     sheetConfig,
     setSheetConfig,
     savedOverrides,
+    setSavedOverrides,
     savedWallWallDecisions,
     savedMerges,
     savedSplits,
@@ -120,8 +122,10 @@ export default function NestingPage() {
       newPaper: string,
       newMode: PdfPageMode,
       newCombine: boolean,
-      ops: OperacionesProyecto = operaciones,
+      cambios: { ops?: OperacionesProyecto; overrides?: ClassificationOverride[] } = {},
     ) => {
+      const ops = cambios.ops ?? operaciones;
+      const overrides = cambios.overrides ?? savedOverrides;
       if (!phase1Result || !fileId) return;
       setIsRecomputing(true);
       try {
@@ -132,7 +136,7 @@ export default function NestingPage() {
           min_area_m2: minAreaM2,
           merges: savedMerges,
           splits: savedSplits.map((s): SplitOperation => ({ group_id: s.groupId, mode: s.mode })),
-          overrides: overridesToRecord(savedOverrides),
+          overrides: overridesToRecord(overrides),
           wall_wall_decisions: decisionsToRecord(savedWallWallDecisions),
           wall_wall_decisions_by_pair: decisionesPorPar(
             savedWallWallDecisions,
@@ -201,7 +205,7 @@ export default function NestingPage() {
   const aplicarOperaciones = useCallback((ops: OperacionesProyecto) => {
     setOperaciones(ops);
     queuePatch({ operaciones: ops });
-    void recompute(scale, sheetConfig, paper, pdfPageMode, combineSheets, ops);
+    void recompute(scale, sheetConfig, paper, pdfPageMode, combineSheets, { ops });
   }, [setOperaciones, queuePatch, recompute, scale, sheetConfig, paper, pdfPageMode, combineSheets]);
 
   const handleOperacion = useCallback(
@@ -214,6 +218,18 @@ export default function NestingPage() {
     () => aplicarOperaciones(sinIgnoradas(operaciones, nestingData?.operacionesIgnoradas ?? [])),
     [aplicarOperaciones, operaciones, nestingData],
   );
+
+  // §6.13: "¿No cortar la pieza?" al dejar su contorno sin cortar: es un
+  // descarte (overrides), no un error del armado.
+  const handleDescartarPieza = useCallback((grupo: number) => {
+    const overrides: ClassificationOverride[] = [
+      ...savedOverrides.filter((o) => o.groupId !== grupo),
+      { groupId: grupo, newCategory: "discard" },
+    ];
+    setSavedOverrides(overrides);
+    queuePatch({ overrides: overridesToRecord(overrides) });
+    void recompute(scale, sheetConfig, paper, pdfPageMode, combineSheets, { overrides });
+  }, [savedOverrides, setSavedOverrides, queuePatch, recompute, scale, sheetConfig, paper, pdfPageMode, combineSheets]);
 
   // §6.12: un error tocado en la plancha se abre en el instructivo, por los
   // grupos de su nudo (o de su pieza si no tiene nudo).
@@ -244,6 +260,7 @@ export default function NestingPage() {
       isRecomputing={isRecomputing}
       onOperacion={handleOperacion}
       onQuitarIgnoradas={handleQuitarIgnoradas}
+      onDescartarPieza={handleDescartarPieza}
       onAbrirError={handleAbrirError}
     />
   );

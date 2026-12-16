@@ -15,6 +15,7 @@ import {
   Footprints,
   SquarePlus,
   Unlink,
+  Scissors,
   XCircle,
   Zap,
 } from "lucide-react";
@@ -132,6 +133,9 @@ function IconoTipo({ tipo, className }: { tipo: string; className: string }) {
       return <HelpCircle className={className} />;
     case "pieza_partida":
       return <Unlink className={className} />;
+    case "ranura_sin_cortar":
+    case "contorno_sin_cortar":
+      return <Scissors className={className} />;
     case "superficie_curva":
       return <Spline className={className} />;
     case "pieza_incompleta":
@@ -194,6 +198,18 @@ export function explicacionVeredicto(v: Verificacion): string {
   if (veredicto === "listo") return "Todas las uniones encajan.";
   const partidas = v.problemas.filter((p) => p.tipo === "pieza_partida").length;
   if (veredicto === "no_arma") {
+    // §2.3: un no_arma que no sale de uniones ni de piezas partidas puede ser
+    // una ranura o un contorno que el usuario dejó sin cortar en la plancha.
+    const { ranurasSinCortar, contornosSinCortar } = resumen;
+    const sinCortar = ranurasSinCortar + contornosSinCortar;
+    if (resumen.unionesNoArma === 0 && partidas === 0 && sinCortar > 0) {
+      const partes: string[] = [];
+      if (ranurasSinCortar > 0)
+        partes.push(ranurasSinCortar === 1 ? "una ranura de encastre" : `${ranurasSinCortar} ranuras de encastre`);
+      if (contornosSinCortar > 0)
+        partes.push(contornosSinCortar === 1 ? "el contorno de una pieza" : `el contorno de ${contornosSinCortar} piezas`);
+      return `En las planchas elegiste no cortar ${partes.join(" y ")}: así no arma.`;
+    }
     if (resumen.unionesNoArma > 0 || partidas === 0)
       return "Hay uniones que no arman: las piezas se pisan o no se tocan.";
     return partidas === 1
@@ -300,7 +316,8 @@ export default function VerificacionPanel({
             !!efectos &&
             !efectos.listo &&
             !a.aplicar.scale_denom &&
-            !a.aplicar.caras;
+            !a.aplicar.caras &&
+            !a.aplicar.operaciones;
           // Si una sola acción de este lugar mejora, es la que conviene: se destaca.
           const destacar = efecto?.resultado === "mejora" && unicaQueMejora(acciones) === a.id;
           return (
@@ -489,6 +506,7 @@ export default function VerificacionPanel({
   const medidaDeProblema = (p: ProblemaVerificacion): string | null | undefined => {
     if (p.tipo === "sin_verificar") return null;
     if (p.tipo === "pieza_partida") return p.partes > 1 ? `${p.partes} pedazos` : null;
+    if (p.tipo === "ranura_sin_cortar" || p.tipo === "contorno_sin_cortar") return null;
     return undefined;
   };
 

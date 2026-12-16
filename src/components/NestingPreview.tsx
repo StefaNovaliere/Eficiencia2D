@@ -68,6 +68,8 @@ export interface NestingPreviewProps {
   onOperacion?: (grupo: number, elemento: string, operacion: Operacion | null) => void;
   /** Borra del proyecto las decisiones que el backend no pudo aplicar. */
   onQuitarIgnoradas?: () => void;
+  /** §6.13: no cortar la pieza (descartarla) en vez de omitir su contorno. */
+  onDescartarPieza?: (grupo: number) => void;
   /** §6.12: abrir en el 3D el lugar de un error marcado en la plancha. */
   onAbrirError?: (error: ErrorEnPlancha) => void;
 }
@@ -509,6 +511,7 @@ export default function NestingPreview({
   isRecomputing = false,
   onOperacion,
   onQuitarIgnoradas,
+  onDescartarPieza,
   onAbrirError,
 }: NestingPreviewProps) {
   const { theme } = useTheme();
@@ -869,6 +872,29 @@ export default function NestingPreview({
                 {elementoElegido.elemento.aviso}
               </p>
             )}
+            {propuesta === "omitir" &&
+              elementoElegido.elemento.tipo === "contorno" &&
+              onDescartarPieza &&
+              elegido?.groupId != null && (
+                <div className="mt-3 rounded-lg bg-base-200 px-2.5 py-2 text-xs">
+                  <p>
+                    Sin el contorno, {elementoElegido.pieza} queda pegada a la plancha y la maqueta no
+                    arma. ¿Querés no cortar la pieza?
+                  </p>
+                  <button
+                    className="btn btn-xs btn-outline mt-1.5"
+                    disabled={isRecomputing}
+                    onClick={() => {
+                      const g = elegido.groupId;
+                      if (g == null) return;
+                      onDescartarPieza(g);
+                      elegir(null);
+                    }}
+                  >
+                    No cortar {elementoElegido.pieza}
+                  </button>
+                </div>
+              )}
             {propuesta != null && propuesta !== elementoElegido.elemento.operacion && (
               <div className="mt-3 flex gap-2">
                 <button className="btn btn-ghost btn-sm flex-1" onClick={() => setPropuesta(null)}>
