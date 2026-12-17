@@ -460,6 +460,11 @@ export interface NoSeCortaVerificacion {
   punto: Vec3 | null;
   /** Listo para mostrar. */
   texto: string;
+  /** §2.8, `columnas` / `parantes`: cuántos, y dónde está cada uno (para recorrerlos). */
+  cantidad: number;
+  puntos: Vec3[];
+  seccionM: number[] | null;
+  altoM: number | null;
 }
 
 /**
@@ -975,6 +980,14 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     hastaM: num(x.hasta_m),
     punto: vec(x.punto),
     texto: str(x.texto),
+    cantidad: num(x.cantidad),
+    puntos: (Array.isArray(x.puntos) ? x.puntos : []).map(vec).filter((p): p is Vec3 => p !== null),
+    seccionM: Array.isArray(x.seccion_m)
+      ? x.seccion_m.map(Number).filter(Number.isFinite)
+      : x.seccion_m == null
+        ? null
+        : [num(x.seccion_m)],
+    altoM: x.alto_m == null ? null : num(x.alto_m, NaN),
   }));
 
   const uniones = new Map<number, UnionVerificacion>();
@@ -1164,7 +1177,8 @@ export const claveNudo = (id: number) => `n:${id}`;
 export const claveProblema = (id: number) => `p:${id}`;
 export const claveHueco = (id: number) => `h:${id}`;
 export const claveFaltante = (id: number) => `f:${id}`;
-export const claveNoSeCorta = (id: number) => `s:${id}`;
+/** Con `cual`, uno de sus `puntos` (una columna de la lista, §2.8). */
+export const claveNoSeCorta = (id: number, cual?: number) => (cual == null ? `s:${id}` : `s:${id}:${cual}`);
 export const claveInventado = (id: number) => `i:${id}`;
 /** §2.10: un aviso del modelo; con `lugar`, uno de los lugares donde se repite. */
 export const claveAvisoModelo = (id: number, lugar?: number) =>
@@ -1268,13 +1282,14 @@ export function focoDe(v: Verificacion | null | undefined, clave: string | null)
       : null;
   }
   if (clave.startsWith("s:")) {
-    const s = v.noSeCortan.find((x) => x.id === id);
+    const [sid, cual] = clave.slice(2).split(":").map(Number);
+    const s = v.noSeCortan.find((x) => x.id === sid);
     return s
       ? {
           clave,
           titulo: s.texto,
           piezas: [],
-          punto: s.punto,
+          punto: (Number.isInteger(cual) ? s.puntos[cual] : undefined) ?? s.punto,
           uniones: [],
           soloEstas: false,
           gruposModelo: s.grupos,
@@ -1329,7 +1344,10 @@ export function gruposDeClave(v: Verificacion | null | undefined, clave: string 
   if (clave.startsWith("n:")) return v.nudos.find((n) => n.id === id)?.grupos ?? null;
   if (clave.startsWith("h:")) return v.huecos.find((h) => h.id === id)?.grupos ?? null;
   if (clave.startsWith("f:")) return v.faltantes.find((f) => f.id === id)?.grupos ?? null;
-  if (clave.startsWith("s:")) return v.noSeCortan.find((s) => s.id === id)?.grupos ?? null;
+  if (clave.startsWith("s:")) {
+    const sid = Number(clave.slice(2).split(":")[0]);
+    return v.noSeCortan.find((s) => s.id === sid)?.grupos ?? null;
+  }
   if (clave.startsWith("i:")) {
     const g = v.inventado.find((x) => x.id === id)?.grupo;
     return g != null && Number.isFinite(g) ? [g] : null;

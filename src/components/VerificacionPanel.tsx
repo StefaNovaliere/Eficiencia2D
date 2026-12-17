@@ -16,6 +16,7 @@ import {
   SquarePlus,
   Unlink,
   Scissors,
+  Columns3,
   XCircle,
   Zap,
 } from "lucide-react";
@@ -149,6 +150,9 @@ function IconoTipo({ tipo, className }: { tipo: string; className: string }) {
       return <SquarePlus className={className} />;
     case "escalera":
       return <Footprints className={className} />;
+    case "columnas":
+    case "parantes":
+      return <Columns3 className={className} />;
     default:
       return <AlertTriangle className={className} />;
   }
@@ -205,6 +209,39 @@ export function ordenDeAcciones(acciones: AccionProblema[]): Array<[AccionProble
     ...conIndice.filter(([a]) => ACCIONES_DE_BORDE.has(a.tipo)),
     ...conIndice.filter(([a]) => !ACCIONES_DE_BORDE.has(a.tipo)),
   ];
+}
+
+/** Anterior / siguiente sobre una lista de lugares (columnas, parantes). */
+function RecorrerPuntos({
+  total,
+  actual,
+  onIr,
+}: {
+  total: number;
+  actual: number | null;
+  onIr: (k: number) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1.5 text-[10px] text-base-content/55">
+      <button
+        type="button"
+        className="btn btn-ghost btn-xs"
+        aria-label="Anterior"
+        onClick={() => onIr(actual == null ? total - 1 : (actual - 1 + total) % total)}
+      >
+        ‹
+      </button>
+      <span className="tabular-nums">{actual == null ? `${total} en el modelo` : `${actual + 1} de ${total}`}</span>
+      <button
+        type="button"
+        className="btn btn-ghost btn-xs"
+        aria-label="Siguiente"
+        onClick={() => onIr(actual == null ? 0 : (actual + 1) % total)}
+      >
+        ›
+      </button>
+    </div>
+  );
 }
 
 export function explicacionVeredicto(v: Verificacion): string {
@@ -454,7 +491,8 @@ export default function VerificacionPanel({
     ficha: React.ReactNode,
   ) => {
     const medida = item.medida !== undefined ? item.medida : medidaProblema(item);
-    const activo = clave === seleccion;
+    // `s:3:1` (una columna de la lista) deja abierta la fila `s:3`.
+    const activo = clave === seleccion || (seleccion?.startsWith(`${clave}:`) ?? false);
     return (
       <li key={clave}>
         <button
@@ -570,6 +608,16 @@ export default function VerificacionPanel({
         {x.peldanos} peldaños, de {x.desdeM.toLocaleString("es-AR", { maximumFractionDigits: 2 })} a{" "}
         {x.hastaM.toLocaleString("es-AR", { maximumFractionDigits: 2 })} m.
       </p>
+    ) : x.puntos.length > 1 ? (
+      // §2.8: columnas y parantes; la lista puede ser larga: se recorre de a uno.
+      <RecorrerPuntos
+        total={x.puntos.length}
+        actual={(() => {
+          const k = seleccion?.startsWith(`s:${x.id}:`) ? Number(seleccion.split(":")[2]) : NaN;
+          return Number.isInteger(k) ? k : null;
+        })()}
+        onIr={(k) => onSeleccionar?.(claveNoSeCorta(x.id, k))}
+      />
     ) : null;
 
   /** `9,7 m²`. */
