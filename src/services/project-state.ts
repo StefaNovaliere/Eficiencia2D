@@ -7,6 +7,7 @@ import { parseGroupNotesFromApi } from "@/core/group-notes";
 import type { MarkLine } from "@/core/mark-lines";
 import { parseMarkLinesFromApi } from "@/core/mark-lines";
 import { parseOperacionesProyecto, type OperacionesProyecto } from "@/core/operaciones";
+import { parseCorrecciones, type CorreccionDeBorde } from "@/core/correcciones-borde";
 import type { PdfPageMode } from "@/context/ProjectContext";
 import type { SplitOperation } from "@/services/api";
 import { groupNotesForApi, markLinesForApi, userCutsForApi } from "@/services/api";
@@ -41,6 +42,8 @@ export interface ProjectSavedState {
    * estado (`ProyectoPartialSaveRequest.operaciones`), aparte de `marks`.
    */
   operaciones?: OperacionesProyecto;
+  /** §7.4: correcciones de borde, en su campo propio del proyecto. */
+  correcciones_de_borde?: CorreccionDeBorde[];
 }
 
 export type ProjectStatePatch = Partial<ProjectSavedState>;
@@ -75,6 +78,7 @@ export interface RestoredProjectState {
   vanosAbiertos?: boolean;
   caras?: Record<number, "exterior" | "interior">;
   operaciones?: OperacionesProyecto;
+  correccionesDeBorde?: CorreccionDeBorde[];
 }
 
 export interface ReviewEditingSnapshot {
@@ -201,6 +205,8 @@ export function parseSavedState(raw: unknown): ProjectSavedState | null {
 
   const operaciones = parseOperacionesProyecto(o.operaciones);
   if (operaciones) state.operaciones = operaciones;
+  if (Array.isArray(o.correcciones_de_borde))
+    state.correcciones_de_borde = parseCorrecciones(o.correcciones_de_borde);
 
   return state;
 }
@@ -256,6 +262,7 @@ export function restoreProjectState(raw: unknown): RestoredProjectState | null {
     ) as Record<number, "exterior" | "interior">;
   }
   if (state.operaciones) restored.operaciones = state.operaciones;
+  if (state.correcciones_de_borde) restored.correccionesDeBorde = state.correcciones_de_borde;
 
   return restored;
 }

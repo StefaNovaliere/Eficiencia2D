@@ -1,6 +1,7 @@
 "use client";
 
 import { conOperacion } from "@/core/operaciones";
+import { fusionarCorrecciones, sinCorreccion } from "@/core/correcciones-borde";
 import { fusionarCaras, type AplicarAccion } from "@/core/verificacion";
 import { useEstadoRevision } from "@/hooks/useEstadoRevision";
 import SelectorModo, { type ModoRevision } from "@/components/SelectorModo";
@@ -602,6 +603,8 @@ export default function ReviewScreen({
     setCaras,
     operaciones,
     setOperaciones,
+    correccionesDeBorde,
+    setCorreccionesDeBorde,
     scale,
   } = useProjectContext();
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<number>>(
@@ -2349,6 +2352,7 @@ export default function ReviewScreen({
     caras: typeof caras;
     vanosAbiertos: boolean;
     operaciones: typeof operaciones;
+    correccionesDeBorde: typeof correccionesDeBorde;
   } | null>(null);
   const handleAplicarAccion = useCallback(
     async (aplicar: AplicarAccion) => {
@@ -2360,6 +2364,7 @@ export default function ReviewScreen({
         caras: { ...caras },
         vanosAbiertos,
         operaciones,
+        correccionesDeBorde,
       };
       pushHistory();
       if (aplicar.overrides) {
@@ -2405,6 +2410,10 @@ export default function ReviewScreen({
         }
         setOperaciones(ops);
       }
+      // §7.4: una entrada por par (grupo, contra); la nueva reemplaza.
+      if (aplicar.correcciones_de_borde) {
+        setCorreccionesDeBorde(fusionarCorrecciones(correccionesDeBorde, aplicar.correcciones_de_borde));
+      }
       setRecargaVerificacion((n) => n + 1);
     },
     [
@@ -2419,6 +2428,8 @@ export default function ReviewScreen({
       setVanosAbiertos,
       operaciones,
       setOperaciones,
+      correccionesDeBorde,
+      setCorreccionesDeBorde,
       phase1.wallWallJoints,
       onMergesDeInstructivo,
       onAddMerge,
@@ -2440,9 +2451,10 @@ export default function ReviewScreen({
     setCaras(previo.caras);
     setVanosAbiertos(previo.vanosAbiertos);
     setOperaciones(previo.operaciones);
+    setCorreccionesDeBorde(previo.correccionesDeBorde);
     setRecargaVerificacion((n) => n + 1);
     return true;
-  }, [merges, scale, onMergesDeInstructivo, onReplaceMerges, onPrintScaleChange, setCaras, setVanosAbiertos, setOperaciones]);
+  }, [merges, scale, onMergesDeInstructivo, onReplaceMerges, onPrintScaleChange, setCaras, setVanosAbiertos, setOperaciones, setCorreccionesDeBorde]);
 
   useEffect(() => {
     if (recargaVerificacion === 0 || !assemblyWindowOpen) return;
@@ -4379,6 +4391,12 @@ export default function ReviewScreen({
           onReload={() => void loadAssemblyPreview(true)}
           onAplicarAccion={handleAplicarAccion}
           onDeshacerAccion={handleDeshacerAccion}
+          onQuitarCorreccion={(par) => {
+            // §7.4: deshacer = quitar la entrada; el backend devuelve el reporte anterior.
+            pushHistory();
+            setCorreccionesDeBorde(sinCorreccion(correccionesDeBorde, par));
+            setRecargaVerificacion((n) => n + 1);
+          }}
           onPedirEfectos={pedirEfectos}
           grupoSeleccionado={selectedGroupIds.size === 1 ? [...selectedGroupIds][0] : null}
           onSeleccionarGrupo={(g) => setSelectedGroupIds(g == null ? new Set() : new Set([g]))}

@@ -12,6 +12,12 @@ import { useProjectStateAutosave } from "@/hooks/useProjectStateAutosave";
 import { conOperacion, sinIgnoradas, type Operacion, type OperacionesProyecto } from "@/core/operaciones";
 import type { ErrorEnPlancha } from "@/core/verificacion";
 import type { ClassificationOverride } from "@/core/pipeline";
+import {
+  correccionesParaApi,
+  fusionarCorrecciones,
+  sinCorreccion,
+  type CorreccionDeBorde,
+} from "@/core/correcciones-borde";
 
 function overridesToRecord(
   overrides: { groupId: number; newCategory: string }[],
@@ -60,6 +66,8 @@ export default function NestingPage() {
     caras,
     operaciones,
     setOperaciones,
+    correccionesDeBorde,
+    setCorreccionesDeBorde,
     fileId,
     projectFileName,
     persistSession,
@@ -122,9 +130,14 @@ export default function NestingPage() {
       newPaper: string,
       newMode: PdfPageMode,
       newCombine: boolean,
-      cambios: { ops?: OperacionesProyecto; overrides?: ClassificationOverride[] } = {},
+      cambios: {
+        ops?: OperacionesProyecto;
+        overrides?: ClassificationOverride[];
+        correcciones?: CorreccionDeBorde[];
+      } = {},
     ) => {
       const ops = cambios.ops ?? operaciones;
+      const correcciones = cambios.correcciones ?? correccionesDeBorde;
       const overrides = cambios.overrides ?? savedOverrides;
       if (!phase1Result || !fileId) return;
       setIsRecomputing(true);
@@ -159,6 +172,7 @@ export default function NestingPage() {
           columns: columnsForApi(savedColumns),
           ...opcionesDeArmado(vanosAbiertos, caras),
           ...operacionesParaApi(ops),
+          ...correccionesParaApi(correcciones),
         }, token);
         setNestingData(nesting);
         savePrintSettings(newScale, newConfig, newPaper, newMode, newCombine);
@@ -169,7 +183,7 @@ export default function NestingPage() {
         setIsRecomputing(false);
       }
     },
-    [phase1Result, fileId, projectFileName, minAreaM2, savedMerges, savedSplits, savedOverrides, savedWallWallDecisions, savedMarks, savedUserCuts, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, caras, operaciones, setNestingData, token, savePrintSettings],
+    [phase1Result, fileId, projectFileName, minAreaM2, savedMerges, savedSplits, savedOverrides, savedWallWallDecisions, savedMarks, savedUserCuts, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, caras, operaciones, correccionesDeBorde, setNestingData, token, savePrintSettings],
   );
 
   const handleSheetConfigChange = useCallback((newConfig: SheetConfig) => {
@@ -231,6 +245,22 @@ export default function NestingPage() {
     void recompute(scale, sheetConfig, paper, pdfPageMode, combineSheets, { overrides });
   }, [savedOverrides, setSavedOverrides, queuePatch, recompute, scale, sheetConfig, paper, pdfPageMode, combineSheets]);
 
+  // §6.14: una corrección de borde cambia la pieza: se guarda y se vuelve a
+  // pedir el nesting, que trae también la verificación nueva.
+  const aplicarCorrecciones = useCallback((correcciones: CorreccionDeBorde[]) => {
+    setCorreccionesDeBorde(correcciones);
+    queuePatch({ correcciones_de_borde: correcciones });
+    void recompute(scale, sheetConfig, paper, pdfPageMode, combineSheets, { correcciones });
+  }, [setCorreccionesDeBorde, queuePatch, recompute, scale, sheetConfig, paper, pdfPageMode, combineSheets]);
+  const handleCorregirBorde = useCallback(
+    (nuevas: CorreccionDeBorde[]) => aplicarCorrecciones(fusionarCorrecciones(correccionesDeBorde, nuevas)),
+    [aplicarCorrecciones, correccionesDeBorde],
+  );
+  const handleQuitarCorreccion = useCallback(
+    (par: { grupo: number; contra: number }) => aplicarCorrecciones(sinCorreccion(correccionesDeBorde, par)),
+    [aplicarCorrecciones, correccionesDeBorde],
+  );
+
   // §6.12: un error tocado en la plancha se abre en el instructivo, por los
   // grupos de su nudo (o de su pieza si no tiene nudo).
   const handleAbrirError = useCallback((e: ErrorEnPlancha) => {
@@ -261,6 +291,8 @@ export default function NestingPage() {
       onOperacion={handleOperacion}
       onQuitarIgnoradas={handleQuitarIgnoradas}
       onDescartarPieza={handleDescartarPieza}
+      onCorregirBorde={handleCorregirBorde}
+      onQuitarCorreccion={handleQuitarCorreccion}
       onAbrirError={handleAbrirError}
     />
   );

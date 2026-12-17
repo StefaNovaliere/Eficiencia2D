@@ -44,6 +44,7 @@ import {
 } from "@/core/verificacion";
 import { PRINT_SCALE_OPTIONS, formatPrintScaleRatio } from "@/core/print-scale";
 import DetalleNudoSvg from "@/components/DetalleNudoSvg";
+import { ACCIONES_DE_BORDE, type CorreccionDeBorde } from "@/core/correcciones-borde";
 
 /**
  * Veredicto de la verificación del backend.
@@ -178,6 +179,8 @@ export interface VerificacionPanelProps {
   efectos?: EfectosVerificacion | null;
   /** Sólo lo que no arma (paso de generación y 409). */
   soloNoArma?: boolean;
+  /** §6.14: deshacer una corrección de borde (quita la entrada del estado y re-pide). */
+  onQuitarCorreccion?: (par: Pick<CorreccionDeBorde, "grupo" | "contra">) => void;
 }
 
 const EFECTO_TEXTO: Record<EfectoAccion["resultado"], string> = {
@@ -193,6 +196,15 @@ const EFECTO_TEXTO: Record<EfectoAccion["resultado"], string> = {
  * `no_arma` de una pieza que sus ranuras parten. La pantalla tiene que decir
  * de dónde sale.
  */
+/** Las acciones con su índice, las de borde (§7.4) primero. */
+export function ordenDeAcciones(acciones: AccionProblema[]): Array<[AccionProblema, number]> {
+  const conIndice = acciones.map((a, i) => [a, i] as [AccionProblema, number]);
+  return [
+    ...conIndice.filter(([a]) => ACCIONES_DE_BORDE.has(a.tipo)),
+    ...conIndice.filter(([a]) => !ACCIONES_DE_BORDE.has(a.tipo)),
+  ];
+}
+
 export function explicacionVeredicto(v: Verificacion): string {
   const { veredicto, resumen } = v;
   if (veredicto === "listo") return "Todas las uniones encajan.";
@@ -253,6 +265,7 @@ export default function VerificacionPanel({
   enCurso = null,
   efectos = null,
   soloNoArma = false,
+  onQuitarCorreccion,
 }: VerificacionPanelProps) {
   const aplicando = enCurso !== null;
   // Plegados (§2.6: en un modelo grande son ~100). Se abren solos si lo
@@ -303,7 +316,8 @@ export default function VerificacionPanel({
     piezas: string[],
   ) => (
     <div className="flex flex-wrap items-start gap-1.5">
-      {acciones.map((a, i) => {
+      {/* §6.14: las correcciones de borde primero (el índice sigue siendo el original). */}
+      {ordenDeAcciones(acciones).map(([a, i]) => {
         const tocado = enCurso?.clave === clave && enCurso.indice === i;
         if (a.aplicar) {
           const efecto = a.id ? efectos?.efectos.get(a.id) : undefined;
@@ -333,6 +347,12 @@ export default function VerificacionPanel({
               >
                 {tocado ? marcaEnCurso : a.etiqueta}
               </button>
+              {a.aviso && (
+                // Antes de aceptar: agrega material que el modelo no tiene.
+                <span className="px-1 text-[10px] leading-tight text-amber-600 dark:text-amber-400">
+                  {a.aviso}
+                </span>
+              )}
               {efecto?.texto ? (
                 <span className={`px-1 text-[10px] leading-tight ${EFECTO_TEXTO[efecto.resultado]}`}>
                   {efecto.texto}
@@ -538,6 +558,40 @@ export default function VerificacionPanel({
       </div>
 
       <div className="max-h-[55vh] overflow-y-auto custom-scrollbar pb-2">
+        {!soloNoArma && verificacion.correccionesDeBorde.length > 0 && (
+          <section className="px-2 pt-1">
+            <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50">
+              Bordes corregidos <span className="font-normal">({verificacion.correccionesDeBorde.length})</span>
+            </h4>
+            <ul className="space-y-1">
+              {verificacion.correccionesDeBorde.map((c) => (
+                <li
+                  key={`${c.grupo}:${c.contra}`}
+                  className={`flex items-start gap-2 rounded-md px-2 py-1 text-[11px] ${
+                    c.aplicada ? "bg-base-200/60" : "bg-warning/10"
+                  }`}
+                >
+                  <span className="flex-1">
+                    {c.texto || `${c.pieza} contra ${c.piezaContra}`}
+                    {c.aviso && c.aplicada && (
+                      <span className="block text-amber-600 dark:text-amber-400">{c.aviso}</span>
+                    )}
+                  </span>
+                  {onQuitarCorreccion && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      disabled={aplicando}
+                      onClick={() => onQuitarCorreccion({ grupo: c.grupo, contra: c.contra })}
+                    >
+                      {c.aplicada ? "Deshacer" : "Quitar"}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {esV2 ? (
           <>
             {bloquesDeVerificacion(verificacion).map((b) => {
@@ -619,7 +673,10 @@ export default function VerificacionPanel({
                     fila(
                       claveInventado(x.id),
                       {
-                        titulo: x.texto,
+                        titulo:
+                          x.origen === "correccion_de_borde"
+                            ? `${x.texto} (lo agrega un borde que corregiste)`
+                            : x.texto,
                         estado: "revisar",
                         peorMm: 0,
                         peorCmEdificio: 0,
