@@ -23,6 +23,8 @@ import {
   claveFaltante,
   claveHueco,
   claveInventado,
+  claveAvisoModelo,
+  partesClaveAviso,
   claveNoSeCorta,
   claveNudo,
   claveProblema,
@@ -222,6 +224,13 @@ export function explicacionVeredicto(v: Verificacion): string {
         partes.push(contornosSinCortar === 1 ? "el contorno de una pieza" : `el contorno de ${contornosSinCortar} piezas`);
       return `En las planchas elegiste no cortar ${partes.join(" y ")}: así no arma.`;
     }
+    // §2.10: un techo o una losa que no apoya en el modelo 3D.
+    if (resumen.unionesNoArma === 0 && partidas === 0 && sinCortar === 0 && resumen.avisosDelModeloImpiden > 0)
+      return resumen.avisosDelModeloImpiden === 1
+        ? `El modelo 3D trae un error que impide armar: ${
+            v.avisosDelModelo.find((x) => x.gravedad === "impide")?.titulo ?? "miralo arriba"
+          }.`
+        : `El modelo 3D trae ${resumen.avisosDelModeloImpiden} errores que impiden armar.`;
     if (resumen.unionesNoArma > 0 || partidas === 0)
       return "Hay uniones que no arman: las piezas se pisan o no se tocan.";
     return partidas === 1
@@ -230,6 +239,16 @@ export function explicacionVeredicto(v: Verificacion): string {
   }
   if (resumen.unionesRevisar > 0 || resumen.nudos > 0) return "Arma, pero hay uniones para mirar.";
   const motivos: string[] = [];
+  const otros =
+    resumen.faltantes + resumen.inventado + resumen.piezasSinVerificar;
+  // §2.10: "La maqueta arma, pero el modelo 3D trae N cosas para mirar."
+  if (resumen.avisosDelModelo > 0 && otros === 0 && v.avisosDelModeloTexto) return v.avisosDelModeloTexto;
+  if (resumen.avisosDelModelo > 0)
+    motivos.push(
+      resumen.avisosDelModelo === 1
+        ? "el modelo 3D trae 1 cosa para mirar"
+        : `el modelo 3D trae ${resumen.avisosDelModelo} cosas para mirar`,
+    );
   const { piezasSinVerificar, faltantes, inventado } = resumen;
   if (faltantes > 0)
     motivos.push(
@@ -288,6 +307,10 @@ export default function VerificacionPanel({
   }
 
   const { veredicto } = verificacion;
+  // §2.10: arriba de todo. Con `soloNoArma`, sólo los que impiden armar.
+  const avisosModelo = soloNoArma
+    ? verificacion.avisosDelModelo.filter((a) => a.gravedad === "impide" || a.estado === "no_arma")
+    : verificacion.avisosDelModelo;
   const estadoTitular: EstadoVerificacion = veredicto === "listo" ? "ok" : veredicto;
   const esV2 = verificacion.version >= 2;
   const escalasMasFinas = PRINT_SCALE_OPTIONS.filter((d) => d < verificacion.escala)
@@ -466,10 +489,35 @@ export default function VerificacionPanel({
     );
   };
 
+  /**
+   * §2.10: lo que explica un error del modelo lleva un vínculo a ese aviso en
+   * vez de repetir la explicación.
+   */
+  const vinculoAviso = (id: number | null, causa?: string | null) => {
+    if (id == null) return null;
+    const a = verificacion.avisosDelModelo.find((x) => x.id === id);
+    if (!a) return causa ? <p className="text-[11px] leading-snug text-base-content/60">{causa}</p> : null;
+    return (
+      <p className="text-[11px] leading-snug text-base-content/60">
+        {causa ? `${causa} ` : "La causa está en el modelo 3D: "}
+        <button
+          type="button"
+          className="link link-hover text-amber-600 dark:text-amber-400"
+          onClick={() => onSeleccionar?.(claveAvisoModelo(a.id))}
+        >
+          {a.titulo}
+        </button>
+      </p>
+    );
+  };
+
   const fichaNudo = (n: NudoVerificacion, clave: string) => (
     <>
       {n.detalle && <DetalleNudoSvg detalle={n.detalle} escala={verificacion.escala} />}
-      {n.quienTexto && <p className="text-[11px] leading-snug text-base-content/60">{n.quienTexto}</p>}
+      {vinculoAviso(n.avisoDelModelo)}
+      {n.avisoDelModelo == null && n.quienTexto && (
+        <p className="text-[11px] leading-snug text-base-content/60">{n.quienTexto}</p>
+      )}
       {accionesDe(clave, n.acciones, n.peorCmEdificio, n.piezas)}
     </>
   );
@@ -477,6 +525,7 @@ export default function VerificacionPanel({
   // Sin acciones: un hueco se arregla en el modelo (§2.6).
   const fichaHueco = (h: HuecoVerificacion) => (
     <>
+      {vinculoAviso(h.avisoDelModelo)}
       <p className="text-[11px] leading-snug text-base-content/75">{h.texto}</p>
       <p className="text-[11px] leading-snug text-base-content/55">{h.pregunta}</p>
     </>
@@ -484,6 +533,7 @@ export default function VerificacionPanel({
 
   const fichaProblema = (p: ProblemaVerificacion, clave: string) => (
     <>
+      {vinculoAviso(p.avisoDelModelo)}
       {(p.quienTexto || p.detalle) && (
         <p className="text-[11px] leading-snug text-base-content/60">{p.quienTexto ?? p.detalle}</p>
       )}
@@ -498,7 +548,11 @@ export default function VerificacionPanel({
   const fichaFaltante = (f: FaltanteVerificacion) => (
     <>
       {/* El `texto` (en la fila) ya explica que las curvas todavía no se cortan. */}
-      {f.tipo === "superficie_curva" ? (
+      {f.avisoDelModelo != null || f.causa ? (
+        vinculoAviso(f.avisoDelModelo, f.causa) ?? (
+          <p className="text-[11px] leading-snug text-base-content/60">{f.causa}</p>
+        )
+      ) : f.tipo === "superficie_curva" ? (
         <p className="text-[11px] leading-snug text-base-content/55">
           No es un error del modelo ni algo que se arregle con un botón.
         </p>
@@ -558,6 +612,73 @@ export default function VerificacionPanel({
       </div>
 
       <div className="max-h-[55vh] overflow-y-auto custom-scrollbar pb-2">
+        {avisosModelo.length > 0 && (
+          <section className="px-2 pt-1" aria-label="Errores del modelo 3D">
+            <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+              El modelo 3D trae estos errores <span className="font-normal">({avisosModelo.length})</span>
+            </h4>
+            {verificacion.avisosDelModeloTexto && (
+              <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/60">
+                {verificacion.avisosDelModeloTexto} Se corrigen en el modelo.
+              </p>
+            )}
+            <ul className="space-y-1">
+              {avisosModelo.map((a) => {
+                const sel = seleccion ? partesClaveAviso(seleccion) : null;
+                const activo = sel?.id === a.id;
+                return (
+                  <li key={`m:${a.id}`}>
+                    <button
+                      type="button"
+                      onClick={() => onSeleccionar?.(activo ? null : claveAvisoModelo(a.id))}
+                      className={`w-full text-left rounded-lg border px-2.5 py-1.5 transition-colors ${
+                        activo
+                          ? "border-amber-500/40 bg-base-100 ring-1 ring-amber-500/30"
+                          : "border-transparent hover:bg-base-100/70"
+                      }`}
+                    >
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle
+                          className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                            a.gravedad === "impide" ? "text-error" : "text-amber-500"
+                          }`}
+                        />
+                        <span className="flex-1 text-[11px] leading-snug text-base-content/85">{a.titulo}</span>
+                        <span
+                          className={`shrink-0 rounded px-1 text-[9px] font-semibold uppercase ${
+                            a.gravedad === "impide" ? "bg-error/15 text-error" : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                          }`}
+                        >
+                          {a.gravedad === "impide" ? "Impide armar" : "Para mirar"}
+                        </span>
+                      </div>
+                    </button>
+                    {activo && (
+                      <div className="mx-2.5 mb-2 mt-1.5 space-y-1.5">
+                        <p className="text-[11px] leading-snug text-base-content/70">{a.texto}</p>
+                        {a.lugares.length > 1 && (
+                          <div className="flex flex-wrap items-center gap-1 text-[10px] text-base-content/55">
+                            <span>Se repite en {a.lugares.length} lugares:</span>
+                            {a.lugares.map((_, k) => (
+                              <button
+                                key={k}
+                                type="button"
+                                className={`btn btn-xs ${sel?.lugar === k ? "btn-warning" : "btn-ghost"}`}
+                                onClick={() => onSeleccionar?.(claveAvisoModelo(a.id, k))}
+                              >
+                                {k + 1}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
         {!soloNoArma && verificacion.correccionesDeBorde.length > 0 && (
           <section className="px-2 pt-1">
             <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50">
@@ -683,7 +804,11 @@ export default function VerificacionPanel({
                         medida: area(x.areaM2Edificio),
                       },
                       "inventado",
-                      null,
+                      x.avisoDelModelo != null || x.causa
+                        ? (vinculoAviso(x.avisoDelModelo, x.causa) ?? (
+                            <p className="text-[11px] leading-snug text-base-content/60">{x.causa}</p>
+                          ))
+                        : null,
                     ),
                   )}
                 </ul>

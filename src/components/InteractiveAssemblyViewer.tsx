@@ -612,6 +612,8 @@ const TONO_MODELO: Record<NonNullable<FocoVerificacion["tono"]>, number> = {
   curva: 0xa78bfa,
   // No va a la plancha a propósito (escaleras): neutro.
   no_se_corta: 0x94a3b8,
+  // §2.10: un defecto del modelo 3D. Ámbar, como lo que hay que mirar.
+  aviso_modelo: 0xf59e0b,
 };
 
 /**
@@ -1069,6 +1071,8 @@ export default function InteractiveAssemblyViewer({
                   ? "Hueco · sólo sus piezas"
                   : problemaActivo.clave.startsWith("i:")
                     ? "Material que el modelo no tiene"
+                  : problemaActivo.tono === "aviso_modelo"
+                    ? "Error del modelo 3D"
                   : problemaActivo.tono === "no_se_corta"
                     ? "No se corta · objeto del modelo"
                     : problemaActivo.tono === "curva"
