@@ -582,6 +582,9 @@ export default function NestingPreview({
     },
     [nesting.wallNesting, nesting.floorNesting],
   );
+  // Cada reporte renumera los nudos y sus acciones valen para el estado con que
+  // se pidió: con un reporte nuevo la ficha se cierra, no se reusa.
+  useEffect(() => setErrorAbierto(null), [nesting.verificacion]);
   const nudoAbierto = useMemo(() => {
     if (!errorAbierto || errorAbierto.nudo == null) return null;
     return nesting.verificacion?.nudos.find((n) => n.id === errorAbierto.nudo) ?? null;
