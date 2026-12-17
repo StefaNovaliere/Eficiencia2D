@@ -7,6 +7,8 @@ import {
   parseOperacionesIgnoradas,
   type OperacionesProyecto,
 } from "@/core/operaciones";
+import type { CorreccionDeBorde } from "@/core/correcciones-borde";
+export { correccionesParaApi } from "@/core/correcciones-borde";
 import type {
   Phase1Result,
   NestingPreviewData,
@@ -480,6 +482,8 @@ export interface NestingPreviewPayload {
   caras?: Record<number, "exterior" | "interior">;
   /** §7.3: cortar / marcar / omitir cada elemento. Se manda sólo si hay alguna. */
   operaciones?: OperacionesProyecto;
+  /** §7.4: correcciones de borde del estado. Se manda sólo si hay alguna. */
+  correcciones_de_borde?: CorreccionDeBorde[];
 }
 
 /**
@@ -552,6 +556,8 @@ export interface GenerateRequestPayload {
   caras?: Record<number, "exterior" | "interior">;
   /** §7.3: cortar / marcar / omitir cada elemento. */
   operaciones?: OperacionesProyecto;
+  /** §7.4: correcciones de borde del estado. Se manda sólo si hay alguna. */
+  correcciones_de_borde?: CorreccionDeBorde[];
   /** Recortes manuales del usuario (panel-local, metros). Campo reservado: la
    *  herramienta de corte se re-implementará contra el backend. */
   user_cuts?: Record<string, unknown>[];

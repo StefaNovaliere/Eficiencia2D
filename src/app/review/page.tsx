@@ -16,6 +16,7 @@ import {
   fetchVerificacion,
   opcionesDeArmado,
   operacionesParaApi,
+  correccionesParaApi,
   fetchEfectosVerificacion,
   type NestingPreviewPayload,
   userCutsForApi,
@@ -96,6 +97,7 @@ function ReviewPageContent() {
     vanosAbiertos,
     caras,
     operaciones,
+    correccionesDeBorde,
     isLoadingSession,
     resetProject,
   } = useProjectContext();
@@ -508,6 +510,7 @@ function ReviewPageContent() {
           columns: columnsForApi(savedColumns),
           ...opcionesDeArmado(vanosAbiertos, caras),
           ...operacionesParaApi(operaciones),
+          ...correccionesParaApi(correccionesDeBorde),
         }, token);
         setNestingData(nesting);
         if (token && fileId) {
@@ -556,6 +559,7 @@ function ReviewPageContent() {
       vanosAbiertos,
       caras,
       operaciones,
+      correccionesDeBorde,
       setSavedOverrides,
       setSavedWallWallDecisions,
       setSavedMarks,
@@ -625,7 +629,7 @@ function ReviewPageContent() {
    */
   const armadoGuardado = useRef<string | null>(null);
   useEffect(() => {
-    const clave = JSON.stringify({ vanosAbiertos, caras, operaciones });
+    const clave = JSON.stringify({ vanosAbiertos, caras, operaciones, correccionesDeBorde });
     if (armadoGuardado.current === null || isLoadingSession) {
       armadoGuardado.current = clave;
       return;
@@ -637,9 +641,10 @@ function ReviewPageContent() {
         vanos_abiertos: vanosAbiertos,
         caras: Object.fromEntries(Object.entries(caras).map(([g, c]) => [String(g), c])),
         operaciones,
+        correcciones_de_borde: correccionesDeBorde,
       });
     }
-  }, [vanosAbiertos, caras, operaciones, isLoadingSession, token, fileId, queuePatch]);
+  }, [vanosAbiertos, caras, operaciones, correccionesDeBorde, isLoadingSession, token, fileId, queuePatch]);
 
   /**
    * Cuerpo de `/verificacion` y `/verificacion/efectos`: el mismo que
@@ -681,6 +686,7 @@ function ReviewPageContent() {
         // §6.13: parte del estado; sin esto el instructivo dice "listo" con
         // una ranura de encastre marcada u omitida.
         ...operacionesParaApi(operaciones),
+        ...correccionesParaApi(correccionesDeBorde),
       };
     },
     [
@@ -701,6 +707,7 @@ function ReviewPageContent() {
       vanosAbiertos,
       caras,
       operaciones,
+      correccionesDeBorde,
     ],
   );
 

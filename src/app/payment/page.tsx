@@ -25,6 +25,7 @@ import {
   EnsambleNoArmaError,
 } from "@/services/api";
 import { extractAssemblyGuideFromZip } from "@/core/assembly-guide";
+import { correccionesParaApi } from "@/core/correcciones-borde";
 import {
   clearPlanCheckout,
   loadPlanCheckout,
@@ -210,6 +211,7 @@ function PaymentPageContent() {
     vanosAbiertos,
     caras,
     operaciones,
+    correccionesDeBorde,
     scale,
     paper,
     pdfPageMode,
@@ -329,6 +331,7 @@ function PaymentPageContent() {
         forzar,
         ...opcionesDeArmado(vanosAbiertos, caras),
         ...operacionesParaApi(operaciones),
+        ...correccionesParaApi(correccionesDeBorde),
       }, token);
 
       if (!backendRes.zip_base64) {
@@ -382,6 +385,7 @@ function PaymentPageContent() {
     vanosAbiertos,
     caras,
     operaciones,
+    correccionesDeBorde,
     triggerDownload,
     setAssemblyGuideData,
     token,

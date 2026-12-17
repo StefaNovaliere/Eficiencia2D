@@ -388,6 +388,8 @@ export interface AssemblyWindowProps {
    * verificación. Resuelve `false` si no había nada que deshacer.
    */
   onDeshacerAccion?: () => Promise<boolean>;
+  /** §6.14: quitar una corrección de borde del estado y volver a pedir. */
+  onQuitarCorreccion?: (par: { grupo: number; contra: number }) => void;
   /**
    * Efectos previstos de las acciones del estado actual (§3.2). El backend los
    * calcula en segundo plano: se consulta hasta que estén todos.
@@ -420,6 +422,7 @@ export default function AssemblyWindow({
   onReload,
   onAplicarAccion,
   onDeshacerAccion,
+  onQuitarCorreccion,
   onPedirEfectos,
   grupoSeleccionado = null,
   onSeleccionarGrupo,
@@ -1196,6 +1199,7 @@ export default function AssemblyWindow({
                 }
                 enCurso={enCurso ? { clave: enCurso.clave, indice: enCurso.indice } : null}
                 efectos={efectos ?? null}
+                onQuitarCorreccion={onQuitarCorreccion}
               />
             </div>
           )}

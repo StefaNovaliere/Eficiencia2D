@@ -12,7 +12,7 @@ import {
   wheelZoomFactor,
   zoomAt,
 } from "@/core/canvas-view";
-import type { NestingResult, NestingSheet, PlacedNestingPanel } from "@/core/sheet-nester";
+import type { NestingPanel, NestingResult, NestingSheet, PlacedNestingPanel } from "@/core/sheet-nester";
 import {
   aristaTocada,
   errorTocado,
@@ -34,6 +34,7 @@ import {
   type Operacion,
 } from "@/core/operaciones";
 import { erroresEnPlancha, type ErrorEnPlancha } from "@/core/verificacion";
+import { ACCIONES_DE_BORDE, type CorreccionDeBorde } from "@/core/correcciones-borde";
 import type { SheetConfig } from "@/core/types";
 import { PRINT_SCALE_OPTIONS } from "@/core/print-scale";
 import { formatSheetSizeCm, smallestHoleMm, smallestPieceMm } from "@/core/cut-sheet-spec";
@@ -72,6 +73,10 @@ export interface NestingPreviewProps {
   onDescartarPieza?: (grupo: number) => void;
   /** §6.12: abrir en el 3D el lugar de un error marcado en la plancha. */
   onAbrirError?: (error: ErrorEnPlancha) => void;
+  /** §6.14: aplicar una corrección de borde (se fusiona por par y se re-pide). */
+  onCorregirBorde?: (correcciones: CorreccionDeBorde[]) => void;
+  /** §6.14: deshacer una corrección de borde. */
+  onQuitarCorreccion?: (par: { grupo: number; contra: number }) => void;
 }
 
 const PAPER_OPTIONS = ["A4", "A3", "A2", "A1"];
@@ -95,6 +100,7 @@ function SheetCanvas({
   onElegir,
   errores,
   onAbrirError,
+  anteriores,
 }: {
   sheets: NestingSheet[];
   config: SheetConfig;
@@ -110,8 +116,10 @@ function SheetCanvas({
   onElegir?: (e: ElementoElegido | null) => void;
   /** §6.12: errores del instructivo por grupo, para dibujarlos sobre las piezas. */
   errores?: Map<number, ErrorEnPlancha[]>;
-  /** Tocar un error (fuera del modo edición) abre su lugar en el 3D. */
+  /** Tocar un error (fuera del modo edición) abre su ficha. */
   onAbrirError?: (e: ErrorEnPlancha) => void;
+  /** §6.14: el contorno de antes de una corrección de borde, por grupo, en gris. */
+  anteriores?: Map<number, NestingPanel>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -322,6 +330,21 @@ function SheetCanvas({
         const isMark = placed.panel.isMark === true;
         const colores = { corte: flexStroke, pieza: color, flex: flexStroke, omitir: "#94a3b8" };
         ctx.lineJoin = "round";
+        // §6.14.3: antes y después. El contorno anterior, en gris, debajo del nuevo.
+        const antes = placed.panel.groupId != null ? anteriores?.get(placed.panel.groupId) : undefined;
+        if (antes) {
+          ctx.strokeStyle = "#94a3b8";
+          ctx.globalAlpha = 0.8;
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([]);
+          for (const t of trazosDePieza({ ...placed, panel: antes }, { x: sx, y: sy })) {
+            ctx.beginPath();
+            ctx.moveTo(toX(t.a.x), toY(t.a.y));
+            ctx.lineTo(toX(t.b.x), toY(t.b.y));
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+        }
         for (const t of trazosDePieza(placed, { x: sx, y: sy })) {
           const estilo = estiloDeTrazo(t, colores, isMark);
           const elegida = esDelElegido(placed, t, elegido);
@@ -397,7 +420,7 @@ function SheetCanvas({
     ctx.globalAlpha = 1;
     ctx.setLineDash([]);
     ctx.lineCap = "butt";
-  }, [sheets, config, color, dims, view, sheetBg, sheetStroke, labelText, flexStroke, elegido, errores]);
+  }, [sheets, config, color, dims, view, sheetBg, sheetStroke, labelText, flexStroke, elegido, errores, anteriores]);
 
   if (sheets.length === 0) return null;
 
@@ -444,7 +467,7 @@ function SheetCanvas({
           >
             <b className="font-semibold">{hover.tramo.error.pieza}</b>: {hover.tramo.error.texto}
             {!editando && hover.tramo.error.nudo != null && (
-              <span className="block text-base-content/50">Tocá para verlo en el 3D.</span>
+              <span className="block text-base-content/50">Tocá para ver cómo se arregla.</span>
             )}
           </div>
         )}
@@ -513,6 +536,8 @@ export default function NestingPreview({
   onQuitarIgnoradas,
   onDescartarPieza,
   onAbrirError,
+  onCorregirBorde,
+  onQuitarCorreccion,
 }: NestingPreviewProps) {
   const { theme } = useTheme();
   const canvasColors = getNestingCanvasColors(theme);
@@ -543,6 +568,40 @@ export default function NestingPreview({
     }
     return null;
   }, [elegido, nesting.wallNesting, nesting.floorNesting]);
+
+  // §6.14: la ficha del error tocado, con las correcciones que el backend ya simuló.
+  const [errorAbierto, setErrorAbierto] = useState<ErrorEnPlancha | null>(null);
+  /** Contorno de cada pieza antes de la última corrección, para dibujarlo en gris. */
+  const [anteriores, setAnteriores] = useState<Map<number, NestingPanel> | undefined>(undefined);
+  const piezaPorGrupo = useCallback(
+    (g: number): NestingPanel | undefined => {
+      for (const r of [nesting.wallNesting, nesting.floorNesting]) {
+        for (const sh of r.sheets) for (const p of sh.panels) if (p.panel.groupId === g) return p.panel;
+      }
+      return undefined;
+    },
+    [nesting.wallNesting, nesting.floorNesting],
+  );
+  const nudoAbierto = useMemo(() => {
+    if (!errorAbierto || errorAbierto.nudo == null) return null;
+    return nesting.verificacion?.nudos.find((n) => n.id === errorAbierto.nudo) ?? null;
+  }, [errorAbierto, nesting.verificacion]);
+  const correccionesDelNudo = (nudoAbierto?.acciones ?? []).filter(
+    (a) => ACCIONES_DE_BORDE.has(a.tipo) && (a.aplicar?.correcciones_de_borde?.length ?? 0) > 0,
+  );
+  const correccionesDelEstado = nesting.verificacion?.correccionesDeBorde ?? [];
+  const corregir = (correcciones: CorreccionDeBorde[]) => {
+    const antes = new Map<number, NestingPanel>();
+    for (const c of correcciones) {
+      for (const g of [c.grupo, c.contra]) {
+        const p = piezaPorGrupo(g);
+        if (p) antes.set(g, p);
+      }
+    }
+    setAnteriores(antes);
+    setErrorAbierto(null);
+    onCorregirBorde?.(correcciones);
+  };
 
   // §6.12: los errores del instructivo, por pieza.
   const errores = useMemo(() => erroresEnPlancha(nesting.verificacion ?? null), [nesting.verificacion]);
@@ -773,6 +832,37 @@ export default function NestingPreview({
         </div>
       )}
 
+      {correccionesDelEstado.length > 0 && (
+        <div className="shrink-0 border-b border-base-300 bg-base-200/40 px-4 py-2 text-sm">
+          <div className="text-xs font-semibold text-base-content/60">Bordes corregidos</div>
+          <ul className="mt-1 space-y-1">
+            {correccionesDelEstado.map((c) => (
+              <li key={`${c.grupo}:${c.contra}`} className="flex flex-wrap items-center gap-x-3">
+                <span className={c.aplicada ? "" : "text-warning"}>{c.texto}</span>
+                {c.aviso && c.aplicada && <span className="text-xs text-amber-600 dark:text-amber-400">{c.aviso}</span>}
+                {onQuitarCorreccion && (
+                  <button
+                    className="btn btn-xs btn-ghost border border-base-300"
+                    disabled={isRecomputing}
+                    onClick={() => {
+                      const antes = new Map<number, NestingPanel>();
+                      for (const g of [c.grupo, c.contra]) {
+                        const p = piezaPorGrupo(g);
+                        if (p) antes.set(g, p);
+                      }
+                      setAnteriores(antes);
+                      onQuitarCorreccion({ grupo: c.grupo, contra: c.contra });
+                    }}
+                  >
+                    {c.aplicada ? "Deshacer" : "Quitar"}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {(avisos.length > 0 || ignoradas.length > 0) && (
         <div className="shrink-0 border-b border-base-300 bg-warning/10 px-4 py-2.5 text-sm space-y-1.5">
           {avisos.map((a) => (
@@ -833,6 +923,53 @@ export default function NestingPreview({
                 </span>
               )}
             </span>
+          </div>
+        )}
+
+        {!editando && errorAbierto && (
+          <div className="fixed right-4 top-40 z-20 w-80 rounded-xl border border-fuchsia-500/40 bg-base-100 p-4 shadow-xl text-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-xs text-base-content/50">Pieza {errorAbierto.pieza}</div>
+                <div className="font-semibold">{nudoAbierto?.titulo ?? errorAbierto.texto}</div>
+              </div>
+              <button className="btn btn-ghost btn-xs" aria-label="Cerrar" onClick={() => setErrorAbierto(null)}>
+                ✕
+              </button>
+            </div>
+            {nudoAbierto && <p className="mt-1 text-xs text-base-content/70">{errorAbierto.texto}</p>}
+            {correccionesDelNudo.length > 0 ? (
+              <div className="mt-3 flex flex-col gap-2">
+                {correccionesDelNudo.map((a, i) => (
+                  <div key={a.id ?? i} className="flex flex-col items-start gap-1">
+                    {a.aviso && (
+                      <p className="rounded-md bg-amber-500/15 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+                        {a.aviso}
+                      </p>
+                    )}
+                    <button
+                      className="btn btn-primary btn-sm h-auto min-h-8 py-1 text-left normal-case"
+                      disabled={isRecomputing || !onCorregirBorde}
+                      onClick={() => corregir(a.aplicar?.correcciones_de_borde ?? [])}
+                    >
+                      {a.etiqueta}
+                    </button>
+                    {a.resultado?.estado === "ok" && (
+                      <span className="text-[11px] text-success">El backend lo probó: con esto la unión encaja.</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-base-content/60">
+                Este lugar no tiene una corrección desde la plancha. Miralo en el 3D.
+              </p>
+            )}
+            {onAbrirError && errorAbierto.nudo != null && (
+              <button className="btn btn-ghost btn-xs mt-3" onClick={() => onAbrirError(errorAbierto)}>
+                Ver en 3D
+              </button>
+            )}
           </div>
         )}
 
@@ -939,7 +1076,8 @@ export default function NestingPreview({
           elegido={elegido}
           onElegir={elegir}
           errores={errores}
-          onAbrirError={onAbrirError}
+          onAbrirError={setErrorAbierto}
+          anteriores={anteriores}
         />
         <SheetCanvas
           sheets={nesting.floorNesting.sheets}
@@ -954,7 +1092,8 @@ export default function NestingPreview({
           elegido={elegido}
           onElegir={elegir}
           errores={errores}
-          onAbrirError={onAbrirError}
+          onAbrirError={setErrorAbierto}
+          anteriores={anteriores}
         />
       </div>
 
@@ -970,9 +1109,9 @@ export default function NestingPreview({
                   className="mt-1.5 inline-block h-1 w-3 shrink-0 rounded"
                   style={{ background: e.tramos.length > 0 ? COLOR_ERROR_PLANCHA : "transparent", border: e.tramos.length > 0 ? undefined : `1px solid ${COLOR_ERROR_PLANCHA}` }}
                 />
-                <span className="flex-1">
+                <button className="flex-1 text-left hover:underline" onClick={() => setErrorAbierto(e)}>
                   <b className="font-semibold">{e.pieza}</b>: {e.texto}
-                </span>
+                </button>
                 {onAbrirError && e.nudo != null && (
                   <button className="btn btn-ghost btn-xs" onClick={() => onAbrirError(e)}>
                     Ver en 3D

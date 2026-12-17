@@ -15,6 +15,15 @@
 // ============================================================================
 
 import { parseOperacionesProyecto, type OperacionesProyecto } from "./operaciones";
+import {
+  parseCambiosDeBorde,
+  parseCorrecciones,
+  parseCorreccionesInformadas,
+  type CambioDeBorde,
+  type CorreccionDeBorde,
+  type CorreccionInformada,
+  type UnionTrasCorreccion,
+} from "./correcciones-borde";
 import type { Vec2, Vec3 } from "./types";
 
 export type EstadoVerificacion = "ok" | "revisar" | "no_arma";
@@ -78,6 +87,8 @@ export interface AplicarAccion {
    * proyecto, por elemento. Sin efecto previsto.
    */
   operaciones?: OperacionesProyecto;
+  /** §7.4, acciones `*_borde`: se fusiona por par `(grupo, contra)`. */
+  correcciones_de_borde?: CorreccionDeBorde[];
 }
 
 export interface DecisionPorPar {
@@ -98,6 +109,14 @@ export interface AccionProblema {
    * las informativas y en backends anteriores.
    */
   id?: string | null;
+  /** §7.4, acciones `*_borde`: qué cambia en cada pieza (ya simulado). */
+  correcciones?: CambioDeBorde[];
+  /** Cómo queda la unión con la acción aplicada. */
+  resultado?: UnionTrasCorreccion | null;
+  /** Mostrar antes de aceptar (agrega material que el modelo no tiene). */
+  aviso?: string | null;
+  /** El backend la simuló: arregla de verdad. */
+  verificada?: boolean;
 }
 
 /** Qué pasaría con el conjunto si se aplica una acción (§3.2). */
@@ -332,6 +351,8 @@ export interface ResumenVerificacion {
   /** §2.3: ranuras de encastre y contornos que el usuario dejó sin cortar. Sólo vienen si hay. */
   ranurasSinCortar: number;
   contornosSinCortar: number;
+  /** §7.4: correcciones de borde que se aplicaron. */
+  correccionesDeBorde: number;
 }
 
 /**
@@ -406,6 +427,8 @@ export interface InventadoVerificacion {
   punto: Vec3 | null;
   /** Listo para mostrar. */
   texto: string;
+  /** `correccion_de_borde`: lo agrega una corrección del usuario (§7.4). `null` = el motor. */
+  origen: string | null;
 }
 
 /**
@@ -426,6 +449,8 @@ export interface NoSeCortaVerificacion {
 }
 
 export interface Verificacion {
+  /** §7.4: una entrada por corrección de borde del estado. */
+  correccionesDeBorde: CorreccionInformada[];
   version: number;
   escala: number;
   espesorPlacaMm: number;
@@ -551,12 +576,20 @@ function acciones(v: unknown): AccionProblema[] {
   return (Array.isArray(v) ? v : [])
     .map(rec)
     .filter((a): a is Rec => a !== null)
-    .map((a) => ({
-      tipo: str(a.tipo),
-      etiqueta: str(a.etiqueta),
-      aplicar: aplicar(a.aplicar),
-      id: typeof a.id === "string" && a.id ? a.id : null,
-    }));
+    .map((a) => {
+      const out: AccionProblema = {
+        tipo: str(a.tipo),
+        etiqueta: str(a.etiqueta),
+        aplicar: aplicar(a.aplicar),
+        id: typeof a.id === "string" && a.id ? a.id : null,
+      };
+      if (Array.isArray(a.correcciones)) out.correcciones = parseCambiosDeBorde(a.correcciones);
+      const r = rec(a.resultado);
+      if (r) out.resultado = { tipo: str(r.tipo), estado: str(r.estado), medidaMm: num(r.medida_mm) };
+      if (a.aviso != null) out.aviso = str(a.aviso);
+      if (a.verificada != null) out.verificada = a.verificada === true;
+      return out;
+    });
 }
 
 /** Un punto `[x, y, z]` (así llegan los polígonos de las zonas) o `{x, y, z}`. */
@@ -710,6 +743,8 @@ function aplicar(v: unknown): AplicarAccion | null {
   }
   const ops = parseOperacionesProyecto(o.operaciones);
   if (ops && Object.keys(ops).length > 0) out.operaciones = ops;
+  const bordes = parseCorrecciones(o.correcciones_de_borde);
+  if (bordes.length > 0) out.correcciones_de_borde = bordes;
   const caras = rec(o.caras);
   if (caras) {
     const validas = Object.entries(caras).filter(
@@ -842,8 +877,10 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     areaCm2Maqueta: num(x.area_cm2_maqueta),
     punto: vec(x.punto),
     texto: str(x.texto),
+    origen: x.origen == null ? null : str(x.origen),
   }));
 
+  const correccionesDeBorde = parseCorreccionesInformadas(o.correcciones_de_borde);
   const noSeCortan: NoSeCortaVerificacion[] = lista(o.no_se_cortan).map((x, i) => ({
     id: num(x.id, i),
     tipo: str(x.tipo),
@@ -930,6 +967,10 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
         r.contornos_sin_cortar,
         problemas.filter((p) => p.tipo === "contorno_sin_cortar").length,
       ),
+      correccionesDeBorde: num(
+        r.correcciones_de_borde,
+        correccionesDeBorde.filter((c) => c.aplicada).length,
+      ),
     },
     piezas,
     problemas,
@@ -940,6 +981,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     huecos,
     faltantes,
     noSeCortan,
+    correccionesDeBorde,
     inventado,
   };
 }
