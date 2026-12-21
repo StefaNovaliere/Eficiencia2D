@@ -314,6 +314,9 @@ const EFECTO_TEXTO: Record<EfectoAccion["resultado"], string> = {
  * `no_arma` de una pieza que sus ranuras parten. La pantalla tiene que decir
  * de dónde sale.
  */
+/** §7.10: el botón que corrige todo no es de ningún lugar de la lista. */
+const CLAVE_CORREGIR_TODAS = "corregir-todas";
+
 /** Las acciones con su índice, las de borde (§7.4) primero. */
 export function ordenDeAcciones(acciones: AccionProblema[]): Array<[AccionProblema, number]> {
   const conIndice = acciones.map((a, i) => [a, i] as [AccionProblema, number]);
@@ -1133,6 +1136,28 @@ export default function VerificacionPanel({
                 );
               })}
             </ul>
+          </section>
+        )}
+        {verificacion.corregirTodas && onAplicar && (
+          <section className="mx-2 mt-2 rounded-lg border border-primary/40 bg-primary/5 p-2.5 space-y-1.5">
+            <button
+              type="button"
+              disabled={aplicando}
+              onClick={() => onAplicar(verificacion.corregirTodas!.accion, CLAVE_CORREGIR_TODAS, 0)}
+              className="btn btn-sm btn-primary w-full h-auto min-h-8 py-1.5 whitespace-normal leading-tight"
+            >
+              {enCurso?.clave === CLAVE_CORREGIR_TODAS
+                ? marcaEnCurso
+                : verificacion.corregirTodas.accion.etiqueta}
+            </button>
+            {verificacion.corregirTodas.texto && (
+              <p className="text-[11px] leading-snug text-base-content/65">{verificacion.corregirTodas.texto}</p>
+            )}
+            {verificacion.corregirTodas.accion.aviso && (
+              <p className="text-[11px] leading-snug text-amber-600 dark:text-amber-400">
+                {verificacion.corregirTodas.accion.aviso}
+              </p>
+            )}
           </section>
         )}
         {esV2 ? (

@@ -609,6 +609,15 @@ export interface Verificacion {
   noSeCortan: NoSeCortaVerificacion[];
   /** §2.9, de la que más inventa a la que menos. Vacío en backends anteriores. */
   inventado: InventadoVerificacion[];
+  /** §7.10: todas las correcciones comprobadas en un clic. `null` si hay menos de dos. */
+  corregirTodas: CorregirTodas | null;
+}
+
+/** Va por el mismo camino que cada botón de corrección (`aplicar.correcciones_de_borde`). */
+export interface CorregirTodas {
+  accion: AccionProblema;
+  cantidad: number;
+  texto: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -731,6 +740,13 @@ function acciones(v: unknown): AccionProblema[] {
       if (a.verificada != null) out.verificada = a.verificada === true;
       return out;
     });
+}
+
+function corregirTodas(v: unknown): CorregirTodas | null {
+  const o = rec(v);
+  const accion = o ? acciones([o])[0] : undefined;
+  if (!o || !accion?.aplicar?.correcciones_de_borde?.length) return null;
+  return { accion, cantidad: num(o.cantidad), texto: str(o.texto) };
 }
 
 /** Un punto `[x, y, z]` (así llegan los polígonos de las zonas) o `{x, y, z}`. */
@@ -1164,6 +1180,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
 
   return {
     curvados,
+    corregirTodas: corregirTodas(o.corregir_todas),
     version: num(o.version, 1),
     escala: num(o.escala),
     espesorPlacaMm: num(o.espesor_placa_mm),

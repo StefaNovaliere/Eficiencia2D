@@ -102,4 +102,31 @@ describe("§6.14 correcciones de borde", () => {
     render(<VerificacionPanel verificacion={antes} seleccion={claveNudo(7)} onAplicar={vi.fn()} />);
     expect(screen.getAllByText(/donde el modelo 3D no tiene material/).length).toBeGreaterThan(0);
   });
+
+  it("§7.10: un solo botón aplica todas las correcciones comprobadas", () => {
+    const pedido = [
+      { grupo: 1, contra: 2, hasta: "tocar" },
+      { grupo: 3, contra: 4, hasta: "no_pisar" },
+    ];
+    const v = parseVerificacion({
+      ...bordes.antes,
+      corregir_todas: {
+        tipo: "corregir_todas",
+        etiqueta: "Corregir los 2 encuentros de una vez",
+        texto: "Se vuelve a medir toda la maqueta.",
+        cantidad: 2,
+        aviso: "A1 crece hasta 9,1 cm de edificio donde el modelo 3D no tiene material.",
+        aplicar: { correcciones_de_borde: pedido },
+      },
+    })!;
+    const onAplicar = vi.fn();
+    render(<VerificacionPanel verificacion={v} onAplicar={onAplicar} />);
+    expect(screen.getByText(/A1 crece hasta 9,1 cm/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Corregir los 2 encuentros de una vez"));
+    expect(onAplicar.mock.calls[0][0].aplicar.correcciones_de_borde).toEqual(pedido);
+  });
+
+  it("§7.10: sin `corregir_todas` no aparece el botón", () => {
+    expect(antes.corregirTodas).toBeNull();
+  });
 });
