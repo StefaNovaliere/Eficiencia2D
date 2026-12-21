@@ -3,6 +3,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/re
 import GuidedTour from "@/components/tour/GuidedTour";
 import ReviewTour from "@/components/tour/ReviewTour";
 import { REVIEW_TOUR_SEEN_KEY } from "@/core/guided-tour";
+import { FLOW_BAR_SLOT_ID } from "@/components/shell/flowBarSlot";
 import type { TourStep } from "@/core/guided-tour";
 
 const STEPS: TourStep[] = [
@@ -182,6 +183,54 @@ describe("ReviewTour (primera visita)", () => {
       expect(completarFirstTime).toHaveBeenCalledWith("tok");
     });
     expect(localStorage.getItem(REVIEW_TOUR_SEEN_KEY)).toBe("1");
+  });
+
+  it("B15: con la barra de abajo, la invitación va DENTRO de la barra (no flota sobre nada)", async () => {
+    mountAnchors();
+    const slot = document.createElement("div");
+    slot.id = FLOW_BAR_SLOT_ID;
+    document.body.appendChild(slot);
+
+    render(<ReviewTour />);
+    const ver = await screen.findByText("Ver el tour");
+    expect(slot.contains(ver)).toBe(true);
+
+    // Se cierra con la X y queda recordado.
+    fireEvent.click(screen.getByRole("button", { name: "Ahora no" }));
+    expect(slot.textContent).toBe("");
+    expect(localStorage.getItem(REVIEW_TOUR_SEEN_KEY)).toBe("1");
+  });
+
+  it("sin barra, la tarjeta se puede cerrar con la X", async () => {
+    mountAnchors();
+    render(<ReviewTour />);
+    await screen.findByText("¿Primera vez en el visor?");
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+    expect(screen.queryByText("¿Primera vez en el visor?")).not.toBeInTheDocument();
+    expect(localStorage.getItem(REVIEW_TOUR_SEEN_KEY)).toBe("1");
+  });
+
+  it("B15: con sesión, 'Ahora no' también se recuerda (no vuelve en cada visita)", async () => {
+    mockToken = "tok";
+    fetchFirstTime.mockResolvedValue({ first_time: true });
+    completarFirstTime.mockResolvedValue({ first_time: false });
+    mountAnchors();
+
+    render(<ReviewTour />);
+    fireEvent.click(await screen.findByText("Ahora no"));
+    await waitFor(() => {
+      expect(completarFirstTime).toHaveBeenCalledWith("tok");
+    });
+    expect(localStorage.getItem(REVIEW_TOUR_SEEN_KEY)).toBe("1");
+
+    // Otra visita: ni siquiera pregunta al backend.
+    cleanup();
+    fetchFirstTime.mockClear();
+    render(<ReviewTour />);
+    await waitFor(() => {
+      expect(screen.queryByText("¿Primera vez en el visor?")).not.toBeInTheDocument();
+    });
+    expect(fetchFirstTime).not.toHaveBeenCalled();
   });
 
   it("con sesión y first_time=false no invita", async () => {

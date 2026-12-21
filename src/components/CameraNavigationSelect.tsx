@@ -91,7 +91,8 @@ export default function CameraNavigationSelect({
           className={triggerClass}
           aria-haspopup="listbox"
           aria-expanded={open}
-          aria-label="Estilo de navegación de cámara"
+          aria-label={`Navegación del mouse en el visor: ${activePreset.label}`}
+          title="Cómo se mueve la cámara con el mouse (girar, desplazar, acercar)"
           onClick={() => setOpen((v) => !v)}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
@@ -101,6 +102,8 @@ export default function CameraNavigationSelect({
         >
           <Rotate3d size={isToolbar ? 15 : 16} className="shrink-0 opacity-80" />
           <span className={isToolbar ? "hidden md:inline text-sm" : "text-sm"}>
+            {/* Sin el rótulo, "Blender" abajo a la izquierda no decía qué era (D). */}
+            {isToolbar && <span className="text-base-content/50 mr-1">Navegación:</span>}
             {activePreset.label}
           </span>
           <ChevronDown size={14} className="opacity-60 shrink-0" />
