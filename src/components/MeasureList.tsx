@@ -1,5 +1,6 @@
 "use client";
 
+import { nombreVisible } from "@/core/group-classifier";
 import { useCallback, useRef, useState } from "react";
 import {
   ChevronDown,
@@ -176,7 +177,7 @@ export default function MeasureList({
                     {valueLabel}
                   </p>
                   <p className="text-[11px] text-base-content/45 mt-0.5 truncate">
-                    {group?.label ?? `Componente ${measure.groupId}`}
+                    {group ? nombreVisible(group) : `Componente ${measure.groupId}`}
                   </p>
                 </div>
 

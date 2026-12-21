@@ -608,6 +608,7 @@ export function buildDisplayGroupsFromCuts(
         buildGroupFromTriangles(id, label, parent, tris, faces) ??
         buildGroupFromPanelPoly(id, label, parent, poly, parent.category);
       if (!g) return;
+      conNombreVisible(g, parent);
       derived.push(g);
       derivedTriangles.set(id, tris);
       // Always set the panel poly so the viewer can triangulate it with proper
@@ -656,6 +657,7 @@ export function buildDisplayGroupsFromCuts(
           category,
         );
       if (!g) return;
+      conNombreVisible(g, parent);
       if (category === "discard") g.category = "discard";
       derived.push(g);
       derivedTriangles.set(id, tris);
@@ -696,4 +698,13 @@ export function buildDisplayGroupsFromCuts(
   }
 
   return { displayGroups, splitParentIds, derivedTriangles, derivedPanelPolys };
+}
+
+/**
+ * §7.7: una pieza que sale de cortar un componente lleva su nombre visible
+ * con el mismo agregado que su `label` ("Pared - Sur #2 · resto").
+ */
+function conNombreVisible(g: GeometryGroup, parent: GeometryGroup): void {
+  if (!parent.etiquetaVisible || !g.label.startsWith(parent.label)) return;
+  g.etiquetaVisible = parent.etiquetaVisible + g.label.slice(parent.label.length);
 }

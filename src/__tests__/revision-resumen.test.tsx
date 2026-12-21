@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import VerificacionPanel from "@/components/VerificacionPanel";
+import VerificacionPanel, { TextoConDetalle } from "@/components/VerificacionPanel";
 import { claveHueco, claveNudo, parseVerificacion, type Verificacion } from "@/core/verificacion";
 import {
-  comaDecimal,
   fraseCorta,
   huecosSinRepetir,
   listaDeCorrecciones,
@@ -90,7 +89,9 @@ describe("correcciones del modelo (A7, B3)", () => {
     expect(txt).toMatch(/Losa_Techo no es horizontal/);
     expect(txt).toMatch(/Objeto\(s\) del modelo: Losa_Techo/);
     expect(txt).toMatch(/Medida: 6 cm · 0,45°/);
-    expect(txt).toMatch(/En la maqueta: A1 · B1: no llegan a tocarse \(1,5 mm\) — 7,3 cm de edificio/);
+    // El título va tal cual lo manda el backend (este fixture es de antes de
+    // §7.7, con punto); la medida del front, con coma.
+    expect(txt).toMatch(/En la maqueta: A1 · B1: no llegan a tocarse \(1\.5 mm\) — 7,3 cm de edificio/);
     // Los huecos que explica un aviso no se repiten aparte.
     expect(txt).not.toMatch(/HUECOS QUE QUEDAN/);
   });
@@ -131,9 +132,27 @@ describe("textos (B2, B9, E3)", () => {
     expect(fraseCorta("Corto.").detalle).toBeNull();
   });
 
-  it("coma decimal en los textos del backend", () => {
-    expect(comaDecimal("A1 · B1: no llegan a tocarse (1.5 mm)")).toBe("A1 · B1: no llegan a tocarse (1,5 mm)");
-    expect(comaDecimal("Pared #201")).toBe("Pared #201");
+  it("§7.7: con el separador del backend se parte ahí, aunque la primera parte sea larga", () => {
+    const primera =
+      "7 elemento(s) de las aberturas (vidrios, marcos, hojas de puerta) no se cortan en MDF: la abertura queda como hueco en el muro y esos elementos van aparte, en el archivo de ACETATO. No tenés que hacer nada.";
+    const { corta, detalle } = fraseCorta(`${primera}\nDetalle: Pared Vertical - Sur #2; Pared Vertical - Sur #3…`);
+    expect(corta).toBe(primera);
+    expect(detalle).toBe("Pared Vertical - Sur #2; Pared Vertical - Sur #3…");
+    // Sin nada después del separador no hay "ver detalle".
+    expect(fraseCorta("Corto.\nDetalle: ").detalle).toBeNull();
+  });
+
+  it("§7.7: en pantalla, la primera parte a la vista y la lista detrás de «ver detalle»", () => {
+    render(<TextoConDetalle texto={"Se cortan juntas. No tenés que hacer nada.\nDetalle: Pared - Sur #2 junto con Pared - Norte #101"} />);
+    expect(screen.getByText(/Se cortan juntas/)).toBeTruthy();
+    expect(screen.queryByText(/Pared - Sur #2/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "ver detalle" }));
+    expect(screen.getByText("Pared - Sur #2 junto con Pared - Norte #101")).toBeTruthy();
+  });
+
+  it("E3: los textos del backend no se tocan (ya vienen con coma; los nombres de objetos quedan igual)", () => {
+    const { corta } = fraseCorta("Muro_1.5 no llega a Muro_Sur: le faltan 1,5 cm");
+    expect(corta).toBe("Muro_1.5 no llega a Muro_Sur: le faltan 1,5 cm");
   });
 
   it("la medida de la pieza en la maqueta y en el edificio", () => {

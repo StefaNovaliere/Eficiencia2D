@@ -24,6 +24,7 @@ export default function ContenidoDescarga({
   escala,
   nesting,
   zipNombre,
+  archivos = [],
 }: {
   stem: string;
   combineSheets: boolean;
@@ -32,6 +33,8 @@ export default function ContenidoDescarga({
   nesting: NestingPreviewData | null;
   /** El nombre del .zip, si ya se bajó. */
   zipNombre?: string;
+  /** §7.7: `generated_files` de `/generate` (el primero es LEEME.txt), si ya se generó. */
+  archivos?: string[];
 }) {
   const tipos = combineSheets ? ["Piezas"] : ["Paredes", "Pisos"];
   const espesor = espesorMm(nesting?.verificacion);
@@ -49,6 +52,12 @@ export default function ContenidoDescarga({
       <p className="text-xs text-base-content/70">
         Un archivo comprimido{" "}
         {zipNombre ? <code className={code}>{zipNombre}</code> : <>(.zip)</>}: descomprimilo primero.
+      </p>
+      {/* §7.7: el zip trae un LEEME.txt con todo esto (y el resultado del control de armado). */}
+      <p className="text-xs text-base-content/70">
+        Adentro, empezá por <code className={code}>LEEME.txt</code>: dice qué archivo va al láser y cuál es para
+        armar, el material, la escala, las planchas y piezas de cada archivo, las piezas que no entran y el
+        resultado del control de armado.
       </p>
       <p className="text-xs text-base-content/70">
         <b>{textoMaterial(pageMode, espesor)}</b> · escala 1:{escala}
@@ -91,6 +100,20 @@ export default function ContenidoDescarga({
         línea sin cortar) · <b className="text-blue-600">azul</b> nombres de las piezas (en los
         _con_referencias).
       </p>
+      {archivos.length > 0 && (
+        <details className="text-xs">
+          <summary className="cursor-pointer text-base-content/70">
+            Todos los archivos del .zip ({archivos.length})
+          </summary>
+          <ul className="mt-1 space-y-0.5" data-testid="archivos-zip">
+            {archivos.map((a) => (
+              <li key={a}>
+                <code className={code}>{a.split(/[\\/]/).pop()}</code>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }

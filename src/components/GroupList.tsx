@@ -1,5 +1,6 @@
 "use client";
 
+import { nombreVisible } from "@/core/group-classifier";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Eye, EyeOff, Layers, StickyNote, Waves } from "lucide-react";
 import type { FaceCategory, GeometryGroup } from "@/core/group-classifier";
@@ -220,7 +221,7 @@ export default function GroupList({
                   onToggleGroup(group.id);
                 }}
                 onClick={(e) => e.stopPropagation()}
-                aria-label={`Seleccionar ${group.label}`}
+                aria-label={`Seleccionar ${nombreVisible(group)}`}
               />
 
               <div className="flex-1 min-w-0">
@@ -229,7 +230,7 @@ export default function GroupList({
                     className="w-2 h-2 rounded-full shrink-0"
                     style={{ backgroundColor: color }}
                   />
-                  <span className="text-sm font-medium truncate">{group.label}</span>
+                  <span className="text-sm font-medium truncate">{nombreVisible(group)}</span>
                   {notesCount > 0 && (
                     <span
                       className="inline-flex items-center gap-0.5 shrink-0 px-1 py-0.5 rounded-md text-[10px] font-medium border border-primary/35 bg-primary/10 text-primary"
@@ -317,7 +318,7 @@ export default function GroupList({
                         style={{ backgroundColor: color }}
                       />
                       <span className="text-xs font-medium truncate text-base-content/60">
-                        {group.label}
+                        {nombreVisible(group)}
                       </span>
                     </div>
                     <button

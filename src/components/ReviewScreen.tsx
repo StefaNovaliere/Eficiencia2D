@@ -1,5 +1,6 @@
 "use client";
 
+import { nombreVisible } from "@/core/group-classifier";
 import { conOperacion } from "@/core/operaciones";
 import { fusionarCorrecciones, sinCorreccion } from "@/core/correcciones-borde";
 import { fusionarEdiciones, sinEdicion } from "@/core/ediciones-borde";
@@ -1417,13 +1418,13 @@ export default function ReviewScreen({
     for (const g of displayGroups) {
       const ownerId = cutGroupOwnerId(g.id);
       const pid = phase1.panelIdByGroup?.[ownerId];
-      map.set(g.id, pid ? `${pid} · ${g.label}` : g.label);
+      map.set(g.id, pid ? `${pid} · ${nombreVisible(g)}` : nombreVisible(g));
     }
     // Padres de topología (por si hay notas legacy / de corte).
     for (const g of phase1.groups) {
       if (map.has(g.id)) continue;
       const pid = phase1.panelIdByGroup?.[g.id];
-      map.set(g.id, pid ? `${pid} · ${g.label}` : g.label);
+      map.set(g.id, pid ? `${pid} · ${nombreVisible(g)}` : nombreVisible(g));
     }
     return map;
   }, [displayGroups, phase1.groups, phase1.panelIdByGroup]);
@@ -2081,8 +2082,8 @@ export default function ReviewScreen({
       )
       .map((ww) => ({
         ww,
-        labelA: groupById.get(ww.groupA)?.label ?? `Grupo ${ww.groupA}`,
-        labelB: groupById.get(ww.groupB)?.label ?? `Grupo ${ww.groupB}`,
+        labelA: nombreVisible(groupById.get(ww.groupA)) || `Grupo ${ww.groupA}`,
+        labelB: nombreVisible(groupById.get(ww.groupB)) || `Grupo ${ww.groupB}`,
         pidA: panelIdByGroup.get(ww.groupA),
         pidB: panelIdByGroup.get(ww.groupB),
         hasThickness:
@@ -3046,7 +3047,7 @@ export default function ReviewScreen({
                     />
                     <div className="min-w-0 flex-1">
                       <h3 className="truncate text-sm font-semibold text-base-content leading-tight">
-                        {selectedGroup.label}
+                        {nombreVisible(selectedGroup)}
                       </h3>
                       <p className="text-[11px] text-base-content/45 mt-0.5">
                         {CATEGORY_LABEL_ES[getEffectiveCategory(selectedGroup, overrides)]}
@@ -3102,7 +3103,7 @@ export default function ReviewScreen({
                 selectedComponentLabel={
                   selectedNoteComponentId != null
                     ? componentLabelsForNotes.get(selectedNoteComponentId) ??
-                      selectedGroup?.label
+                      (selectedGroup ? nombreVisible(selectedGroup) : undefined)
                     : undefined
                 }
                 selectedCutId={activeNoteCutId}
@@ -3153,7 +3154,7 @@ export default function ReviewScreen({
               // Flex es para paredes/superficies a plegar, no pisos/horizontales.
               if (!dg || dg.category !== "wall") return null;
               const pid = panelIdByGroup.get(gid);
-              const lbl = dg.label ?? (pid ? `Panel ${pid}` : `Pieza ${gid}`);
+              const lbl = nombreVisible(dg) || (pid ? `Panel ${pid}` : `Pieza ${gid}`);
               // Aviso si la selección es una fusión de paredes no coplanares.
               let coplanarWarning = false;
               if (displayMergeMembers.length >= 2) {
@@ -3340,7 +3341,7 @@ export default function ReviewScreen({
                       mergeMemberFocusId != null && id === mergeMemberFocusId;
                     const pid = panelIdByGroup.get(id);
                     const label =
-                      g?.label ?? (pid ? `Panel ${pid}` : `Pared ${id}`);
+                      (g ? nombreVisible(g) : "") || (pid ? `Panel ${pid}` : `Pared ${id}`);
                     return (
                       <div
                         key={id}
@@ -3866,7 +3867,7 @@ export default function ReviewScreen({
                             }`}
                           />
                           <span className="flex-1 truncate text-base-content/80 text-xs">
-                            {group?.label ?? `Grupo ${id}`}
+                            {(group ? nombreVisible(group) : "") || `Grupo ${id}`}
                           </span>
                           {pid && (
                             <span className="font-mono text-[10px] text-base-content/40 bg-base-100 border border-base-300/50 px-1 rounded">
@@ -4730,7 +4731,7 @@ export default function ReviewScreen({
                       />
                       <div className="min-w-0">
                         <span className="text-sm font-medium truncate block">
-                          {g.label}
+                          {nombreVisible(g)}
                         </span>
                         <span className="text-[11px] text-base-content/45">
                           {g.totalArea.toFixed(2)} m² ·{" "}

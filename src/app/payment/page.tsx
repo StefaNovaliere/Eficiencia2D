@@ -276,6 +276,8 @@ function PaymentPageContent() {
   const [generandoDesde, setGenerandoDesde] = useState(0);
   const [error, setError] = useState("");
   const [download, setDownload] = useState<{ url: string; name: string } | null>(null);
+  /** §7.7: los archivos del .zip (`generated_files`), para listarlos en la descarga. */
+  const [archivosZip, setArchivosZip] = useState<string[]>([]);
   /**
    * Verificación del backend (CONTRATO_verificacion.md §5). `bloqueo`: el 409 de
    * `/generate` con el reporte. `aceptoNoArma`: el usuario ya vio que no arma y
@@ -389,6 +391,7 @@ function PaymentPageContent() {
 
       // El backend ya no arma guia_ensamble.pdf (desde junio): el instructivo es el
       // interactivo. Antes acá se avisaba "la guía falló al generarse" en cada descarga.
+      setArchivosZip(Array.isArray(backendRes.generated_files) ? backendRes.generated_files : []);
       const guideJson = await extractAssemblyGuideFromZip(backendRes.zip_base64);
       setAssemblyGuideData(guideJson);
 
@@ -493,6 +496,7 @@ function PaymentPageContent() {
       escala={scale}
       nesting={nestingData}
       zipNombre={zipNombre}
+      archivos={zipNombre ? archivosZip : []}
     />
   );
 

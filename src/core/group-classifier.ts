@@ -7,6 +7,13 @@
 
 import type { Vec3 } from "./types";
 
+/** El nombre de un componente para el usuario: `etiqueta_visible` si vino, si no `label`. */
+export function nombreVisible(g: { label: string; etiquetaVisible?: string | null } | null | undefined): string {
+  if (!g) return "";
+  const v = typeof g.etiquetaVisible === "string" ? g.etiquetaVisible.trim() : "";
+  return v || g.label;
+}
+
 export type FaceCategory =
   | "floor"
   | "wall"
@@ -14,7 +21,13 @@ export type FaceCategory =
 
 export interface GeometryGroup {
   id: number;
+  /** Identificador del backend ("Pared Vertical - Sur #2"). No se muestra: ver `nombreVisible`. */
   label: string;
+  /**
+   * §7.7: el nombre para mostrar ("Pared - Sur #2", "Losa #3", "No se corta · …"),
+   * de `/upload` y `/recompute`. Falta con un backend anterior.
+   */
+  etiquetaVisible?: string;
   category: FaceCategory;
   faceIndices: number[];
   totalArea: number;

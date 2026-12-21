@@ -35,6 +35,7 @@ import {
 import {
   accionesDeMoverBorde,
   claveNudo,
+  aberturasCerradasSinPedir,
   parseAberturasCerradas,
   parseVerificacion,
 } from "@/core/verificacion";
@@ -308,6 +309,19 @@ describe("aberturas_cerradas como dato (§7.6)", () => {
     expect(a.porCausa).toEqual({ se_pidio_cerrar: 12 });
     expect(a.muros).toHaveLength(4);
     expect(aberturas.False.warnings).toContain(a.texto);
+  });
+
+  it("§7.7: cuenta aberturas (vanos), no grupos; las pedidas no cuentan como sin pedir", () => {
+    const base = { total: 11, vanos_abiertos: true, por_causa: { dentro_del_muro: 11 }, muros: [], texto: "" };
+    const a = parseAberturasCerradas({ ...base, aberturas: 7 })!;
+    expect(a.aberturas).toBe(7);
+    expect(aberturasCerradasSinPedir(a)).toBe(7);
+    const pedidas = parseAberturasCerradas({ ...base, aberturas: 7, vanos_abiertos: false, por_causa: { se_pidio_cerrar: 11 } })!;
+    expect(aberturasCerradasSinPedir(pedidas)).toBe(0);
+    // Backend anterior (sin `aberturas`): los grupos menos los pedidos.
+    const viejo = parseAberturasCerradas(base)!;
+    expect(viejo.aberturas).toBeNull();
+    expect(aberturasCerradasSinPedir(viejo)).toBe(11);
   });
 
   it("abiertas: null (ninguna); un backend anterior: undefined", () => {

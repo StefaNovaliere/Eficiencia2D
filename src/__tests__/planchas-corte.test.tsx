@@ -270,6 +270,26 @@ describe("A8: qué trae la descarga", () => {
     expect(screen.getByText("casa_planos.zip")).toBeTruthy();
     expect(screen.getByText("MDF de 3 mm").parentElement!.textContent).toContain("escala 1:50");
   });
+
+  it("§7.7: menciona el LEEME.txt y, ya generado, lista los archivos del .zip", () => {
+    const props = {
+      stem: "casa",
+      combineSheets: false,
+      pageMode: "single_page" as const,
+      escala: 50,
+      nesting: null,
+    };
+    const { rerender } = render(<ContenidoDescarga {...props} />);
+    expect(screen.getByText("LEEME.txt").parentElement!.textContent).toMatch(/qué archivo va al láser/);
+    expect(screen.queryByTestId("archivos-zip")).toBeNull();
+    rerender(
+      <ContenidoDescarga {...props} zipNombre="casa.zip" archivos={["LEEME.txt", "salida/casa_Paredes_corte.dxf"]} />,
+    );
+    const lista = screen.getByTestId("archivos-zip");
+    expect(lista.textContent).toContain("LEEME.txt");
+    expect(lista.textContent).toContain("casa_Paredes_corte.dxf");
+    expect(lista.textContent).not.toContain("salida/");
+  });
 });
 
 describe("B12: editar planchas", () => {

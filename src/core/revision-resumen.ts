@@ -159,14 +159,25 @@ export function placaEnEdificio(escala: number, espesorMm: number): string {
 // Textos largos: una frase corta y el resto detrás de "ver detalle"
 // ---------------------------------------------------------------------------
 
+/** Separador estable entre lo que pasa y la lista de objetos (CONTRATO §7.7). */
+export const SEPARADOR_DETALLE = "\nDetalle: ";
+
 /**
- * Parte un aviso en una frase corta y el detalle. No depende del texto exacto:
+ * Parte un aviso en una frase corta y el detalle. Si el texto trae
+ * `SEPARADOR_DETALLE`, se parte ahí. Si no (backend anterior), no depende del texto exacto:
  * corta en el primer fin de oración (". "), o si la primera oración es muy
  * larga, antes de la primera lista (";" o ":"). Lo cortado con "…" por el
  * backend va entero al detalle.
  */
 export function fraseCorta(texto: string, largo = 140): { corta: string; detalle: string | null } {
   const t = texto.trim();
+  // §7.7: el backend separa la lista larga con un separador estable. Con él,
+  // se parte ahí (sin adivinar), aunque la primera parte sea larga.
+  const sep = t.indexOf(SEPARADOR_DETALLE);
+  if (sep >= 0) {
+    const detalle = t.slice(sep + SEPARADOR_DETALLE.length).trim();
+    return { corta: t.slice(0, sep).trim(), detalle: detalle || null };
+  }
   if (t.length <= largo) return { corta: t, detalle: null };
   const fin = t.search(/[.!?](\s|$)/);
   let corte = fin >= 0 && fin + 1 <= largo * 1.6 ? fin + 1 : -1;
@@ -294,17 +305,11 @@ export function listaDeCorrecciones(v: Verificacion, archivo = ""): string {
     L.push("");
   }
   if (k === 0) L.push("No hay nada para corregir en el modelo 3D.");
-  return comaDecimal(L.join("\n"));
+  return L.join("\n");
 }
 
-/**
- * E3: los textos del backend traen punto decimal ("1.3 mm") y el front muestra
- * coma ("1,3 mm"): en la pantalla, todos con coma. Sólo toca números (dígito,
- * punto, dígito); el valor no cambia.
- */
-export function comaDecimal(texto: string): string {
-  return texto.replace(/(\d)\.(\d)/g, "$1,$2");
-}
+// E3 (21/12, §7.7): los textos del backend ya vienen con coma decimal. Ya no se
+// convierten acá: la conversión también tocaba nombres de objetos ("Muro_1.5").
 
 /**
  * B8: la línea que explica un reporte recalculado a otra escala:
@@ -367,7 +372,7 @@ export function paraRevisarEnTexto(v: Verificacion): RenglonParaRevisar[] {
   for (const h of huecosSinRepetir(v)) out.push({ texto: h.texto, impide: false });
   for (const f of v.faltantes) out.push({ texto: f.texto || f.etiqueta, impide: false });
   for (const i of v.inventado) out.push({ texto: i.texto, impide: false });
-  return out.map((r) => ({ ...r, texto: comaDecimal(r.texto) }));
+  return out;
 }
 
 /**

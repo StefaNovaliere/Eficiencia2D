@@ -49,6 +49,7 @@ import { conEtiquetasDeCorte } from "@/core/assembly-cutset";
 import { liftFaces } from "@/core/assembly-lift";
 import {
   claveNudo,
+  aberturasCerradasSinPedir,
   esAvisoAberturasCerradas,
   focoDe,
   focoDePieza,
@@ -203,11 +204,14 @@ function InteractivePanelCard({
   isSelected,
   onSelect,
   escala,
+  objetos = [],
 }: {
   panel: AssemblyPanel;
   isSelected: boolean;
   onSelect: (id: string) => void;
   escala: number;
+  /** §7.7: los objetos del .obj que forman la pieza (de más a menos superficie). */
+  objetos?: string[];
 }) {
   return (
     <button
@@ -229,6 +233,12 @@ function InteractivePanelCard({
         </span>
         <span className="badge badge-xs badge-ghost">{categoryLabel(panel.category)}</span>
       </div>
+      {objetos.length > 0 && (
+        <p className="truncate text-xs text-base-content/70" title={objetos.join(", ")}>
+          {objetos[0]}
+          {objetos.length > 1 && <span className="text-base-content/50"> y {objetos.length - 1} más</span>}
+        </p>
+      )}
       {/* B9: primero cuánto mide en la maqueta (lo que se corta), después en el edificio. */}
       <p className="text-xs text-base-content/80">
         <span className="font-mono">{tamañoEnMaqueta(panel.width_m, panel.height_m, escala)}</span>{" "}
@@ -252,6 +262,7 @@ function ElevationSection({
   selectedId,
   onSelect,
   escala,
+  objetosDe,
 }: {
   label: string;
   panelIds: string[];
@@ -259,6 +270,7 @@ function ElevationSection({
   selectedId: string | null;
   onSelect: (id: string) => void;
   escala: number;
+  objetosDe?: (id: string) => string[];
 }) {
   const [open, setOpen] = useState(true);
   const panels = panelIds.map((id) => panelMap.get(id)).filter(Boolean) as AssemblyPanel[];
@@ -306,6 +318,7 @@ function ElevationSection({
                 isSelected={selectedId === p.id}
                 onSelect={onSelect}
                 escala={escala}
+                objetos={objetosDe?.(p.id)}
               />
             </div>
             {/* Print-only */}
@@ -738,6 +751,11 @@ export default function AssemblyWindow({
    * MODELO y contradecía a éste.
    */
   const verificacion = nestingData?.verificacion;
+  /** §7.7: "A1 · Muro_Sur" en la tarjeta de cada pieza. */
+  const objetosDePieza = useCallback(
+    (id: string) => verificacion?.piezas.get(id)?.objetos ?? [],
+    [verificacion],
+  );
   /**
    * Avisos de la subida más los de la generación a esta escala (fusiones
    * automáticas, piezas más finas que la placa). Antes sólo se veían los de la
@@ -759,14 +777,19 @@ export default function AssemblyWindow({
     aberturasCerradas === undefined
       ? (avisosTodos.find((w) => esAvisoAberturasCerradas(w)) ?? null)
       : aberturasCerradas && aberturasCerradas.total > 0
-        ? aberturasCerradas.texto || `${aberturasCerradas.total} abertura(s) salen cerradas.`
+        ? aberturasCerradas.texto || `${aberturasCerradas.aberturas ?? aberturasCerradas.total} abertura(s) salen cerradas.`
         : null;
   /**
    * B7: las que salen cerradas porque la persona lo pidió no son un problema:
    * se confirman en neutro. En naranja, sólo las que quedan cerradas sin pedirlo.
    */
-  const pedidasCerrar = aberturasCerradas?.porCausa?.se_pidio_cerrar ?? 0;
-  const cerradasSinPedir = aberturasCerradas ? Math.max(aberturasCerradas.total - pedidasCerrar, 0) : null;
+  const cerradasSinPedir = aberturasCerradas ? aberturasCerradasSinPedir(aberturasCerradas) : null;
+  /** Las que salen cerradas porque se pidió: en aberturas (§7.7) o, con un backend anterior, en grupos. */
+  const pedidasCerrar = !aberturasCerradas
+    ? 0
+    : aberturasCerradas.vanosAbiertos
+      ? 0
+      : (aberturasCerradas.aberturas ?? aberturasCerradas.porCausa.se_pidio_cerrar ?? 0);
   const avisoAberturasNaranja =
     avisoAberturas && (cerradasSinPedir === null || cerradasSinPedir > 0) ? avisoAberturas : null;
   /** B4: cuántos elementos van en acetato, contado igual que en el reporte (`no_se_cortan`, tipo `acetato`). */
@@ -1973,6 +1996,7 @@ export default function AssemblyWindow({
                   selectedId={selectedPanelId}
                   onSelect={alternarPanel}
                   escala={scale}
+                  objetosDe={objetosDePieza}
                 />
               ))
             }

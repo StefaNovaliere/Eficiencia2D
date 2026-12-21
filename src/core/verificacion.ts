@@ -895,7 +895,13 @@ export function fusionarCaras(
  * si no hay ninguna; `undefined` en backends anteriores (se cae al texto).
  */
 export interface AberturasCerradas {
+  /** Grupos (un vidrio de dos caras son dos). */
   total: number;
+  /**
+   * §7.7: cuántas aberturas (vanos) son: el número que dice el texto. `null`
+   * con un backend anterior, que no lo manda.
+   */
+  aberturas: number | null;
   vanosAbiertos: boolean;
   /** `dentro_del_muro`, `reclasificado`, `se_pidio_cerrar`. */
   porCausa: Record<string, number>;
@@ -909,6 +915,7 @@ export function parseAberturasCerradas(raw: unknown): AberturasCerradas | null |
   if (!o) return null;
   return {
     total: num(o.total),
+    aberturas: o.aberturas == null ? null : num(o.aberturas),
     vanosAbiertos: o.vanos_abiertos !== false,
     porCausa: Object.fromEntries(Object.entries(rec(o.por_causa) ?? {}).map(([k, n]) => [k, num(n)])),
     muros: (Array.isArray(o.muros) ? o.muros : [])
@@ -917,6 +924,16 @@ export function parseAberturasCerradas(raw: unknown): AberturasCerradas | null |
       .map((m) => ({ grupo: num(m.grupo, NaN), nombre: str(m.nombre), cantidad: num(m.cantidad) })),
     texto: str(o.texto),
   };
+}
+
+/**
+ * Cuántas aberturas salen cerradas sin que la persona lo pidiera. Con el dato
+ * nuevo (§7.7) son las `aberturas` (vanos) y, si se pidió cerrar, ninguna: el
+ * backend cuenta todas como pedidas. Con un backend anterior, los grupos.
+ */
+export function aberturasCerradasSinPedir(a: AberturasCerradas): number {
+  if (a.aberturas != null) return a.vanosAbiertos ? a.aberturas : 0;
+  return Math.max(a.total - (a.porCausa.se_pidio_cerrar ?? 0), 0);
 }
 
 export function parseAcetato(raw: unknown): number[] | undefined {

@@ -1,5 +1,6 @@
 "use client";
 
+import { nombreVisible } from "@/core/group-classifier";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls, GizmoHelper, GizmoViewcube, Line, Html, PointerLockControls } from "@react-three/drei";
@@ -2494,7 +2495,7 @@ function Scene({
             zIndexRange={[100, 0]}
           >
             <div className="px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-base-100/90 border border-base-300/60 text-base-content whitespace-nowrap shadow">
-              {hoveredGroup.label || `Pieza ${hoveredGroup.id}`}
+              {nombreVisible(hoveredGroup) || `Pieza ${hoveredGroup.id}`}
             </div>
           </Html>
         )}
