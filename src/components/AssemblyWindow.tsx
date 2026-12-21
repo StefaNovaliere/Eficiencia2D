@@ -1276,8 +1276,12 @@ export default function AssemblyWindow({
         <style>{`
           @media print {
             @page { margin: 14mm 12mm; size: A4 portrait; }
+            :root { color-scheme: light !important; }
             html, body { background: #fff !important; color: #111 !important; }
+            .hoja-impresion { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             body > *:not(.hoja-impresion) { display: none !important; }
+            /* Las líneas de fondo del tema (capas fijas de body) tapaban la hoja al imprimir. */
+            body::before, body::after { content: none !important; display: none !important; }
             .hoja-impresion { display: block !important; }
           }
         `}</style>
