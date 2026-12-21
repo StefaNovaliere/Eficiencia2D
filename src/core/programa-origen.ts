@@ -6,11 +6,16 @@
  * opciones cuidar, qué hacer si sube su archivo de trabajo, y el visor 3D
  * navega como su programa cuando hay un modo parecido.
  *
+ * No se le pregunta de qué programa viene: se DETECTA de las primeras líneas de
+ * comentario del .obj (`firmasDelArchivo` de cada estrategia,
+ * `programaPorEncabezado`). Si no se puede, no se pregunta nada. La persona puede
+ * corregirlo después ("cambiar"), y lo corregido le gana a lo detectado.
+ *
  * Cada programa es una ESTRATEGIA con la misma interfaz (`ProgramaDeOrigen`).
  * El resto de la app sólo habla con la interfaz: no hay `if (programa === …)`
  * fuera de este archivo. Para sumar un programa: escribir su estrategia con
- * `definirPrograma`, agregarla a `PROGRAMAS` y, si va en la pregunta de la
- * pantalla de subir, a `OPCIONES_DE_LA_PREGUNTA`.
+ * `definirPrograma` (con sus firmas en el archivo), agregarla a `PROGRAMAS` y,
+ * si va en el selector de programas, a `OPCIONES_DEL_SELECTOR`.
  *
  * Los textos salen de `GUIA_exportar_obj.md` del backend (verificada contra la
  * documentación de cada programa). No agregar menús ni opciones que no estén ahí.
@@ -58,6 +63,12 @@ export interface ProgramaDeOrigen {
   extensionesPropias: string[];
   /** Lo que el programa NO puede garantizar con lo que este origen entrega. */
   limites: string[];
+  /**
+   * Cómo se reconoce en el encabezado de un .obj que exportó: expresiones que se
+   * prueban contra las líneas de comentario ("# Blender 4.1.0"). Sólo firmas del
+   * exportador, no cualquier mención del nombre. Vacío = no se detecta.
+   */
+  firmasDelArchivo: RegExp[];
   avisoDeFormato(extension: string): AvisoDeFormato;
 }
 
@@ -149,6 +160,7 @@ export const BLENDER = definirPrograma({
   navegacion: "blender",
   extensionesPropias: [".blend"],
   limites: [],
+  firmasDelArchivo: [/^#\s*Blender\s+v?\d/im, /^#.*\bwww\.blender\.org\b/im],
 });
 
 export const SKETCHUP_PRO = definirPrograma({
@@ -169,6 +181,9 @@ export const SKETCHUP_PRO = definirPrograma({
   navegacion: DEFAULT_CAMERA_NAVIGATION_STYLE,
   extensionesPropias: [".skp"],
   limites: [],
+  // Un .obj de SketchUp no dice si fue Pro o Go; Free no exporta .obj, así
+  // que la firma es de esta estrategia (la de Free no tiene).
+  firmasDelArchivo: [/^#.*\bExported from SketchUp\b/im, /^#\s*SketchUp\b/im],
 });
 
 export const SKETCHUP_FREE = definirPrograma({
@@ -182,6 +197,7 @@ export const SKETCHUP_FREE = definirPrograma({
   limites: [
     "SketchUp Free (el del navegador) no exporta .obj: sólo STL, que acá no sirve porque no conserva los objetos. Hace falta SketchUp Go o Pro.",
   ],
+  firmasDelArchivo: [],
 });
 
 export const RHINO = definirPrograma({
@@ -197,6 +213,7 @@ export const RHINO = definirPrograma({
   navegacion: DEFAULT_CAMERA_NAVIGATION_STYLE,
   extensionesPropias: [".3dm"],
   limites: [],
+  firmasDelArchivo: [/^#\s*(?:Exported\s+(?:from|by)\s+)?Rhino(?:ceros)?\b/im],
 });
 
 export const REVIT = definirPrograma({
@@ -211,6 +228,7 @@ export const REVIT = definirPrograma({
   navegacion: "revit",
   extensionesPropias: [".rvt", ".rfa"],
   limites: [],
+  firmasDelArchivo: [/^#\s*(?:(?:Exported|Created)\s+(?:from|by|with)\s+)?(?:Autodesk\s+)?Revit\b/im],
 });
 
 export const ARCHICAD = definirPrograma({
@@ -225,6 +243,7 @@ export const ARCHICAD = definirPrograma({
   navegacion: DEFAULT_CAMERA_NAVIGATION_STYLE,
   extensionesPropias: [".pln", ".pla"],
   limites: [],
+  firmasDelArchivo: [/^#\s*(?:(?:Exported|Created)\s+(?:from|by|with)\s+)?(?:GRAPHISOFT\s+)?Archi\s?CAD\b/im],
 });
 
 export const OTRO = definirPrograma({
@@ -236,6 +255,7 @@ export const OTRO = definirPrograma({
   navegacion: DEFAULT_CAMERA_NAVIGATION_STYLE,
   extensionesPropias: [],
   limites: [],
+  firmasDelArchivo: [],
 });
 
 /** Registro de estrategias, por id. */
@@ -250,7 +270,8 @@ export const PROGRAMAS: Readonly<Record<ProgramaId, ProgramaDeOrigen>> = {
 };
 
 /**
- * Opciones de la pregunta "¿De qué programa viene tu modelo?". Una opción con
+ * Opciones del selector de programas (la guía de exportación y el "cambiar"
+ * del programa detectado). Una opción con
  * más de una variante (SketchUp) muestra después cuál de ellas; la primera es
  * la que se elige al tocar el botón.
  */
@@ -259,7 +280,7 @@ export interface OpcionDePregunta {
   variantes: { id: ProgramaId; etiqueta: string }[];
 }
 
-export const OPCIONES_DE_LA_PREGUNTA: readonly OpcionDePregunta[] = [
+export const OPCIONES_DEL_SELECTOR: readonly OpcionDePregunta[] = [
   { etiqueta: "Blender", variantes: [{ id: "blender", etiqueta: "Blender" }] },
   {
     etiqueta: "SketchUp",
@@ -275,7 +296,7 @@ export const OPCIONES_DE_LA_PREGUNTA: readonly OpcionDePregunta[] = [
 ];
 
 export function opcionDe(id: ProgramaId): OpcionDePregunta | undefined {
-  return OPCIONES_DE_LA_PREGUNTA.find((o) => o.variantes.some((v) => v.id === id));
+  return OPCIONES_DEL_SELECTOR.find((o) => o.variantes.some((v) => v.id === id));
 }
 
 export function esProgramaId(v: unknown): v is ProgramaId {
@@ -311,6 +332,78 @@ export function programaParaArchivo(
   return programaPorExtension(ext) ?? elegido ?? OTRO;
 }
 
+// ── Detectar el programa en el archivo ──────────────────────────────────────
+
+/** Cuánto del principio del archivo se lee para buscar la firma (no el archivo entero). */
+export const BYTES_DEL_ENCABEZADO = 4096;
+
+/** Las líneas de comentario ("# …") del encabezado, una por renglón. */
+function comentariosDe(texto: string): string {
+  return texto
+    .split(/\r?\n/)
+    .filter((l) => l.trimStart().startsWith("#"))
+    .map((l) => l.trim())
+    .join("\n");
+}
+
+/**
+ * Programa que exportó el .obj, según su encabezado. Cada estrategia dice cómo
+ * se reconoce (`firmasDelArchivo`); la primera que reconoce el texto gana.
+ * Un comentario escrito a mano que sólo nombra un programa no cuenta. null =
+ * no se sabe (y entonces no se pregunta nada).
+ */
+export function programaPorEncabezado(texto: string): ProgramaDeOrigen | null {
+  const comentarios = comentariosDe(texto);
+  if (!comentarios) return null;
+  return (
+    Object.values(PROGRAMAS).find((p) => p.firmasDelArchivo.some((re) => re.test(comentarios))) ?? null
+  );
+}
+
+const UNIDADES_DEL_ENCABEZADO: readonly [RegExp, string][] = [
+  [/^(?:m|meters?|metres?|metros?)$/i, "en metros"],
+  [/^(?:cm|centimeters?|centimetres?|centímetros?|centimetros?)$/i, "en centímetros"],
+  [/^(?:mm|millimeters?|millimetres?|milímetros?|milimetros?)$/i, "en milímetros"],
+  [/^(?:in|inch|inches|pulgadas?)$/i, "en pulgadas"],
+  [/^(?:ft|feet|foot|pies?)$/i, "en pies"],
+];
+
+/**
+ * Unidad que declara el exportador ("# File units = meters", lo escribe
+ * SketchUp). Sólo para mostrarla: lo que se manda al backend no cambia.
+ */
+export function unidadPorEncabezado(texto: string): string | null {
+  const m = /^#\s*File units\s*[=:]\s*([A-Za-zÀ-ÿ]+)/im.exec(comentariosDe(texto));
+  if (!m) return null;
+  return UNIDADES_DEL_ENCABEZADO.find(([re]) => re.test(m[1]))?.[1] ?? null;
+}
+
+/** Lo que el principio del archivo dice de sí mismo. */
+export interface DeteccionDelArchivo {
+  programa: ProgramaId | null;
+  /** "en metros", o null si no lo dice. */
+  unidad: string | null;
+}
+
+export function detectarEnEncabezado(texto: string): DeteccionDelArchivo {
+  return { programa: programaPorEncabezado(texto)?.id ?? null, unidad: unidadPorEncabezado(texto) };
+}
+
+/**
+ * Lee sólo los primeros `BYTES_DEL_ENCABEZADO` bytes del archivo (`slice`: un
+ * .obj puede pesar 50 MB y no hace falta cargarlo entero).
+ */
+export async function leerEncabezado(archivo: Blob): Promise<string> {
+  const trozo = archivo.slice(0, BYTES_DEL_ENCABEZADO);
+  if (typeof trozo.text === "function") return trozo.text();
+  return new Promise((resolve, reject) => {
+    const lector = new FileReader();
+    lector.onload = () => resolve(String(lector.result ?? ""));
+    lector.onerror = () => reject(lector.error);
+    lector.readAsText(trozo);
+  });
+}
+
 /** Extensiones que el campo de archivo deja elegir (para poder explicarlas). */
 export const EXTENSIONES_ACEPTADAS: readonly string[] = Array.from(
   new Set([
@@ -328,10 +421,38 @@ export function textoExportaObj(p: ProgramaDeOrigen): string | null {
   return e === "no" ? "No exporta .obj." : null;
 }
 
-// ── Recordar la elección (sólo en este dispositivo) ─────────────────────────
+// ── Recordar (sólo en este dispositivo) ─────────────────────────────────────
 // No va en el estado guardado del proyecto: sumarle un campo cambiaría su formato.
 
+/** Programa que la persona eligió a mano ("cambiar"): le gana a lo detectado. */
 export const PROGRAMA_ORIGEN_STORAGE_KEY = "e2d_programa_origen";
+/** Lo detectado en el archivo del modelo cargado (para que siga al recargar). */
+export const DETECCION_ORIGEN_STORAGE_KEY = "e2d_origen_detectado";
+
+export function leerDeteccion(): DeteccionDelArchivo | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(DETECCION_ORIGEN_STORAGE_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Partial<DeteccionDelArchivo>;
+    return {
+      programa: esProgramaId(d.programa) ? d.programa : null,
+      unidad: typeof d.unidad === "string" ? d.unidad : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function guardarDeteccion(d: DeteccionDelArchivo | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (d && (d.programa || d.unidad)) localStorage.setItem(DETECCION_ORIGEN_STORAGE_KEY, JSON.stringify(d));
+    else localStorage.removeItem(DETECCION_ORIGEN_STORAGE_KEY);
+  } catch {
+    /* modo privado / sin espacio */
+  }
+}
 
 export function leerProgramaOrigen(): ProgramaId | null {
   if (typeof window === "undefined") return null;

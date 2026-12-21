@@ -74,13 +74,13 @@ beforeEach(() => {
 });
 
 describe("Subir: escala de la maqueta y unidad (B1)", () => {
-  it("pregunta la escala de la MAQUETA con 1:50 y 1:100 a la vista, y no pide la unidad", () => {
+  it("pregunta la escala de la MAQUETA con 1:50 y 1:100 a la vista, y nada de la unidad", () => {
     render(<Harness initial={{}} />);
     expect(screen.queryByText(/Escala de importación/)).not.toBeInTheDocument();
     expect(screen.queryByText(/dibujado en centímetros, elegí/)).not.toBeInTheDocument();
     expect(screen.getByText("¿A qué escala querés la maqueta?")).toBeInTheDocument();
-    expect(screen.getByText("¿En qué unidad dibujaste el modelo?")).toBeInTheDocument();
-    expect(screen.getByText(/la detectamos sola/)).toBeInTheDocument();
+    // La unidad no se pregunta ni se explica antes de subir: se lee y se muestra después.
+    expect(screen.queryByText("¿En qué unidad dibujaste el modelo?")).not.toBeInTheDocument();
 
     const b50 = screen.getByRole("button", { name: "1:50" });
     const b100 = screen.getByRole("button", { name: "1:100" });
@@ -187,5 +187,25 @@ describe("Subir: espera y paso siguiente (B6, B11)", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /^Continuar/ })[0]);
     expect(push).toHaveBeenCalledWith("/review");
     expect(screen.getByRole("status")).toHaveTextContent("Abriendo la revisión");
+  });
+
+  it("con un modelo cargado de SketchUp: lo dice en una línea con “cambiar” y muestra la unidad del archivo", () => {
+    localStorage.setItem("e2d_origen_detectado", JSON.stringify({ programa: "sketchup-pro", unidad: "en metros" }));
+    render(
+      <Harness initial={{ phase1Result: { ...PHASE1, warnings: [] }, fileId: "f1", projectFileName: "casa.obj" }} />,
+    );
+    const card = screen.getByTestId("proyecto-cargado");
+    expect(card).toHaveTextContent("(lo leímos en metros; según tu archivo, en metros)");
+    expect(card).toHaveTextContent("Parece exportado desde SketchUp · cambiar");
+    fireEvent.click(screen.getByRole("button", { name: "cambiar" }));
+    expect(screen.getByTestId("pregunta-programa")).toHaveTextContent("¿De qué programa viene tu modelo?");
+  });
+
+  it("con un modelo cargado sin nada detectado: ni línea de programa ni unidad del archivo", () => {
+    render(
+      <Harness initial={{ phase1Result: PHASE1, fileId: "f1", projectFileName: "casa.obj" }} />,
+    );
+    expect(screen.queryByTestId("linea-programa-origen")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("unidad-del-archivo")).not.toBeInTheDocument();
   });
 });

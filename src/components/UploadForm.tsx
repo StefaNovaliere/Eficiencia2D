@@ -13,10 +13,13 @@ import { restoreProjectState, savedStateNeedsRecompute } from "@/services/projec
 import EsperaProceso from "./EsperaProceso";
 import { formatearPeso } from "@/core/espera";
 import { useCameraNavigation } from "@/context/CameraNavigationContext";
-import PreguntaProgramaOrigen, { AvisoOtroFormato } from "./PreguntaProgramaOrigen";
+import { AvisoOtroFormato, EnlaceGuiaExportar, LineaProgramaOrigen } from "./PreguntaProgramaOrigen";
 import {
+  BYTES_DEL_ENCABEZADO,
   EXTENSIONES_ACEPTADAS,
+  detectarEnEncabezado,
   esObj,
+  leerEncabezado,
   programaParaArchivo,
 } from "@/core/programa-origen";
 import {
@@ -137,14 +140,10 @@ export default function UploadForm() {
   const [dragActive, setDragActive] = useState(false);
   /** Archivo que no es .obj: no se toma ni se sube; se explica cómo exportarlo. */
   const [otroFormato, setOtroFormato] = useState<string | null>(null);
-  const {
-    programaOrigen,
-    elegirProgramaOrigen,
-    navigationStyle,
-    navegacionPorOrigen,
-    navegacionElegidaAMano,
-  } = useCameraNavigation();
+  const { programaOrigen, registrarDeteccion, unidadDelArchivo } = useCameraNavigation();
   const dropRef = useRef<HTMLDivElement>(null);
+  /** Último archivo elegido: una lectura de encabezado vieja no pisa la nueva. */
+  const archivoLeidoRef = useRef<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   /**
@@ -161,19 +160,38 @@ export default function UploadForm() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   }, []);
 
+  /**
+   * Lo que el archivo dice de sí mismo (qué programa lo exportó, en qué unidad):
+   * se lee sólo el principio, sin cargar el archivo entero.
+   */
+  const detectarOrigen = useCallback(
+    (f: File | null) => {
+      archivoLeidoRef.current = f;
+      registrarDeteccion(null);
+      if (!f) return;
+      leerEncabezado(f)
+        .then((texto) => {
+          if (archivoLeidoRef.current === f) registrarDeteccion(detectarEnEncabezado(texto));
+        })
+        .catch(() => {
+          /* sin encabezado legible: no se sabe, y no se pregunta */
+        });
+    },
+    [registrarDeteccion],
+  );
+
   const handleStartNewProject = useCallback(() => {
     resetProject();
+    detectarOrigen(null);
     setError("");
     clearFileInput();
-  }, [resetProject, clearFileInput]);
+  }, [resetProject, clearFileInput, detectarOrigen]);
 
   const handleSelectFile = useCallback(
     (f: File) => {
       setError("");
       if (!esObj(f.name)) {
         // No se toca el proyecto ni el archivo elegido: sólo se explica.
-        const programa = programaParaArchivo(f.name, programaOrigen);
-        if (programa.id !== programaOrigen?.id) elegirProgramaOrigen(programa.id);
         setOtroFormato(f.name);
         clearFileInput();
         return;
@@ -181,8 +199,9 @@ export default function UploadForm() {
       setOtroFormato(null);
       if (hasActiveProject) resetProject();
       setFile(f);
+      detectarOrigen(f);
     },
-    [hasActiveProject, resetProject, setFile, programaOrigen, elegirProgramaOrigen, clearFileInput],
+    [hasActiveProject, resetProject, setFile, clearFileInput, detectarOrigen],
   );
 
   const handleDrag = useCallback((e: React.DragEvent) => {
@@ -227,6 +246,7 @@ export default function UploadForm() {
 
   const handleLoadDemo = async () => {
     setError("");
+    archivoLeidoRef.current = null;
     setIsParsing(true);
     setEspera({ desde: Date.now(), etapa: "procesando" });
     try {
@@ -237,7 +257,8 @@ export default function UploadForm() {
         );
       }
       const textContent = await res.text();
-      
+      registrarDeteccion(detectarEnEncabezado(textContent.slice(0, BYTES_DEL_ENCABEZADO)));
+
       const backendRes = await uploadDemoObj(textContent, DEMO_NOMBRE, token);
 
       setScale(DEMO_ESCALA);
@@ -319,6 +340,8 @@ export default function UploadForm() {
 
         setFile(null);
         clearFileInput();
+        // El proyecto guardado no trae el archivo original: no se sabe de dónde vino.
+        detectarOrigen(null);
         setProjectFileName(displayName);
         setFileId(backendRes.file_id);
         setPhase1Result(backendRes.topology);
@@ -368,6 +391,7 @@ export default function UploadForm() {
       hasActiveProject,
       resetProject,
       clearFileInput,
+      detectarOrigen,
       setProjectFileName,
       setFileId,
       setPhase1Result,
@@ -381,10 +405,11 @@ export default function UploadForm() {
     (projectId: string) => {
       if (fileId === projectId) {
         resetProject();
+        detectarOrigen(null);
         clearFileInput();
       }
     },
-    [fileId, resetProject, clearFileInput],
+    [fileId, resetProject, clearFileInput, detectarOrigen],
   );
 
   if (espera) {
@@ -438,7 +463,8 @@ export default function UploadForm() {
                 <p className="text-sm text-base-content/70 truncate" title={displayName}>{displayName}</p>
                 {medidas && (
                   <p className="text-xs text-base-content/60 mt-1.5 leading-relaxed">
-                    El edificio mide {textoMedidasEdificio(medidas)} (lo leímos {NOMBRE_UNIDAD[unidad]}).
+                    El edificio mide {textoMedidasEdificio(medidas)} (lo leímos {NOMBRE_UNIDAD[unidad]}
+                    {unidadDelArchivo && <span data-testid="unidad-del-archivo">; según tu archivo, {unidadDelArchivo}</span>}).
                     {" "}A 1:{scale}, la maqueta mide unos {textoMedidasMaqueta(medidas, scale)}.
                   </p>
                 )}
@@ -448,6 +474,7 @@ export default function UploadForm() {
                     edificio. Revisá en tu programa en qué unidad lo exportaste antes de seguir.
                   </p>
                 )}
+                <LineaProgramaOrigen className="mt-1.5" />
               </div>
             </div>
             {!nestingData && (
@@ -563,6 +590,8 @@ export default function UploadForm() {
             )}
           </div>
 
+          {file && !otroFormato && <LineaProgramaOrigen className="mt-2 text-center" />}
+
           {otroFormato && (
             <AvisoOtroFormato
               nombreArchivo={otroFormato}
@@ -571,33 +600,16 @@ export default function UploadForm() {
             />
           )}
 
-          {/* Escala de la MAQUETA (B1). La unidad del modelo no se pregunta: se deduce. */}
-          <div className="mt-6 space-y-4">
-            <PreguntaProgramaOrigen
-              programa={programaOrigen}
-              onElegir={elegirProgramaOrigen}
-              navegacionVisor={navigationStyle}
-              navegacionPorOrigen={Boolean(navegacionPorOrigen)}
-              navegacionElegidaAMano={navegacionElegidaAMano}
-              ocultarGuia={Boolean(otroFormato)}
-            />
-            <div>
-              <p className="text-sm font-semibold text-base-content/85">¿A qué escala querés la maqueta?</p>
-              <div className="mt-2">
-                <SelectorEscalaMaqueta value={scale} onChange={setScale} />
-              </div>
-              <p className="text-xs text-base-content/55 mt-1.5 leading-relaxed">
-                1:{scale} = la maqueta es {scale} veces más chica que el edificio. La podés cambiar
-                después, en Planchas.
-              </p>
+          {/* Escala de la MAQUETA (B1). Lo demás (unidad, programa de origen) se lee del archivo. */}
+          <div className="mt-6">
+            <p className="text-sm font-semibold text-base-content/85">¿A qué escala querés la maqueta?</p>
+            <div className="mt-2">
+              <SelectorEscalaMaqueta value={scale} onChange={setScale} />
             </div>
-            <div>
-              <p className="text-sm font-semibold text-base-content/85">¿En qué unidad dibujaste el modelo?</p>
-              <p className="text-xs text-base-content/55 mt-1 leading-relaxed">
-                No hace falta elegirla: la detectamos sola (metros, centímetros o milímetros). Al terminar
-                de subirlo te mostramos cuánto mide el edificio, para que confirmes que se leyó bien.
-              </p>
-            </div>
+            <p className="text-xs text-base-content/55 mt-1.5 leading-relaxed">
+              1:{scale} = la maqueta es {scale} veces más chica que el edificio. La podés cambiar
+              después, en Planchas.
+            </p>
           </div>
 
           {error && (
@@ -615,6 +627,9 @@ export default function UploadForm() {
             >
               Continuar →
             </button>
+          </div>
+          <div className="mt-4">
+            <EnlaceGuiaExportar />
           </div>
         </div>
       </div>

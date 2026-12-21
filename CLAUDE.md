@@ -110,11 +110,18 @@ Lista en el repo del backend: `prueba_herramientas/LISTA_DE_ARREGLOS.md`. Hecho,
   hoja inferior en celular (`HojaInferior.tsx`); listo para `verificacion.curvados`,
   `elementos[].clase` y `config.margen_m` del backend.
 - Programa de origen (patrón Strategy): `src/core/programa-origen.ts` (una estrategia por
-  programa: exporta o no .obj, pasos, navegación, extensiones propias, límites) +
-  `PreguntaProgramaOrigen.tsx`. Para agregar un programa: escribir su estrategia con
-  `definirPrograma` y sumarla a `PROGRAMAS` y `OPCIONES_DE_LA_PREGUNTA`. El origen define
-  la navegación del visor sólo si no se eligió un modo a mano. Textos: del repo del
-  backend, `GUIA_exportar_obj.md`. Nunca se sube al backend algo que no sea .obj.
+  programa: exporta o no .obj, pasos, navegación, extensiones propias, límites y
+  `firmasDelArchivo`). NO se pregunta: se detecta del encabezado del .obj
+  (`leerEncabezado` lee sólo 4 KB con `slice`; `programaPorEncabezado`,
+  `unidadPorEncabezado`). La pantalla de subir tiene sólo el archivo y la escala, más el
+  enlace "¿Cómo exporto mi modelo a .obj?" (`EnlaceGuiaExportar`: elegir ahí es para leer,
+  no fija nada). Detectado: línea "Parece exportado desde …" con "cambiar"
+  (`LineaProgramaOrigen` → `PreguntaProgramaOrigen`), bajo el archivo y en la tarjeta del
+  modelo cargado; la unidad del archivo sólo se muestra. Navegación: a mano > origen
+  (corregido a mano > detectado) > Estándar. Sin firma: no se dice ni pregunta nada.
+  Para agregar un programa: su estrategia con `definirPrograma` (con firmas) en `PROGRAMAS`
+  y, si va en el selector, en `OPCIONES_DEL_SELECTOR`. Textos: del repo del backend,
+  `GUIA_exportar_obj.md`. Nunca se sube al backend algo que no sea .obj.
 Pendiente: cámara ortogonal; sacar o no "Volver a verificar"; retomar proyecto con
 localStorage; modo de navegación "SketchUp"; ver en pantalla los datos nuevos del backend
 (curvados, clase, margen) cuando estén en su `main`.

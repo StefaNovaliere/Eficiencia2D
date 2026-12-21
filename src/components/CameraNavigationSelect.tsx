@@ -64,7 +64,7 @@ export default function CameraNavigationSelect({
   variant = "settings",
   className = "",
 }: CameraNavigationSelectProps) {
-  const { navigationStyle, handleChange, isSaving, navegacionPorOrigen } = useCameraNavigation();
+  const { navigationStyle, handleChange, isSaving, navegacionPorOrigen, origenElegidoAMano } = useCameraNavigation();
   const [open, setOpen] = useState(false);
 
   const activePreset = CAMERA_NAVIGATION_PRESETS[navigationStyle];
@@ -130,7 +130,10 @@ export default function CameraNavigationSelect({
         >
           {navegacionPorOrigen && (
             <li className="menu-title px-3 pt-1.5 pb-1 text-[11px] font-normal text-base-content/60 leading-snug">
-              Elegido porque tu modelo viene de {navegacionPorOrigen.nombre}. Si elegís otro, queda el tuyo.
+              {origenElegidoAMano
+                ? `Elegido porque tu modelo viene de ${navegacionPorOrigen.nombre}.`
+                : `Elegido porque tu modelo parece exportado desde ${navegacionPorOrigen.nombre}.`}{" "}
+              Si elegís otro, queda el tuyo.
             </li>
           )}
           {CAMERA_NAVIGATION_STYLES.map((style) => {

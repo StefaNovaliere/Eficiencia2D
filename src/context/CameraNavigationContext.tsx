@@ -21,10 +21,13 @@ import {
   type OrbitControlsLike,
 } from "@/core/camera-navigation";
 import {
+  guardarDeteccion,
   guardarProgramaOrigen,
+  leerDeteccion,
   leerProgramaOrigen,
   navegacionEfectiva,
   programaPorId,
+  type DeteccionDelArchivo,
   type ProgramaDeOrigen,
   type ProgramaId,
 } from "@/core/programa-origen";
@@ -34,13 +37,23 @@ interface CameraNavigationContextType {
   handleChange: (style: CameraNavigationStyle) => Promise<void>;
   applyToControls: (controls: OrbitControlsLike) => void;
   isSaving: boolean;
-  /** Programa del que viene el modelo (pregunta de la pantalla de subir). */
+  /**
+   * Programa del que viene el modelo: el que la persona eligió a mano
+   * ("cambiar"), si no el detectado en el archivo, si no null.
+   */
   programaOrigen: ProgramaDeOrigen | null;
+  /** Corrección a mano (se recuerda; null = volver a lo detectado). */
   elegirProgramaOrigen: (id: ProgramaId | null) => void;
+  /** Lo que se detectó en el encabezado del archivo cargado. */
+  programaDetectado: ProgramaDeOrigen | null;
+  /** Unidad que declara el archivo ("en metros"), sólo para mostrarla. */
+  unidadDelArchivo: string | null;
+  /** ¿El origen lo eligió la persona (y no salió del archivo)? */
+  origenElegidoAMano: boolean;
+  /** La pantalla de subir avisa qué leyó del archivo nuevo (null = nada). */
+  registrarDeteccion: (d: DeteccionDelArchivo | null) => void;
   /** El modo vino del programa de origen (no lo eligió a mano): se dice a la vista. */
   navegacionPorOrigen: ProgramaDeOrigen | null;
-  /** ¿Eligió un modo a mano? Entonces el programa de origen no lo cambia. */
-  navegacionElegidaAMano: boolean;
 }
 
 const CameraNavigationContext = createContext<
@@ -60,6 +73,7 @@ export function CameraNavigationProvider({ children }: { children: ReactNode }) 
   /** Modo elegido a mano (cuenta o este dispositivo); null = nunca eligió. */
   const [manual, setManual] = useState<CameraNavigationStyle | null>(null);
   const [origenId, setOrigenId] = useState<ProgramaId | null>(null);
+  const [deteccion, setDeteccion] = useState<DeteccionDelArchivo | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
@@ -70,15 +84,23 @@ export function CameraNavigationProvider({ children }: { children: ReactNode }) 
     );
     setManual(fromAccount ?? getManualCameraNavigationStyle());
     setOrigenId(leerProgramaOrigen());
+    setDeteccion(leerDeteccion());
     setHydrated(true);
   }, [settings?.preferencias_interfaz]);
 
-  const programaOrigen = programaPorId(origenId);
+  const programaElegido = programaPorId(origenId);
+  const programaDetectado = programaPorId(deteccion?.programa);
+  const programaOrigen = programaElegido ?? programaDetectado;
   const { estilo: navigationStyle, porOrigen } = navegacionEfectiva(manual, programaOrigen);
 
   const elegirProgramaOrigen = useCallback((id: ProgramaId | null) => {
     setOrigenId(id);
     guardarProgramaOrigen(id);
+  }, []);
+
+  const registrarDeteccion = useCallback((d: DeteccionDelArchivo | null) => {
+    setDeteccion(d);
+    guardarDeteccion(d);
   }, []);
 
   const applyToControls = useCallback(
@@ -147,8 +169,11 @@ export function CameraNavigationProvider({ children }: { children: ReactNode }) 
       isSaving,
       programaOrigen,
       elegirProgramaOrigen,
+      programaDetectado,
+      unidadDelArchivo: deteccion?.unidad ?? null,
+      origenElegidoAMano: programaElegido !== null,
+      registrarDeteccion,
       navegacionPorOrigen: hydrated ? porOrigen : null,
-      navegacionElegidaAMano: manual !== null,
     }),
     [
       hydrated,
@@ -158,8 +183,11 @@ export function CameraNavigationProvider({ children }: { children: ReactNode }) 
       isSaving,
       programaOrigen,
       elegirProgramaOrigen,
+      programaDetectado,
+      deteccion,
+      programaElegido,
+      registrarDeteccion,
       porOrigen,
-      manual,
     ],
   );
 

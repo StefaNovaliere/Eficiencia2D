@@ -2,14 +2,12 @@
 
 import { useState } from "react";
 import { ChevronDown, Info } from "lucide-react";
+import { useCameraNavigation } from "@/context/CameraNavigationContext";
 import {
-  CAMERA_NAVIGATION_PRESETS,
-  type CameraNavigationStyle,
-} from "@/core/camera-navigation";
-import {
-  OPCIONES_DE_LA_PREGUNTA,
+  OPCIONES_DEL_SELECTOR,
   REGLAS_COMUNES,
   opcionDe,
+  programaPorId,
   textoExportaObj,
   type AvisoDeFormato,
   type ProgramaDeOrigen,
@@ -52,14 +50,7 @@ export function GuiaExportar({ programa }: { programa: ProgramaDeOrigen }) {
           </ul>
         </div>
       )}
-      <div>
-        <p className="font-semibold text-base-content/70">Para cualquier programa</p>
-        <ul className="list-disc pl-5 space-y-0.5">
-          {REGLAS_COMUNES.map((r) => (
-            <li key={r}>{r}</li>
-          ))}
-        </ul>
-      </div>
+      <ReglasComunes />
       <p className="text-base-content/45">Los nombres de los menús pueden variar según la versión y el idioma.</p>
     </div>
   );
@@ -97,109 +88,185 @@ export function AvisoOtroFormato({
   );
 }
 
-/**
- * "¿De qué programa viene tu modelo?" — opcional: quien ya tiene su .obj lo
- * sube sin tocarla. Al elegir, se despliega cómo exportar desde ese programa.
- */
-export default function PreguntaProgramaOrigen({
-  programa,
-  onElegir,
-  navegacionVisor,
-  navegacionPorOrigen,
-  navegacionElegidaAMano = false,
-  ocultarGuia = false,
-}: {
-  programa: ProgramaDeOrigen | null;
-  onElegir: (id: ProgramaId | null) => void;
-  /** Modo con que va a navegar el visor (para decirlo). */
-  navegacionVisor: CameraNavigationStyle;
-  navegacionPorOrigen: boolean;
-  /** Ya eligió un modo a mano: se conserva (y se dice). */
-  navegacionElegidaAMano?: boolean;
-  /** Con un aviso de otro formato a la vista, la guía ya está ahí. */
-  ocultarGuia?: boolean;
-}) {
-  const [guiaAbierta, setGuiaAbierta] = useState(false);
-  const opcion = programa ? opcionDe(programa.id) : undefined;
-
-  const elegir = (id: ProgramaId) => {
-    onElegir(id);
-    setGuiaAbierta(true);
-  };
-
+/** Lista de las tres reglas que valen para cualquier programa. */
+function ReglasComunes() {
   return (
-    <div data-testid="pregunta-programa">
-      <p className="text-sm font-semibold text-base-content/85">
-        ¿De qué programa viene tu modelo?{" "}
-        <span className="font-normal text-base-content/45">(opcional)</span>
-      </p>
-      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Programa de origen">
-        {OPCIONES_DE_LA_PREGUNTA.map((o) => {
-          const elegida = opcion === o;
+    <div>
+      <p className="font-semibold text-base-content/70">Para cualquier programa</p>
+      <ul className="list-disc pl-5 space-y-0.5">
+        {REGLAS_COMUNES.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Botones de programas (Blender, SketchUp…). Con `conVariantes`, una opción con
+ * más de una variante (SketchUp Pro/Go o Free) pregunta después cuál.
+ */
+function SelectorProgramas({
+  elegido,
+  onElegir,
+  ariaLabel,
+  conVariantes,
+}: {
+  elegido: ProgramaDeOrigen | null;
+  onElegir: (id: ProgramaId) => void;
+  ariaLabel: string;
+  conVariantes: boolean;
+}) {
+  const opcion = elegido ? opcionDe(elegido.id) : undefined;
+  return (
+    <>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={ariaLabel}>
+        {OPCIONES_DEL_SELECTOR.map((o) => {
+          const activa = opcion === o;
           return (
             <button
               key={o.etiqueta}
               type="button"
-              aria-pressed={elegida}
+              aria-pressed={activa}
               className={`btn btn-xs h-7 min-h-7 rounded-full px-3 font-medium ${
-                elegida ? "btn-primary" : "btn-outline border-base-300"
+                activa ? "btn-primary" : "btn-outline border-base-300"
               }`}
-              onClick={() => (elegida ? onElegir(null) : elegir(o.variantes[0].id))}
+              onClick={() => onElegir(o.variantes[0].id)}
             >
               {o.etiqueta}
             </button>
           );
         })}
       </div>
-
-      {programa && opcion && opcion.variantes.length > 1 && (
+      {conVariantes && elegido && opcion && opcion.variantes.length > 1 && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={`Qué ${opcion.etiqueta}`}>
           <span className="text-xs text-base-content/60">¿Cuál?</span>
           {opcion.variantes.map((v) => (
             <button
               key={v.id}
               type="button"
-              aria-pressed={programa.id === v.id}
+              aria-pressed={elegido.id === v.id}
               className={`btn btn-xs h-7 min-h-7 rounded-full px-3 font-normal ${
-                programa.id === v.id ? "btn-secondary" : "btn-ghost border border-base-300"
+                elegido.id === v.id ? "btn-secondary" : "btn-ghost border border-base-300"
               }`}
-              onClick={() => elegir(v.id)}
+              onClick={() => onElegir(v.id)}
             >
               {v.etiqueta}
             </button>
           ))}
         </div>
       )}
+    </>
+  );
+}
 
-      {programa && !ocultarGuia && (
-        <div className="mt-3 rounded-xl border border-base-300/70 bg-base-200/30">
-          <button
-            type="button"
-            className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-sm font-medium"
-            aria-expanded={guiaAbierta}
-            onClick={() => setGuiaAbierta((v) => !v)}
-          >
-            <span>
-              {programa.exportaObj === "no"
-                ? `${programa.nombre} no exporta .obj`
-                : `Cómo exportar a .obj desde ${programa.nombre}`}
-            </span>
-            <ChevronDown size={16} className={`shrink-0 transition-transform ${guiaAbierta ? "rotate-180" : ""}`} />
-          </button>
-          {guiaAbierta && (
-            <div className="px-3 pb-3 space-y-2">
-              <GuiaExportar programa={programa} />
-              <p className="text-xs text-base-content/55" data-testid="nota-navegacion">
-                {navegacionPorOrigen
-                  ? `En el visor 3D vas a moverte como en ${programa.nombre}. Lo podés cambiar en el visor (“Navegación”).`
-                  : navegacionElegidaAMano
-                    ? `En el visor 3D seguís con la navegación que elegiste (“${CAMERA_NAVIGATION_PRESETS[navegacionVisor].label}”).`
-                    : `En el visor 3D vas a moverte con la navegación “${CAMERA_NAVIGATION_PRESETS[navegacionVisor].label}”. La podés cambiar en el visor.`}
-              </p>
+/**
+ * Enlace chico de la pantalla de subir: "¿Cómo exporto mi modelo a .obj?".
+ * Elegir un programa acá es para LEER sus pasos: no fija el programa de origen
+ * ni cambia la navegación del visor.
+ */
+export function EnlaceGuiaExportar() {
+  const [abierta, setAbierta] = useState(false);
+  const [leyendo, setLeyendo] = useState<ProgramaId | null>(null);
+  const programa = programaPorId(leyendo);
+  return (
+    <div className="text-center" data-testid="enlace-guia">
+      <button
+        type="button"
+        className="link link-hover text-xs text-base-content/60 inline-flex items-center gap-1"
+        aria-expanded={abierta}
+        onClick={() => setAbierta((v) => !v)}
+      >
+        ¿Cómo exporto mi modelo a .obj?
+        <ChevronDown size={12} className={`transition-transform ${abierta ? "rotate-180" : ""}`} />
+      </button>
+      {abierta && (
+        <div className="mt-2 rounded-xl border border-base-300/70 bg-base-200/30 p-3 text-left space-y-2.5" data-testid="guia-abierta">
+          <p className="text-xs text-base-content/70">Elegí tu programa para ver los pasos:</p>
+          <SelectorProgramas
+            elegido={programa}
+            onElegir={(id) => setLeyendo(id === leyendo ? null : id)}
+            ariaLabel="Programa para ver cómo exportar"
+            conVariantes
+          />
+          {programa ? (
+            <GuiaExportar programa={programa} />
+          ) : (
+            <div className="text-xs leading-relaxed text-base-content/80">
+              <ReglasComunes />
             </div>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Selector del programa de origen, abierto a pedido desde "cambiar": lo que se
+ * elige acá es una corrección a mano, le gana a lo detectado y se recuerda.
+ */
+export default function PreguntaProgramaOrigen({ onListo }: { onListo: () => void }) {
+  const { programaOrigen, programaDetectado, origenElegidoAMano, elegirProgramaOrigen } = useCameraNavigation();
+  const detectado = programaDetectado ? opcionDe(programaDetectado.id) : undefined;
+  return (
+    <div className="mt-2 rounded-xl border border-base-300/70 bg-base-200/30 p-3 text-left" data-testid="pregunta-programa">
+      <p className="text-xs font-semibold text-base-content/80 mb-2">¿De qué programa viene tu modelo?</p>
+      <SelectorProgramas
+        elegido={programaOrigen}
+        onElegir={(id) => {
+          elegirProgramaOrigen(id);
+          onListo();
+        }}
+        ariaLabel="Programa de origen"
+        conVariantes={false}
+      />
+      {origenElegidoAMano && detectado && programaOrigen?.id !== programaDetectado?.id && (
+        <button
+          type="button"
+          className="link link-hover text-xs text-base-content/55 mt-2"
+          onClick={() => {
+            elegirProgramaOrigen(null);
+            onListo();
+          }}
+        >
+          Usar lo que dice el archivo ({detectado.etiqueta})
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Línea discreta con el programa de origen: "Parece exportado desde SketchUp"
+ * (o el que eligió la persona), si la navegación del visor cambió por eso, y un
+ * "cambiar" que abre el selector. Si no se detectó nada ni se eligió nada, no
+ * muestra nada (no se pregunta).
+ */
+export function LineaProgramaOrigen({ className = "" }: { className?: string }) {
+  const { programaOrigen, origenElegidoAMano, navegacionPorOrigen } = useCameraNavigation();
+  const [cambiando, setCambiando] = useState(false);
+  if (!programaOrigen) return null;
+  const etiqueta = opcionDe(programaOrigen.id)?.etiqueta ?? programaOrigen.nombre;
+  return (
+    <div className={className} data-testid="linea-programa-origen">
+      <p className="text-xs text-base-content/55">
+        {origenElegidoAMano ? `Programa de origen: ${etiqueta} (lo elegiste vos)` : `Parece exportado desde ${etiqueta}`}
+        {navegacionPorOrigen && " · navegación ajustada"}
+        {" · "}
+        <button
+          type="button"
+          className="link underline-offset-2 hover:text-base-content/80"
+          aria-expanded={cambiando}
+          onClick={(e) => {
+            e.stopPropagation();
+            setCambiando((v) => !v);
+          }}
+        >
+          cambiar
+        </button>
+      </p>
+      {cambiando && <PreguntaProgramaOrigen onListo={() => setCambiando(false)} />}
     </div>
   );
 }
