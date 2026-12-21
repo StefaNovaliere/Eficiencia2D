@@ -143,6 +143,106 @@ export function encuadrar(caja: Caja, dims: Dims, margenPx: Margenes = 24, escal
   };
 }
 
+// ---------------------------------------------------------------------------
+// Encuadre que no queda debajo de los controles flotantes
+// ---------------------------------------------------------------------------
+
+/** Margen mínimo del encuadre y aire entre un control y lo que se aparta de él (px). */
+const MARGEN_PX = 12;
+const AIRE_PX = 6;
+
+function seTocan(a: Caja, b: Caja): boolean {
+  return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
+}
+
+/**
+ * Como `encuadrar`, pero ninguna de las `cajas` (planchas con su rótulo) queda
+ * debajo de un control flotante. Los controles están en las esquinas: en vez de
+ * reservar una franja entera arriba y abajo, se aparta el dibujo sólo del
+ * control que de verdad lo tapa, hacia el lado que menos achica (si las
+ * planchas ya están limitadas por el ancho, bajarlas no cuesta nada).
+ */
+export function encuadrarSinTapar(
+  cajas: Caja[],
+  total: Caja,
+  dims: Dims,
+  obstaculos: Caja[],
+  escalaTope = Infinity,
+): Vista {
+  let m = { top: MARGEN_PX, right: MARGEN_PX, bottom: MARGEN_PX, left: MARGEN_PX };
+  let v = encuadrar(total, dims, m, escalaTope);
+  const tapa = (vista: Vista, o: Caja) => cajas.some((c) => seTocan(cajaEnPantalla(vista, c), o));
+  for (let vuelta = 0; vuelta < 8; vuelta++) {
+    const choque = obstaculos.find((o) => tapa(v, o));
+    if (!choque) return v;
+    // Se aparta del lado en el que está el control; uno que cruza el medio
+    // (la pestaña centrada de abajo) sólo se puede esquivar en ese sentido.
+    const candidatos: Array<typeof m> = [];
+    if (choque.maxY <= dims.h / 2) candidatos.push({ ...m, top: Math.max(m.top, choque.maxY + AIRE_PX) });
+    if (choque.minY >= dims.h / 2) candidatos.push({ ...m, bottom: Math.max(m.bottom, dims.h - choque.minY + AIRE_PX) });
+    if (choque.maxX <= dims.w / 2) candidatos.push({ ...m, left: Math.max(m.left, choque.maxX + AIRE_PX) });
+    if (choque.minX >= dims.w / 2) candidatos.push({ ...m, right: Math.max(m.right, dims.w - choque.minX + AIRE_PX) });
+    let elegido: { m: typeof m; v: Vista } | null = null;
+    for (const c of candidatos) {
+      // Sin achicar los márgenes (`encuadrar` los achica en recuadros chicos):
+      // si no entra, ese lado no sirve.
+      if (c.top + c.bottom >= dims.h - 8 || c.left + c.right >= dims.w - 8) continue;
+      const cv = encuadrarExacto(total, dims, c, escalaTope);
+      if (tapa(cv, choque)) continue;
+      if (!elegido || cv.scale > elegido.v.scale) elegido = { m: c, v: cv };
+    }
+    if (!elegido) return v; // no hay cómo esquivarlo (recuadro diminuto): se deja como está
+    m = elegido.m;
+    v = elegido.v;
+  }
+  return v;
+}
+
+/** `encuadrar` con los márgenes tal cual (sin achicarlos). */
+function encuadrarExacto(
+  caja: Caja,
+  dims: Dims,
+  m: { top: number; right: number; bottom: number; left: number },
+  escalaTope: number,
+): Vista {
+  const w = Math.max(caja.maxX - caja.minX, 1e-6);
+  const h = Math.max(caja.maxY - caja.minY, 1e-6);
+  const aw = Math.max(dims.w - m.left - m.right, 1);
+  const ah = Math.max(dims.h - m.top - m.bottom, 1);
+  const scale = Math.min(aw / w, ah / h, escalaTope);
+  return {
+    scale,
+    offsetX: m.left + (aw - w * scale) / 2 - caja.minX * scale,
+    offsetY: m.top + (ah - h * scale) / 2 - caja.minY * scale,
+  };
+}
+
+/** Las cajas de las `n` planchas de una grilla (cada una con su rótulo). */
+export function cajasDePlanchas(g: Grilla, n: number): Caja[] {
+  return Array.from({ length: Math.max(n, 0) }, (_, i) => g.cajaDePlancha(i));
+}
+
+/**
+ * "Ver todo": las columnas y la vista con las que las `n` planchas se ven más
+ * grandes sin que ningún control flotante tape una plancha o su rótulo.
+ */
+export function mejorEncuadre(
+  n: number,
+  plancha: { widthM: number; heightM: number },
+  dims: Dims,
+  obstaculos: Caja[],
+): { cols: number; vista: Vista } {
+  let mejor: { cols: number; vista: Vista } | null = null;
+  for (let c = 1; c <= Math.max(n, 1); c++) {
+    const r = Math.ceil(n / c);
+    if (c > 1 && Math.ceil(n / (c - 1)) === r) continue;
+    const g = grillaDePlanchas(n, plancha, c);
+    const vista = encuadrarSinTapar(cajasDePlanchas(g, n), g.caja, dims, obstaculos);
+    if (!mejor || vista.scale > mejor.vista.scale + 1e-9) mejor = { cols: c, vista };
+  }
+  return mejor!;
+}
+
 /** Límites del zoom, relativos a "ver todo". */
 export const ZOOM_MIN = 0.5;
 /** Hasta 20 px por mm de plancha: los detalles más chicos se ven enteros. */

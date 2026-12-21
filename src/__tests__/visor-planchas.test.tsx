@@ -19,8 +19,12 @@ import {
   segmentoTocaCaja,
 } from "@/core/plancha-edicion";
 import {
+  cajaEnPantalla,
+  cajasDePlanchas,
   columnasParaEncuadrar,
   desplazar,
+  encuadrarSinTapar,
+  mejorEncuadre,
   encuadrar,
   grillaDePlanchas,
   limitarVista,
@@ -69,6 +73,58 @@ describe("grilla de planchas", () => {
     expect(g.caja.maxX * v.scale + v.offsetX).toBeLessThanOrEqual(dims.w - m.right + 0.01);
     expect(g.caja.minY * v.scale + v.offsetY).toBeGreaterThanOrEqual(m.top - 0.01);
     expect(g.caja.maxY * v.scale + v.offsetY).toBeLessThanOrEqual(dims.h - m.bottom + 0.01);
+  });
+
+  it("ver todo no deja ninguna plancha ni rótulo debajo de un control flotante", () => {
+    const dims = { w: 1120, h: 761 };
+    // Los de la pantalla de 1440 × 900: barra de edición y aviso arriba, índice,
+    // zoom y la pestaña de la barra de abajo.
+    const controles = [
+      { minX: 8, minY: 8, maxX: 581, maxY: 50 },
+      { minX: 589, minY: 8, maxX: 1100, maxY: 92 },
+      { minX: 8, minY: 719, maxX: 270, maxY: 753 },
+      { minX: 926, minY: 723, maxX: 1112, maxY: 753 },
+      { minX: 703, minY: 738, maxX: 737, maxY: 759 },
+    ];
+    const tapa = (a: { minX: number; minY: number; maxX: number; maxY: number }, b: typeof a) =>
+      a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
+    for (const n of [1, 2, 3, 8]) {
+      for (const plancha of [PLANCHA, { widthM: 1, heightM: 0.6 }]) {
+        const { cols, vista } = mejorEncuadre(n, plancha, dims, controles);
+        const g = grillaDePlanchas(n, plancha, cols);
+        for (const c of cajasDePlanchas(g, n)) {
+          const px = cajaEnPantalla(vista, c);
+          expect(controles.some((o) => tapa(px, o))).toBe(false);
+          expect(px.minY).toBeGreaterThanOrEqual(0);
+          expect(px.maxY).toBeLessThanOrEqual(dims.h);
+        }
+      }
+    }
+  });
+
+  it("con dos planchas apaisadas el encuadre no reserva una franja entera: aprovecha el lienzo", () => {
+    const dims = { w: 1120, h: 761 };
+    const controles = [
+      { minX: 8, minY: 8, maxX: 134, maxY: 50 },
+      { minX: 8, minY: 719, maxX: 270, maxY: 753 },
+      { minX: 926, minY: 723, maxX: 1112, maxY: 753 },
+    ];
+    const plancha = { widthM: 0.27, heightM: 0.142 };
+    const { vista } = mejorEncuadre(2, plancha, dims, controles);
+    // Con las franjas fijas de antes (52 arriba, 48 abajo) y las columnas por proporción.
+    const g = grillaDePlanchas(2, plancha, columnasParaEncuadrar(2, plancha, (dims.w - 32) / (dims.h - 100)));
+    const antes = encuadrar(g.caja, dims, { top: 52, right: 16, bottom: 48, left: 16 });
+    expect(vista.scale).toBeGreaterThan(antes.scale * 1.05);
+  });
+
+  it("un control que no tapa nada no achica el encuadre", () => {
+    const g = grillaDePlanchas(1, PLANCHA, 1);
+    const dims = { w: 1000, h: 600 };
+    const libre = encuadrarSinTapar(cajasDePlanchas(g, 1), g.caja, dims, []);
+    const conControlLejos = encuadrarSinTapar(cajasDePlanchas(g, 1), g.caja, dims, [
+      { minX: 8, minY: 540, maxX: 200, maxY: 590 },
+    ]);
+    expect(conControlLejos.scale).toBeCloseTo(libre.scale);
   });
 
   it("doble clic: sabe en qué plancha se tocó", () => {

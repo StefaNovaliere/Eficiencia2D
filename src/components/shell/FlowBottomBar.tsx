@@ -56,6 +56,7 @@ export default function FlowBottomBar() {
         type="button"
         onClick={toggleFlowBar}
         aria-label="Mostrar barra de navegación"
+        data-flotante
         title="Mostrar barra"
         className="fixed bottom-0 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 rounded-t-xl border border-b-0 border-base-300/50 bg-base-100/95 px-3 py-1 text-xs text-base-content/60 shadow-lg backdrop-blur-md transition-colors hover:text-base-content"
       >
@@ -71,6 +72,7 @@ export default function FlowBottomBar() {
         type="button"
         onClick={toggleFlowBar}
         aria-label="Ocultar barra de navegación"
+        data-flotante
         title="Ocultar barra"
         className="absolute -top-6 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-t-lg border border-b-0 border-base-300/50 bg-base-100/95 px-2.5 py-1 text-[11px] text-base-content/50 shadow-sm backdrop-blur-md transition-colors hover:text-base-content"
       >

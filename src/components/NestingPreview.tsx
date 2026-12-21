@@ -1445,7 +1445,7 @@ export default function NestingPreview({
           </div>
         )}
         {ayuda && (
-          <div className="absolute right-3 top-full z-40 mt-1 w-[min(28rem,calc(100vw-1.5rem))] rounded-xl border border-base-300 bg-base-100 p-4 text-xs leading-relaxed shadow-2xl" role="note">
+          <div data-flotante className="absolute right-3 top-full z-40 mt-1 w-[min(28rem,calc(100vw-1.5rem))] rounded-xl border border-base-300 bg-base-100 p-4 text-xs leading-relaxed shadow-2xl" role="note">
             <div className="flex items-start justify-between gap-2">
               <b className="text-sm">Cómo leer esta pantalla</b>
               <button className="btn btn-ghost btn-xs" aria-label="Cerrar la ayuda" onClick={cerrarAyuda}>

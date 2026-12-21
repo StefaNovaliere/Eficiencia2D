@@ -39,13 +39,14 @@ import {
   aMetros,
   cajaEnPantalla,
   centrarEn,
-  columnasParaEncuadrar,
+  cajasDePlanchas,
   escalaMaxima,
   desplazar,
-  encuadrar,
+  encuadrarSinTapar,
   factorDeRueda,
   grillaDePlanchas,
   lugarDeFicha,
+  mejorEncuadre,
   pellizcar,
   planchaEnPunto,
   seVe,
@@ -173,31 +174,67 @@ export default function VisorPlanchas({
   );
   const n = sheets.length;
 
+  // Los controles flotantes (barra de edición, aviso, índice, zoom), en px del
+  // recuadro: "ver todo" aparta las planchas sólo de lo que de verdad tapan.
+  const raizRef = useRef<HTMLDivElement>(null);
+  const barraRef = useRef<HTMLDivElement>(null);
+  const avisoRef = useRef<HTMLDivElement>(null);
+  const indiceRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef<HTMLDivElement>(null);
+  const [obstaculos, setObstaculos] = useState<Caja[]>([]);
+  useLayoutEffect(() => {
+    const raiz = raizRef.current;
+    if (!raiz) return;
+    const r0 = raiz.getBoundingClientRect();
+    const lista: Caja[] = [];
+    // También lo de afuera que flota encima del visor (`data-flotante`, como la
+    // pestaña para ocultar la barra de abajo), si cae adentro del recuadro.
+    const deAfuera = Array.from(document.querySelectorAll<HTMLElement>("[data-flotante]"));
+    for (const el of [barraRef.current, avisoRef.current, indiceRef.current, zoomRef.current, ...deAfuera]) {
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      if (r.right <= r0.left || r.left >= r0.right || r.bottom <= r0.top || r.top >= r0.bottom) continue;
+      lista.push({
+        minX: Math.round(r.left - r0.left),
+        minY: Math.round(r.top - r0.top),
+        maxX: Math.round(r.right - r0.left),
+        maxY: Math.round(r.bottom - r0.top),
+      });
+    }
+    const igual =
+      lista.length === obstaculos.length &&
+      lista.every((c, i) => {
+        const o = obstaculos[i];
+        return o.minX === c.minX && o.minY === c.minY && o.maxX === c.maxX && o.maxY === c.maxY;
+      });
+    if (!igual) setObstaculos(lista);
+  });
+
   // `null`: "ver todo" (se rehace con cada tamaño de recuadro).
   const [vista, setVista] = useState<Vista | null>(null);
   // Las columnas se eligen con "ver todo"; moviéndose, quedan fijas (si no,
   // achicar la ventana reacomodaría las planchas bajo el cursor).
   const colsRef = useRef<{ n: number; cols: number } | null>(null);
   if (vista === null || !colsRef.current || colsRef.current.n !== n) {
-    // La proporción del lugar que queda libre (sin las barras de arriba y abajo).
-    const libre = { w: Math.max(dims.w - 32, 1), h: Math.max(dims.h - (barra ? 100 : 64), 1) };
-    colsRef.current = { n, cols: columnasParaEncuadrar(n, config, libre.w / libre.h) };
+    colsRef.current = { n, cols: mejorEncuadre(n, config, dims, obstaculos).cols };
   }
   const grilla = useMemo(
     () => grillaDePlanchas(n, config, colsRef.current!.cols),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [n, config.widthM, config.heightM, colsRef.current!.cols],
   );
-  // Arriba queda la barra de edición y abajo el índice y el zoom: el encuadre
-  // los deja libres, así ningún rótulo ni plancha queda tapado.
-  const margenes = useMemo(() => ({ top: barra ? 52 : 16, right: 16, bottom: 48, left: 16 }), [barra]);
-  const ajuste = useMemo(() => encuadrar(grilla.caja, dims, margenes), [grilla, dims, margenes]);
+  // Ningún control flotante tapa una plancha ni su rótulo en "ver todo".
+  const ajuste = useMemo(
+    () => encuadrarSinTapar(cajasDePlanchas(grilla, n), grilla.caja, dims, obstaculos),
+    [grilla, n, dims, obstaculos],
+  );
   const v = vista ?? ajuste;
   const layout: LayoutPlanchas = useMemo(() => layoutConVista(grilla, v), [grilla, v]);
 
   // Refs para los manejadores nativos (rueda, teclado), que se registran una vez.
-  const estado = useRef({ v, ajuste, grilla, dims, n, margenes });
-  estado.current = { v, ajuste, grilla, dims, n, margenes };
+  const estado = useRef({ v, ajuste, grilla, dims, n, obstaculos });
+  estado.current = { v, ajuste, grilla, dims, n, obstaculos };
 
   useEffect(() => {
     const el = boxRef.current;
@@ -222,8 +259,9 @@ export default function VisorPlanchas({
 
   /** Encuadra la plancha `i` (doble clic, índice). */
   const encuadrarPlancha = useCallback((i: number) => {
-    const { grilla: g, dims: d, margenes: m } = estado.current;
-    fijar(encuadrar(g.cajaDePlancha(i), d, m));
+    const { grilla: g, dims: d, obstaculos: o } = estado.current;
+    const c = g.cajaDePlancha(i);
+    fijar(encuadrarSinTapar([c], c, d, o));
   }, [fijar]);
 
   const zoomCentro = useCallback((factor: number) => {
@@ -245,11 +283,11 @@ export default function VisorPlanchas({
     setNoEsta(c ? false : afuera ? `${afuera} no entra en la plancha` : "No está");
     setEncontrada(c ? id! : null);
     if (!c) return;
-    const { dims: d, margenes: m, ajuste: aj } = estado.current;
+    const { dims: d, obstaculos: o, ajuste: aj } = estado.current;
     const w = c.maxX - c.minX;
     const h = c.maxY - c.minY;
     const marco = { minX: c.minX - w * 0.6, minY: c.minY - h * 0.6, maxX: c.maxX + w * 0.6, maxY: c.maxY + h * 0.6 };
-    fijar(encuadrar(marco, d, m, escalaMaxima(aj.scale)));
+    fijar(encuadrarSinTapar([c], marco, d, o, escalaMaxima(aj.scale)));
   };
   const cajaEncontrada = useMemo(
     () => (encontrada ? cajaDePieza(sheets, grilla, { pieza: encontrada }) : null),
@@ -719,7 +757,7 @@ export default function VisorPlanchas({
         : "cursor-grab";
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-base-200/50" data-testid="visor-planchas">
+    <div ref={raizRef} className="relative h-full w-full overflow-hidden bg-base-200/50" data-testid="visor-planchas">
       <div
         ref={boxRef}
         className={`absolute inset-0 select-none ${cursor}`}
@@ -769,10 +807,20 @@ export default function VisorPlanchas({
         </div>
       )}
 
-      {barra && <div className="absolute left-2 top-2 z-20 max-w-[calc(100%-1rem)]">{barra}</div>}
-      {aviso && (
-        <div className="absolute left-2 top-12 z-20 w-[min(36rem,calc(100%-1rem))]">
-          {aviso}
+      {/* La barra y el aviso del último cambio comparten la franja de arriba
+          (el aviso a la derecha de la barra si entra): tapan lo menos posible. */}
+      {(barra || aviso) && (
+        <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-start gap-2">
+          {barra && (
+            <div ref={barraRef} className="pointer-events-auto max-w-full">
+              {barra}
+            </div>
+          )}
+          {aviso && (
+            <div ref={avisoRef} className="pointer-events-auto w-[min(36rem,100%)]">
+              {aviso}
+            </div>
+          )}
         </div>
       )}
       {ocupado && (
@@ -798,7 +846,7 @@ export default function VisorPlanchas({
 
       {/* Índice de planchas: saltar a una. */}
       {n > 0 && (
-        <div className="absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-12rem)] flex-wrap items-center gap-1 rounded-lg border border-base-300/60 bg-base-100/90 p-1 text-[11px] shadow-md backdrop-blur-sm">
+        <div ref={indiceRef} className="absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-12rem)] flex-wrap items-center gap-1 rounded-lg border border-base-300/60 bg-base-100/90 p-1 text-[11px] shadow-md backdrop-blur-sm">
           <form
             className="flex items-center gap-1"
             role="search"
@@ -868,7 +916,7 @@ export default function VisorPlanchas({
         </div>
       )}
 
-      <div className="absolute bottom-2 right-2 z-10 flex items-center gap-0.5 rounded-lg border border-base-300/60 bg-base-100/90 p-0.5 shadow-md backdrop-blur-sm">
+      <div ref={zoomRef} className="absolute bottom-2 right-2 z-10 flex items-center gap-0.5 rounded-lg border border-base-300/60 bg-base-100/90 p-0.5 shadow-md backdrop-blur-sm">
         <button type="button" className="btn btn-ghost btn-xs px-1.5 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:w-10" onClick={() => zoomCentro(1 / 1.4)} aria-label="Alejar" title="Alejar (−)">
           <Minus size={13} />
         </button>
