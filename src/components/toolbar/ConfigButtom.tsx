@@ -50,7 +50,7 @@ export default function ConfigButtom({
       <button
         type="button"
         data-tour="toolbar-config"
-        className={`inline-flex shrink-0 items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors select-none ${
+        className={`inline-flex shrink-0 items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors select-none max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:h-10 max-sm:px-1 ${
           configOpen
             ? "bg-primary/15 text-primary"
             : "text-base-content/65 hover:bg-base-200/70 hover:text-base-content"
@@ -62,9 +62,11 @@ export default function ConfigButtom({
       >
         <Settings2 size={14} />
         <span className="hidden sm:inline">Configuraciones</span>
+        {/* V9: rótulo corto en el celular, para que entre toda la barra. */}
+        <span className="sm:hidden text-[9px] leading-none">Ajustes</span>
         <ChevronDown
           size={11}
-          className={`opacity-40 transition-transform duration-150 ${configOpen ? "rotate-180" : ""}`}
+          className={`hidden sm:inline opacity-40 transition-transform duration-150 ${configOpen ? "rotate-180" : ""}`}
         />
       </button>
 

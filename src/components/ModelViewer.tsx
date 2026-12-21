@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls, GizmoHelper, GizmoViewcube, Line, Html, PointerLockControls } from "@react-three/drei";
 import type React from "react";
@@ -22,7 +22,19 @@ import {
 import { computeMeasurePreviewSegments, computeMeasureLabelPlacements } from "@/core/measure-preview";
 import { computeAnglePreviewSegments, computeAngleLabelPlacements, type AngleLabelPlacement } from "@/core/angle-measure-preview";
 import type { AngleDraftState, UserAngleMeasure } from "@/core/angle-measure";
-import { frameDistance } from "@/core/camera-frame";
+import {
+  VELOCIDAD_GIRO,
+  ALEJAMIENTO_MAXIMO_DIAGONALES,
+  cajaFueraDeVista,
+  camaraParaEncuadre,
+  encuadreEnAreaVisible,
+  abrirMenuTrasClicDerecho,
+  esClicSinArrastre,
+  factorDeZoomRueda,
+  insetsDeChrome,
+  puntoFueraDeVista,
+  type Rect,
+} from "@/core/visor-camara";
 import { advanceCycle, uniqueOrdered, type ClickCycleState } from "@/core/pick-cycle";
 import { sectionPlaneParams, type SectionAxis } from "@/core/section-plane";
 import type { MeasureDragState, UserMeasure, MeasureLabelOptions } from "@/core/measure-tool";
@@ -48,6 +60,7 @@ import { useTheme, type ViewerPalette } from "@/context/ThemeContext";
 import * as ViewerPalettes from "@/theme/viewer-palettes";
 import type { ThemeId } from "@/theme/viewer-palettes";
 import { useCameraNavigation } from "@/context/CameraNavigationContext";
+import VisorAyudas from "@/components/VisorAyudas";
 
 // A floating reference label (panel id) anchored to a component in 3D, drawn
 // when the user selects a wall-wall joint in the review list.
@@ -810,7 +823,8 @@ function CategoryMesh({ mesh, isDimmed, isSolid, xray = false, groupAreaById, ma
           );
           const smart = pickGroupFromIntersections(hits, groupAreaById);
           if (smart == null) return;
-          if (e.nativeEvent.ctrlKey || e.nativeEvent.metaKey) {
+          // V7: Shift, Ctrl o Cmd + clic suma (o saca) una pieza de la selección.
+          if (e.nativeEvent.ctrlKey || e.nativeEvent.metaKey || e.nativeEvent.shiftKey) {
             if (cycleRef) cycleRef.current = null;
             onTogglePick(smart);
             return;
@@ -844,20 +858,23 @@ function CategoryMesh({ mesh, isDimmed, isSolid, xray = false, groupAreaById, ma
           const btn = e.nativeEvent.button;
           // Middle/right buttons are for camera controls — never pick components.
           if (btn !== 0) return;
-          // C3 (celular): con el dedo, girar la cámara también es un arrastre que
-          // empieza sobre una pared. Se elige al LEVANTAR el dedo, y sólo si casi
-          // no se movió; con mouse sigue igual (al apretar).
-          if (e.nativeEvent.pointerType === "touch") {
-            toqueRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
-            return;
-          }
-          elegir(e);
+          // V2: con el botón izquierdo también se gira la cámara. Se elige al
+          // SOLTAR, y sólo si el puntero casi no se movió (mouse, lápiz o dedo).
+          toqueRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
         }}
         onPointerUp={(e) => {
-          if (e.nativeEvent.pointerType !== "touch") return;
           const t = toqueRef.current;
           toqueRef.current = null;
-          if (!esToqueSinArrastre(t, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })) return;
+          if (e.nativeEvent.button !== 0 && e.nativeEvent.pointerType === "mouse") return;
+          if (
+            !esClicSinArrastre(
+              t,
+              { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY },
+              e.nativeEvent.pointerType,
+            )
+          ) {
+            return;
+          }
           elegir(e);
         }}
         onPointerMove={(e) => {
@@ -871,14 +888,9 @@ function CategoryMesh({ mesh, isDimmed, isSolid, xray = false, groupAreaById, ma
         }}
         onPointerOut={() => onHover?.(null, 0, 0)}
         onContextMenu={(e) => {
-          e.stopPropagation();
+          // El menú lo abre el lienzo (sólo si el clic derecho no arrastró: V1).
+          // Right click must not select components.
           e.nativeEvent.preventDefault();
-          // Right click must not select components — only open menu if already selected.
-          onContextMenu?.({
-            clientX: e.nativeEvent.clientX,
-            clientY: e.nativeEvent.clientY,
-            groupId: null,
-          });
         }}
       />
       {mesh.edgeGeometry && !isDimmed && !xray && (
@@ -997,6 +1009,10 @@ interface CameraControlsProps {
   modelRadius?: number;
   /** Comando imperativo de encuadre (encuadrar / reset). */
   command?: CameraCommand | null;
+  /** Caja del modelo en coords de escena (centrada), para saber si quedó fuera de vista. */
+  modelBox?: { min: Vec3; max: Vec3 } | null;
+  /** V4: avisa cuando el modelo entero sale del cuadro (y cuando vuelve). */
+  onFueraDeVista?: (fuera: boolean) => void;
 }
 
 const RESET_DIR = new THREE.Vector3(0.9, 0.6, 0.9).normalize();
@@ -1043,6 +1059,23 @@ function WalkControls({ speed }: { speed: number }) {
   return <PointerLockControls ref={ref} />;
 }
 
+/**
+ * Rectángulos de los controles que flotan sobre el visor (barra de arriba,
+ * paneles): el encuadre se calcula sobre lo que queda a la vista (V3).
+ */
+function chromeRectsSobre(canvas: HTMLCanvasElement): { canvas: DOMRect; chrome: Rect[] } {
+  const c = canvas.getBoundingClientRect();
+  const chrome: Rect[] = [];
+  if (typeof document !== "undefined") {
+    // Las ayudas del visor (Ver todo, avisos) no achican el encuadre.
+    document.querySelectorAll("[data-viewer-chrome]:not([data-sin-encuadre])").forEach((el) => {
+      const r = (el as HTMLElement).getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) chrome.push(r);
+    });
+  }
+  return { canvas: c, chrome };
+}
+
 function CameraControls({
   target,
   maxDistance,
@@ -1051,42 +1084,71 @@ function CameraControls({
   selectionSphere = null,
   modelRadius = 1,
   command = null,
+  modelBox = null,
+  onFueraDeVista,
 }: CameraControlsProps) {
   const controlsRef = useRef<any>(null);
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
   const { navigationStyle, applyToControls } = useCameraNavigation();
-  // Destination for one-shot focus animation. Set when selection changes;
-  // cleared once the lerp finishes so the user can pan freely afterward.
+  // Destino del pivote para una animación corta (encuadrar / traer a la vista).
   const destRef = useRef<THREE.Vector3 | null>(null);
-  // Optional camera-position destination (frame/reset commands).
+  // Destino de la posición de la cámara (encuadrar / reset / traer a la vista).
   const camDestRef = useRef<THREE.Vector3 | null>(null);
   const prevKeyRef = useRef<string>("");
   const prevNonceRef = useRef<number>(-1);
+  const fueraRef = useRef<boolean>(false);
+  const cuadroRef = useRef(0);
+  /** ¿La persona ya movió la cámara (o pidió un encuadre)? */
+  const tocadoRef = useRef(false);
 
-  // Only trigger a focus animation when the target actually changes (selection
-  // changed). We do NOT re-trigger when target becomes null (deselect) so the
-  // camera stays where the user left it.
+  /** Posición y pivote para que la esfera entre en el área visible del visor. */
+  const encuadrar = useCallback(
+    (centro: THREE.Vector3, radio: number, dir: THREE.Vector3) => {
+      const fov = (camera as THREE.PerspectiveCamera).fov ?? 50;
+      const { canvas, chrome } = chromeRectsSobre(gl.domElement);
+      const insets = insetsDeChrome(canvas, chrome);
+      const enc = encuadreEnAreaVisible({
+        radio,
+        fovDeg: fov,
+        ancho: canvas.width,
+        alto: canvas.height,
+        insets,
+      });
+      enc.distancia = Math.min(maxDistance, Math.max(minDistance, enc.distancia));
+      return camaraParaEncuadre(centro, dir, enc, fov, canvas.height, camera.up);
+    },
+    [camera, gl, maxDistance, minDistance],
+  );
+
+  // V3: seleccionar NO mueve la cámara (antes el pivote saltaba a la pieza y el
+  // edificio quedaba corrido, también al deseleccionar). Sólo si la pieza
+  // elegida está fuera de la vista (p. ej. desde la lista) se la trae al centro
+  // desplazando, sin girar ni cambiar la distancia.
   const targetKey = target ? `${target.x.toFixed(3)},${target.y.toFixed(3)},${target.z.toFixed(3)}` : "";
+  if (!target) prevKeyRef.current = "";
   if (target && targetKey !== prevKeyRef.current) {
     prevKeyRef.current = targetKey;
-    destRef.current = new THREE.Vector3(target.x, target.y, target.z);
+    const ctrls = controlsRef.current;
+    const p = new THREE.Vector3(target.x, target.y, target.z);
+    if (ctrls && puntoFueraDeVista(camera, p)) {
+      destRef.current = p;
+      camDestRef.current = camera.position.clone().add(p.clone().sub(ctrls.target));
+    }
   }
 
   // Encuadrar / reset: recentra el pivote y ubica la cámara para que la esfera
-  // (selección o modelo completo) entre en el fov, conservando la dirección de
-  // vista (o una isométrica por defecto en reset).
+  // (selección o modelo completo) entre en el área visible, conservando la
+  // dirección de vista (o una isométrica por defecto en reset).
   if (command && command.nonce !== prevNonceRef.current) {
     prevNonceRef.current = command.nonce;
     const ctrls = controlsRef.current;
     if (ctrls) {
+      tocadoRef.current = true;
       const useSel = command.kind === "frameSelection" && selectionSphere;
       const center = useSel
         ? new THREE.Vector3(selectionSphere!.center.x, selectionSphere!.center.y, selectionSphere!.center.z)
         : new THREE.Vector3(0, 0, 0);
       const radius = useSel ? selectionSphere!.radius : modelRadius;
-      const fov = (camera as THREE.PerspectiveCamera).fov ?? 50;
-      let dist = frameDistance(radius, fov, 1.3);
-      dist = Math.min(maxDistance, Math.max(minDistance, dist));
       let dir: THREE.Vector3;
       if (command.kind === "reset") {
         dir = RESET_DIR.clone();
@@ -1095,17 +1157,81 @@ function CameraControls({
         if (dir.lengthSq() < 1e-9) dir = RESET_DIR.clone();
         dir.normalize();
       }
-      destRef.current = center.clone();
-      camDestRef.current = center.clone().add(dir.multiplyScalar(dist));
+      const { posicion, pivote } = encuadrar(center, radius, dir);
+      destRef.current = pivote;
+      camDestRef.current = posicion;
     }
   }
 
-  // Aplica preset de navegación (Blender, CAD, Touchpad, …) al controlador.
+  // V9: encuadre inicial con el tamaño real del visor (antes sólo miraba el
+  // ángulo vertical y en un celular en vertical el modelo salía cortado). El
+  // visor se monta escondido mientras se ve el Armado y con otro tamaño: hasta
+  // que la persona toque la cámara, cada cambio de tamaño vuelve a encuadrar.
+  const { size } = useThree();
+  useEffect(() => {
+    const ctrls = controlsRef.current;
+    if (!ctrls || tocadoRef.current || size.width <= 0 || size.height <= 0) return;
+    const { posicion, pivote } = encuadrar(new THREE.Vector3(0, 0, 0), modelRadius, RESET_DIR.clone());
+    camera.position.copy(posicion);
+    ctrls.target.copy(pivote);
+    ctrls.update();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [size.width, size.height]);
+
+  // Aplica preset de navegación (Estándar, Blender, CAD, …) al controlador.
   useEffect(() => {
     const ctrls = controlsRef.current;
     if (!ctrls) return;
     applyToControls(ctrls);
   }, [enabled, navigationStyle, applyToControls]);
+
+  // Si la persona agarra la cámara, la animación en curso se corta (no pelea).
+  useEffect(() => {
+    const ctrls = controlsRef.current;
+    if (!ctrls) return;
+    const cortar = () => {
+      tocadoRef.current = true;
+      destRef.current = null;
+      camDestRef.current = null;
+    };
+    ctrls.addEventListener("start", cortar);
+    return () => ctrls.removeEventListener("start", cortar);
+  }, []);
+
+  // V5: la rueda acerca ~12 % por paso (antes ~5 % fijo por evento, también
+  // con los pasitos de un touchpad) y hacia donde está el cursor.
+  useEffect(() => {
+    const host = gl.domElement.parentElement ?? gl.domElement;
+    const onWheel = (e: WheelEvent) => {
+      const ctrls = controlsRef.current;
+      if (!ctrls || !enabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const factor = factorDeZoomRueda(e.deltaY, e.deltaMode);
+      if (factor === 1) return;
+      tocadoRef.current = true;
+      destRef.current = null;
+      camDestRef.current = null;
+      const offset = camera.position.clone().sub(ctrls.target);
+      const r = offset.length();
+      const nr = Math.min(maxDistance, Math.max(minDistance, r * factor));
+      if (Math.abs(nr - r) < 1e-9) return;
+      const rect = gl.domElement.getBoundingClientRect();
+      const adelante = offset.clone().negate().normalize();
+      let rayo = adelante.clone();
+      if (rect.width > 0 && rect.height > 0) {
+        const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        const ny = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        rayo = new THREE.Vector3(nx, ny, 0.5).unproject(camera).sub(camera.position).normalize();
+      }
+      const coseno = Math.max(rayo.dot(adelante), 0.2);
+      camera.position.addScaledVector(rayo, (r - nr) / coseno);
+      ctrls.target.copy(camera.position).addScaledVector(adelante, nr);
+      ctrls.update();
+    };
+    host.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    return () => host.removeEventListener("wheel", onWheel, { capture: true } as EventListenerOptions);
+  }, [gl, camera, enabled, maxDistance, minDistance]);
 
   useFrame(() => {
     const ctrls = controlsRef.current;
@@ -1128,6 +1254,14 @@ function CameraControls({
       }
     }
     if (moving) ctrls.update();
+    // V4: ¿el modelo quedó entero fuera del cuadro? (cada ~10 cuadros alcanza)
+    if (onFueraDeVista && modelBox && ++cuadroRef.current % 10 === 0) {
+      const fuera = cajaFueraDeVista(camera, modelBox.min, modelBox.max);
+      if (fuera !== fueraRef.current) {
+        fueraRef.current = fuera;
+        onFueraDeVista(fuera);
+      }
+    }
   });
 
   return (
@@ -1137,6 +1271,7 @@ function CameraControls({
       enabled={enabled}
       enableDamping
       dampingFactor={0.12}
+      rotateSpeed={VELOCIDAD_GIRO}
       maxDistance={maxDistance}
       minDistance={minDistance}
       // Screen-space panning: the camera pans along its own screen plane,
@@ -1721,6 +1856,8 @@ interface SceneProps {
   derivedPanelPolys?: Map<number, DerivedPanelPoly>;
   /** Assembly guide: floating panel-id labels shown on all components. */
   assemblyPanelLabels?: AssemblyPanelLabel[];
+  /** V4: el modelo entero salió del cuadro (o volvió). */
+  onFueraDeVista?: (fuera: boolean) => void;
 }
 
 export interface PanelRaycastContext {
@@ -1779,8 +1916,16 @@ function Scene({
   derivedCutTriangles,
   derivedPanelPolys,
   assemblyPanelLabels = [],
+  onFueraDeVista,
 }: SceneProps) {
-  const selectedGroups = groups.filter((g) => selectedGroupIds.has(g.id));
+  // V8: memorizado. Antes era un arreglo nuevo en cada render, y con una pieza
+  // elegida cada movimiento del mouse (cambia la pieza bajo el cursor ⇒ render)
+  // rearmaba la geometría resaltada y su malla de alambre: mucha memoria y
+  // trabajo justo al "seleccionar y seguir moviendo".
+  const selectedGroups = useMemo(
+    () => groups.filter((g) => selectedGroupIds.has(g.id)),
+    [groups, selectedGroupIds],
+  );
 
   // Bounding-box centre for camera target offset.
   const bounds = useMemo(() => {
@@ -2051,8 +2196,24 @@ function Scene({
       }
     : null;
 
-  const maxDist = bounds.diag * 3;
+  // V5: se puede alejar bastante más que el encuadre inicial (antes 3 diagonales).
+  const maxDist = Math.max(bounds.diag, 1e-3) * ALEJAMIENTO_MAXIMO_DIAGONALES;
   const minDist = bounds.diag * 0.05;
+  const modelBox = useMemo(
+    () => ({
+      min: {
+        x: bounds.min.x - bounds.center.x,
+        y: bounds.min.y - bounds.center.y,
+        z: bounds.min.z - bounds.center.z,
+      },
+      max: {
+        x: bounds.max.x - bounds.center.x,
+        y: bounds.max.y - bounds.center.y,
+        z: bounds.max.z - bounds.center.z,
+      },
+    }),
+    [bounds],
+  );
 
   const isZUp = appliedAxis === "Z";
 
@@ -2243,6 +2404,8 @@ function Scene({
           selectionSphere={selectionSphere}
           modelRadius={bounds.diag * 0.5}
           command={cameraCommand}
+          modelBox={modelBox}
+          onFueraDeVista={onFueraDeVista}
         />
       )}
 
@@ -3136,6 +3299,10 @@ export interface ModelViewerProps {
   derivedPanelPolys?: Map<number, DerivedPanelPoly>;
   /** Assembly guide: floating panel-id labels shown on all components. */
   assemblyPanelLabels?: AssemblyPanelLabel[];
+  /** V6: apagar Rayos X desde el indicador sobre el visor. */
+  onApagarRayosX?: () => void;
+  /** V6: apagar el plano de corte desde el indicador sobre el visor. */
+  onApagarPlanoDeCorte?: () => void;
 }
 
 export default function ModelViewer({
@@ -3179,6 +3346,8 @@ export default function ModelViewer({
   derivedCutTriangles,
   derivedPanelPolys,
   assemblyPanelLabels = [],
+  onApagarRayosX,
+  onApagarPlanoDeCorte,
 }: ModelViewerProps) {
   const { theme } = useTheme();
   const palette = ViewerPalettes.getViewerPalette(theme);
@@ -3229,7 +3398,35 @@ export default function ModelViewer({
     };
   }, [faces]);
 
+  // V4: "Ver todo" propio del visor, sumado al comando que llega de afuera (Z,
+  // menú Cámara): manda el más reciente.
+  const [comandoPropio, setComandoPropio] = useState<CameraCommand | null>(null);
+  const comandoEfectivo =
+    comandoPropio && (!cameraCommand || comandoPropio.nonce > cameraCommand.nonce)
+      ? comandoPropio
+      : cameraCommand;
+  const verTodo = useCallback(() => {
+    setComandoPropio({ nonce: Date.now(), kind: "frameAll" });
+  }, []);
+  const [fueraDeVista, setFueraDeVista] = useState(false);
+
+  // V1: con el botón derecho también se gira o se mueve la cámara; el menú del
+  // clic derecho se abre sólo si se soltó sin arrastrar.
+  const derechoRef = useRef<{ x: number; y: number } | null>(null);
+  const menuPendienteRef = useRef<{ x: number; y: number } | null>(null);
+  const derechoSoltadoRef = useRef<{ x: number; y: number } | null>(null);
+  const abrirMenu = (x: number, y: number) =>
+    onContextMenu?.({ clientX: x, clientY: y, groupId: null });
+
+  const activos = [
+    ...(xray && onApagarRayosX ? [{ id: "xray", label: "Rayos X", onApagar: onApagarRayosX }] : []),
+    ...(section?.enabled && onApagarPlanoDeCorte
+      ? [{ id: "section", label: "Plano de corte", onApagar: onApagarPlanoDeCorte }]
+      : []),
+  ];
+
   return (
+    <>
     <Canvas
       frameloop={pausado ? "never" : "always"}
       camera={{
@@ -3239,14 +3436,51 @@ export default function ModelViewer({
         far: camDist * 10,
       }}
       style={{ background: palette.background }}
-      onPointerMissed={() => onSelectGroup(-1)}
+      onPointerMissed={(e) => {
+        // V7: Shift/Ctrl + clic en el vacío no borra lo que se venía sumando.
+        if (e && (e.shiftKey || e.ctrlKey || e.metaKey)) return;
+        // El botón derecho también mueve o gira la cámara: no deselecciona.
+        if (e && (e.type === "contextmenu" || e.button === 2)) return;
+        onSelectGroup(-1);
+      }}
+      onPointerDown={(e) => {
+        if (e.button === 2) {
+          derechoRef.current = { x: e.clientX, y: e.clientY };
+          menuPendienteRef.current = null;
+          derechoSoltadoRef.current = null;
+        }
+      }}
+      onPointerUp={(e) => {
+        if (e.button !== 2) return;
+        const pendiente = menuPendienteRef.current;
+        if (pendiente) {
+          // Linux/macOS: el contextmenu ya llegó al apretar; se decide ahora.
+          menuPendienteRef.current = null;
+          const desde = derechoRef.current;
+          derechoRef.current = null;
+          if (abrirMenuTrasClicDerecho(desde, { x: e.clientX, y: e.clientY })) {
+            abrirMenu(e.clientX, e.clientY);
+          }
+          return;
+        }
+        // Windows: el contextmenu llega después de soltar.
+        derechoSoltadoRef.current = { x: e.clientX, y: e.clientY };
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
-        onContextMenu?.({
-          clientX: e.clientX,
-          clientY: e.clientY,
-          groupId: null,
-        });
+        const desde = derechoRef.current;
+        // Linux/macOS: llega al apretar ⇒ se decide al soltar.
+        if ((e.buttons & 2) !== 0 && desde) {
+          menuPendienteRef.current = { x: e.clientX, y: e.clientY };
+          return;
+        }
+        const soltado = derechoSoltadoRef.current ?? { x: e.clientX, y: e.clientY };
+        derechoRef.current = null;
+        derechoSoltadoRef.current = null;
+        // Sin registro del botón (p. ej. tecla de menú): abrir como siempre.
+        if (!desde || abrirMenuTrasClicDerecho(desde, soltado)) {
+          abrirMenu(e.clientX, e.clientY);
+        }
       }}
       dpr={[1, 1.5]}
     >
@@ -3276,7 +3510,8 @@ export default function ModelViewer({
         markLines={markLines}
         reinforcements={reinforcements}
         flexSpecs={flexSpecs}
-        cameraCommand={cameraCommand}
+        cameraCommand={comandoEfectivo}
+        onFueraDeVista={setFueraDeVista}
         xray={xray}
         acetatoGroupIds={acetatoGroupIds}
         section={section}
@@ -3322,5 +3557,12 @@ export default function ModelViewer({
       </GizmoHelper>
       )}
     </Canvas>
+    <VisorAyudas
+      onVerTodo={verTodo}
+      fueraDeVista={fueraDeVista}
+      activos={activos}
+      oculto={pausado || walkMode}
+    />
+    </>
   );
 }
