@@ -54,7 +54,7 @@ export const MODOS_DE_CORTE: Array<{
     // E5: no es "todo en una plancha": salen tantas placas como hagan falta.
     titulo: "Láser · placas de MDF de 3 mm",
     detalle: (e) =>
-      `Las piezas se acomodan en planchas del tamaño que elijas abajo. Mandás los DXF de corte al láser. Ranuras y encastres calculados para placa de ${fmt(e)} mm.`,
+      `Las piezas se acomodan en planchas del tamaño que elijas. Mandás los DXF de corte al láser. Ranuras y encastres calculados para placa de ${fmt(e)} mm.`,
   },
   {
     valor: "one_per_sheet",

@@ -596,14 +596,15 @@ function PaymentPageContent() {
             {textoMaterial(pdfPageMode, espesorMm(nestingData?.verificacion))} · escala 1:{scale}
             {planchas && <> · {planchas}</>}
           </p>
+          {/* Antes que el dibujo: con pantallas bajas, abajo quedaba cortado por la barra. */}
+          <div className="mx-5 my-5 md:mx-10 md:mb-2">
+            <EstadoAlDescargar v={verificacionPrevia} onRevisar={handleRevisarEnsamble} />
+          </div>
           {nestingData && (
             <div className="hidden flex-1 flex-col justify-center px-10 py-6 lg:flex">
               <MiniPlanchas nesting={nestingData} />
             </div>
           )}
-          <div className="mx-5 my-5 md:mx-10 md:mb-8">
-            <EstadoAlDescargar v={verificacionPrevia} onRevisar={handleRevisarEnsamble} />
-          </div>
         </Tapete>
         <aside className="flex w-full flex-col gap-5 bg-base-100 px-5 py-7 md:px-9 lg:w-[45%] lg:max-w-[42rem]">
           {error && (
