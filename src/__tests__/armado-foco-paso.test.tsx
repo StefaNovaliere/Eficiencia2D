@@ -121,6 +121,19 @@ describe("armado: lugar elegido vs paso a paso (A1, A2)", () => {
     expect(screen.getByText("Paso 3 de 5")).toBeTruthy();
   });
 
+  it("soltar el lugar en pausa muestra la maqueta entera y deja seguir en el paso", () => {
+    const onSalir = vi.fn();
+    const { rerender } = render(visor({ foco: null, onSalir }));
+    fireEvent.click(screen.getByRole("button", { name: /Empezar el armado/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Siguiente/ }));
+    rerender(visor({ foco: hueco, onSalir }));
+    fireEvent.click(screen.getByRole("button", { name: /Ver todo el edificio/ }));
+    rerender(visor({ foco: null, onSalir }));
+    expect(screen.getByText("Maqueta terminada")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Seguir en el paso 2/ }));
+    expect(screen.getByText("Paso 2 de 5")).toBeTruthy();
+  });
+
   it("✕ Ver todo el edificio, Esc y Ver terminada sueltan el lugar", () => {
     const onSalir = vi.fn();
     const { rerender } = render(visor({ foco: null, onSalir }));

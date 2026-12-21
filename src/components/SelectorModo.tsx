@@ -50,7 +50,7 @@ export default function SelectorModo({
             aria-selected={activo}
             title={ayuda}
             onClick={() => !activo && onCambiar(m)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 max-sm:min-h-10 max-sm:px-3.5 text-xs font-semibold transition-colors ${
               activo
                 ? "bg-primary text-primary-content shadow-sm"
                 : "text-base-content/60 hover:text-base-content hover:bg-base-100/60"

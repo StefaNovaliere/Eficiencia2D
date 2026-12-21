@@ -1305,17 +1305,20 @@ export default function AssemblyWindow({
         )}
 
       {/* ── Header ──────────────────────────────────────────────────────── */}
-      <header className="assembly-no-print flex items-center gap-3 px-5 py-3 border-b border-base-300/40 bg-base-100/95 backdrop-blur shrink-0 z-10">
+      {/* A10: en el celular, sólo el conmutador y los dos botones (el título se cortaba). */}
+      <header className="assembly-no-print flex items-center gap-2 sm:gap-3 px-2 sm:px-5 py-1.5 sm:py-3 border-b border-base-300/40 bg-base-100/95 backdrop-blur shrink-0 z-10">
         <SelectorModo modo="armado" onCambiar={(m) => m === "modelo" && onClose()} />
-        <div className="flex items-center gap-2 text-primary">
+        <div className="hidden sm:flex items-center gap-2 text-primary">
           <Package className="w-5 h-5" />
           <span className="font-bold tracking-wide text-base">Instructivo de armado</span>
         </div>
-        <span className="text-base-content/40 text-sm hidden sm:block">{projectName}</span>
+        <span className="text-base-content/40 text-sm hidden md:block">{projectName}</span>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1 sm:gap-2">
           {displayData && (
-            <TotalsStrip totals={displayData.totals} />
+            <div className="hidden lg:block">
+              <TotalsStrip totals={displayData.totals} />
+            </div>
           )}
           <div className="w-px h-5 bg-base-300/60 mx-1 hidden sm:block" />
           {/* A6: dice qué hace y, al terminar, qué cambió. */}
@@ -1363,7 +1366,7 @@ export default function AssemblyWindow({
       <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
 
         {/* 3D Viewer panel — hidden on print */}
-        <div className="assembly-3d-panel assembly-no-print relative min-w-0 h-[42vh] shrink-0 border-b md:h-auto md:shrink md:flex-1 md:border-b-0 md:border-r border-base-300/30">
+        <div className="assembly-3d-panel assembly-no-print relative min-w-0 h-[46vh] shrink-0 border-b md:h-auto md:shrink md:flex-1 md:border-b-0 md:border-r border-base-300/30">
           {/*
             Con datos ya cargados, re-verificar no tapa nada: puede tardar ~20 s
             en un modelo grande, y desmontar el visor perdía la cámara y la
@@ -1903,8 +1906,9 @@ export default function AssemblyWindow({
                   type="button"
                   className="btn btn-xs btn-ghost ml-auto text-base-content/50"
                   onClick={() => handleSelectPanel(null)}
+                  title="Soltar la pieza elegida y volver a ver el edificio entero"
                 >
-                  Limpiar
+                  Soltar la pieza
                 </button>
               )}
             </div>

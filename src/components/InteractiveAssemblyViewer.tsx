@@ -1152,11 +1152,28 @@ export default function InteractiveAssemblyViewer({
   const modo = modoVisorArmado(pasoAPaso, hayLugar);
 
   /** A1: moverse por el paso a paso sale del lugar elegido. */
+  const vuelveAlPaso = useRef(false);
   const irAlPaso = (n: number) => {
     const r = calcularIrAlPaso(n, steps.length, hayLugar);
     setPasoAPasoEstado(r.estado);
-    if (r.salirDelLugar) onSalirDelLugar?.();
+    if (r.salirDelLugar) {
+      vuelveAlPaso.current = true;
+      onSalirDelLugar?.();
+    }
   };
+  /**
+   * A2: soltar el lugar de otra manera (✕ Ver todo el edificio, Esc, el fondo,
+   * volver a tocar el renglón) muestra la maqueta entera; el paso queda
+   * guardado para "Seguir en el paso N".
+   */
+  const habiaLugar = useRef(hayLugar);
+  useEffect(() => {
+    if (habiaLugar.current && !hayLugar) {
+      if (!vuelveAlPaso.current) setPasoAPasoEstado((s) => (s.activo ? { ...s, activo: false } : s));
+      vuelveAlPaso.current = false;
+    }
+    habiaLugar.current = hayLugar;
+  }, [hayLugar]);
   const verTerminada = () => {
     const r = calcularVerTerminada(pasoAPaso, hayLugar);
     setPasoAPasoEstado(r.estado);
@@ -1583,12 +1600,22 @@ export default function InteractiveAssemblyViewer({
           <div className="flex items-center gap-2 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-2 py-1.5 sm:px-4 sm:py-3 pointer-events-auto">
             <button
               type="button"
-              className="btn btn-sm min-h-10 sm:min-h-8 btn-primary gap-1"
+              className={`btn btn-sm min-h-10 sm:min-h-8 gap-1 ${currentStep > 0 ? "btn-ghost" : "btn-primary"}`}
               onClick={() => irAlPaso(0)}
             >
               Empezar el armado: paso 1
-              <ChevronRight className="w-4 h-4" />
+              {currentStep === 0 && <ChevronRight className="w-4 h-4" />}
             </button>
+            {currentStep > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm min-h-10 sm:min-h-8 btn-primary gap-1"
+                onClick={() => irAlPaso(currentStep)}
+              >
+                Seguir en el paso {currentStep + 1}
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
           </div>
         ) : (
         <div className="flex flex-col items-stretch gap-1 sm:gap-1.5 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-2 py-1 sm:px-4 sm:py-3 pointer-events-auto w-full max-w-md">

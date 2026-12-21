@@ -919,7 +919,7 @@ export default function VerificacionPanel({
               Escala
               {onCambiarEscala ? (
                 <select
-                  className="select select-bordered select-xs h-6 min-h-6 bg-base-100 text-[11px]"
+                  className="select select-bordered select-xs h-6 min-h-6 max-sm:h-10 max-sm:min-h-10 max-sm:text-sm bg-base-100 text-[11px]"
                   aria-label="Escala de la maqueta"
                   value={verificacion.escala}
                   disabled={aplicando}
