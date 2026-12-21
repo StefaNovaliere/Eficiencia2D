@@ -153,7 +153,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [phase1Result, setPhase1Result] = useState<Phase1Result | null>(null);
   const [nestingData, setNestingData] = useState<NestingPreviewData | null>(null);
   const [instructivoData, setInstructivoData] = useState<InstructivoData | null>(null);
-  const [vanosAbiertos, setVanosAbiertos] = useState(false);
+  // §6.20: las aberturas salen abiertas por defecto; cerrarlas es la excepción.
+  const [vanosAbiertos, setVanosAbiertos] = useState(true);
   const [caras, setCaras] = useState<Record<number, CaraDeMuro>>({});
   const [operaciones, setOperaciones] = useState<OperacionesProyecto>({});
   const [correccionesDeBorde, setCorreccionesDeBorde] = useState<CorreccionDeBorde[]>([]);
@@ -313,7 +314,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     setPhase1Result(null);
     setNestingData(null);
     setInstructivoData(null);
-    setVanosAbiertos(false);
+    setVanosAbiertos(true);
     setCaras({});
     setOperaciones({});
     setCorreccionesDeBorde([]);

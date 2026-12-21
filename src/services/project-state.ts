@@ -255,7 +255,10 @@ export function restoreProjectState(raw: unknown): RestoredProjectState | null {
     };
   }
   if (state.axis) restored.axis = state.axis;
-  if (state.vanos_abiertos != null) restored.vanosAbiertos = state.vanos_abiertos;
+  // §6.20: desde el 21/12 las aberturas salen abiertas por defecto. Un proyecto
+  // guardado antes sin el campo se armó con ellas cerradas (lo que era "sin
+  // campo" entonces): se abre igual que se guardó.
+  restored.vanosAbiertos = state.vanos_abiertos ?? false;
   if (state.caras) {
     restored.caras = Object.fromEntries(
       Object.entries(state.caras).map(([g, c]) => [Number(g), c]),

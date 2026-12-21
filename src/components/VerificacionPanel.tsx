@@ -961,7 +961,7 @@ export default function VerificacionPanel({
                 {(verNoSeCortan || seleccion?.startsWith("s:")) && (
                   <>
                     <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/50">
-                      No están en ninguna plancha. No cambian el veredicto.
+                      No están en ninguna plancha de MDF. No cambian el veredicto.
                     </p>
                     <ul className="space-y-1">
                       {verificacion.noSeCortan.map((x) =>

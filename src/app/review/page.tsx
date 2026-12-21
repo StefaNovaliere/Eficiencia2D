@@ -217,6 +217,7 @@ function ReviewPageContent() {
             savedWallWallDecisions,
             phase1Result.wallWallJoints ?? [],
           ),
+          vanosAbiertos,
         },
         next,
       );
@@ -228,6 +229,7 @@ function ReviewPageContent() {
           overrides: payload.overrides ?? {},
           scaleDenom: payload.scale_denom ?? scale,
           wallWallDecisions: payload.wall_wall_decisions ?? {},
+          vanosAbiertos: payload.vanos_abiertos !== false,
         });
         labelRefreshSeq.current += 1; // invalida cualquier refresco en vuelo
         mergesDeLaTopologia.current = null; // la topología ya refleja estas fusiones
@@ -249,7 +251,7 @@ function ReviewPageContent() {
         setIsRecomputing(false);
       }
     },
-    [fileId, projectFileName, phase1Result, minAreaM2, savedMerges, savedSplits, savedOverrides, scale, savedWallWallDecisions, setPhase1Result, token, saveGeometryState],
+    [fileId, projectFileName, phase1Result, minAreaM2, savedMerges, savedSplits, savedOverrides, scale, savedWallWallDecisions, vanosAbiertos, setPhase1Result, token, saveGeometryState],
   );
 
   /**
@@ -275,6 +277,7 @@ function ReviewPageContent() {
       overrides: overridesToRecord(savedOverrides),
       scaleDenom: scale,
       wallWallDecisions: decisionsToRecord(savedWallWallDecisions),
+      vanosAbiertos,
     });
     if (
       !needsTopologyRefresh({
@@ -314,6 +317,7 @@ function ReviewPageContent() {
           savedWallWallDecisions,
           phase1Result.wallWallJoints ?? [],
         ),
+        vanosAbiertos,
       });
 
       void recomputeTopology(payload, token)
@@ -350,6 +354,7 @@ function ReviewPageContent() {
     savedSplits,
     scale,
     savedWallWallDecisions,
+    vanosAbiertos,
     token,
     setPhase1Result,
     instructivoAbierto,
@@ -624,6 +629,18 @@ function ReviewPageContent() {
   );
 
   /**
+   * §6.20: el proyecto guarda siempre si sus aberturas van abiertas o cerradas.
+   * Un proyecto sin el campo se toma como uno viejo (cerradas): uno nuevo que no
+   * lo guardara se volvería a abrir con las aberturas cerradas.
+   */
+  const vanosExplicitos = useRef(false);
+  useEffect(() => {
+    if (vanosExplicitos.current || isLoadingSession || !token || !fileId || !phase1Result) return;
+    vanosExplicitos.current = true;
+    queuePatch({ vanos_abiertos: vanosAbiertos });
+  }, [vanosAbiertos, isLoadingSession, token, fileId, phase1Result, queuePatch]);
+
+  /**
    * Ventanas y caras (§7.1, §7.2) son del proyecto: se guardan cuando cambian.
    * La primera pasada es la carga del proyecto, no un cambio.
    */
@@ -775,6 +792,7 @@ function ReviewPageContent() {
               overrides: payload.overrides,
               scaleDenom: payload.scale_denom,
               wallWallDecisions: payload.wall_wall_decisions,
+              vanosAbiertos: payload.vanos_abiertos !== false,
             }),
             panelIdByGroup: Object.fromEntries(
               [...setDeCorte].map(([g, pl]) => [g, pl.panelId] as const).filter(([, id]) => !!id),

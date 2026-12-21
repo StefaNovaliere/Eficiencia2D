@@ -6,7 +6,7 @@ es dueño de la geometría: el front muestra, decide y manda el estado.
 
 ## Comandos
 
-- Tests: `npx vitest run` (607 al 21/12).
+- Tests: `npx vitest run` (617 al 21/12).
 - Tipos: `npx tsc --noEmit -p .` (no hay ESLint configurado).
 - Build: `npx next build`.
 
@@ -55,5 +55,8 @@ pantalla con modos Modelo / Armado (`src/components/SelectorModo.tsx`, `modo` en
 `ReviewScreen.tsx`), con selección compartida y aviso antes de planchas si no arma. El
 documento del backend lo sigue listando como pedido: no volver a hacerlo. Lo único no
 hecho es la recomendación técnica de extraer un store único de decisiones.
-Del backend no hay más pedidos al front después de §6.19 (último commit revisado del
-backend: fd497c9).
+§6.20 (aberturas abiertas por defecto) está hecho en la rama, sin mergear: interruptor
+"Cerrar las aberturas" en el instructivo (`AssemblyWindow.tsx`), `vanos_abiertos: false` sólo
+si se cierran (también a `/recompute`), un proyecto guardado sin el campo se abre cerrado
+(`restoreProjectState`) y la revisión guarda siempre el valor explícito. Último commit
+revisado del backend: b11aca9.

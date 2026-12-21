@@ -1313,82 +1313,67 @@ export default function AssemblyWindow({
             posicional, y editar el modelo puede correrlas). Antes eso recortaba
             un muro ajeno en silencio.
           */}
-          {avisoAberturas && (
-            <div className="assembly-no-print shrink-0 flex items-start gap-2 border-b border-base-300/30 bg-warning/10 px-3 py-2">
-              <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0 mt-0.5" />
+          {(avisoAberturas || acetato.length > 0 || !vanosAbiertos) && (
+            <div
+              className={`assembly-no-print shrink-0 flex items-start gap-2 border-b border-base-300/30 px-3 py-2 ${
+                avisoAberturas ? "bg-warning/10" : "bg-info/10"
+              }`}
+            >
+              {avisoAberturas ? (
+                <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0 mt-0.5" />
+              ) : (
+                <Layers className="w-3.5 h-3.5 text-info shrink-0 mt-0.5" />
+              )}
               <div className="flex-1 space-y-1.5">
-                <p className="text-[11px] leading-snug text-base-content/80">
-                  <b className="font-semibold text-warning">Ventanas que salen cerradas.</b>{" "}
-                  {avisoAberturas}
-                </p>
-                {onAplicarAccion && !vanosAbiertos && (
-                  <button
-                    type="button"
-                    disabled={enCurso !== null}
-                    onClick={() =>
-                      void aplicarAccion(
-                        {
-                          tipo: "vanos_abiertos",
-                          etiqueta: "Ventanas abiertas, carpintería en acetato",
-                          aplicar: { vanos_abiertos: true },
-                        },
-                        CLAVE_VANOS,
-                        0,
-                      )
-                    }
-                    className="btn btn-xs btn-outline btn-warning"
-                  >
-                    {enCurso?.clave === CLAVE_VANOS ? (
-                      <span className="inline-flex items-center gap-1">
-                        <span className="loading loading-spinner loading-xs" />
-                        Recalculando…
-                      </span>
-                    ) : (
-                      "Abrirlas: la carpintería va en acetato"
-                    )}
-                  </button>
+                {/* §6.20: abiertas por defecto; lo que hay en el vano va en acetato. */}
+                {vanosAbiertos && (
+                  <p className="text-[11px] leading-snug text-base-content/80">
+                    <b className="font-semibold text-info">Aberturas abiertas.</b>{" "}
+                    {acetato.length > 0
+                      ? `${acetato.length === 1 ? "1 elemento" : `${acetato.length} elementos`} de los vanos (vidrios, carpinterías, hojas de puerta) se cortan aparte, en acetato.`
+                      : "Lo que el modelo trae dentro de los vanos se corta aparte, en acetato."}{" "}
+                    No son piezas de MDF: en el visor se ven transparentes, en celeste.
+                  </p>
                 )}
-              </div>
-            </div>
-          )}
-
-          {vanosAbiertos && (
-            <div className="assembly-no-print shrink-0 flex items-start gap-2 border-b border-base-300/30 bg-info/10 px-3 py-2">
-              <Layers className="w-3.5 h-3.5 text-info shrink-0 mt-0.5" />
-              <div className="flex-1 space-y-1.5">
-                <p className="text-[11px] leading-snug text-base-content/80">
-                  <b className="font-semibold text-info">Ventanas abiertas.</b>{" "}
-                  {acetato.length > 0
-                    ? `${acetato.length === 1 ? "1 elemento" : `${acetato.length} elementos`} de los vanos (vidrios, carpinterías) se cortan aparte, en acetato.`
-                    : "Lo que el modelo trae dentro de los vanos se corta aparte, en acetato."}{" "}
-                  No son piezas de MDF: en el visor se ven transparentes, en celeste.
-                </p>
+                {avisoAberturas && (
+                  <p className="text-[11px] leading-snug text-base-content/80">
+                    <b className="font-semibold text-warning">Aberturas que salen cerradas.</b>{" "}
+                    {avisoAberturas}
+                  </p>
+                )}
                 {onAplicarAccion && (
-                  <button
-                    type="button"
-                    disabled={enCurso !== null}
-                    onClick={() =>
-                      void aplicarAccion(
-                        {
-                          tipo: "vanos_abiertos",
-                          etiqueta: "Ventanas cerradas",
-                          aplicar: { vanos_abiertos: false },
-                        },
-                        CLAVE_VANOS,
-                        0,
-                      )
-                    }
-                    className="btn btn-xs btn-ghost"
-                  >
-                    {enCurso?.clave === CLAVE_VANOS ? (
-                      <span className="inline-flex items-center gap-1">
+                  <label className="flex items-center gap-2 text-[11px] text-base-content/80 cursor-pointer select-none w-fit">
+                    <input
+                      type="checkbox"
+                      className="toggle toggle-xs"
+                      checked={!vanosAbiertos}
+                      disabled={enCurso !== null}
+                      onChange={() =>
+                        void aplicarAccion(
+                          vanosAbiertos
+                            ? {
+                                tipo: "vanos_abiertos",
+                                etiqueta: "Cerrar las aberturas",
+                                aplicar: { vanos_abiertos: false },
+                              }
+                            : {
+                                tipo: "vanos_abiertos",
+                                etiqueta: "Abrir las aberturas, carpintería en acetato",
+                                aplicar: { vanos_abiertos: true },
+                              },
+                          CLAVE_VANOS,
+                          0,
+                        )
+                      }
+                    />
+                    Cerrar las aberturas
+                    {enCurso?.clave === CLAVE_VANOS && (
+                      <span className="inline-flex items-center gap-1 text-base-content/55">
                         <span className="loading loading-spinner loading-xs" />
                         Recalculando…
                       </span>
-                    ) : (
-                      "Volver a cerrarlas"
                     )}
-                  </button>
+                  </label>
                 )}
               </div>
             </div>

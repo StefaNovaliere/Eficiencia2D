@@ -56,13 +56,13 @@ describe("acción alinear_cara (§7.2)", () => {
 });
 
 describe("qué va en el pedido", () => {
-  it("sin ventanas abiertas ni caras, nada: el pedido es el de siempre", () => {
-    expect(opcionesDeArmado(false, {})).toEqual({});
+  it("aberturas abiertas (por defecto, §6.20) y sin caras: nada, el pedido es el de siempre", () => {
+    expect(opcionesDeArmado(true, {})).toEqual({});
   });
 
-  it("sólo lo que cambia algo", () => {
-    expect(opcionesDeArmado(true, {})).toEqual({ vanos_abiertos: true });
-    expect(opcionesDeArmado(false, { 2378: "exterior" })).toEqual({ caras: { 2378: "exterior" } });
+  it("sólo lo que cambia algo: cerrar las aberturas manda false", () => {
+    expect(opcionesDeArmado(false, {})).toEqual({ vanos_abiertos: false });
+    expect(opcionesDeArmado(true, { 2378: "exterior" })).toEqual({ caras: { 2378: "exterior" } });
   });
 });
 
@@ -102,9 +102,9 @@ describe("se guardan con el proyecto", () => {
     });
   });
 
-  it("un proyecto guardado antes no trae nada", () => {
+  it("un proyecto guardado antes sin el campo se abre con las aberturas cerradas (§6.20)", () => {
     const r = restoreProjectState({ scale_denom: 100 })!;
-    expect(r.vanosAbiertos).toBeUndefined();
+    expect(r.vanosAbiertos).toBe(false);
     expect(r.caras).toBeUndefined();
   });
 });

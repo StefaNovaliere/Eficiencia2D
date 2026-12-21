@@ -306,6 +306,8 @@ export interface RecomputePayload {
    * las dos formas para la misma unión, el backend usa ésta.
    */
   wall_wall_decisions_by_pair?: DecisionPorPar[];
+  /** §7.1 / §6.20: sólo `false` ("Cerrar las aberturas"); sin el campo salen abiertas. */
+  vanos_abiertos?: boolean;
 }
 
 /** `[{ groupId, newCategory }]` → `{ groupId: categoría }` para el backend. */
@@ -345,12 +347,15 @@ export function topologySignature(input: {
   overrides: Record<number, string>;
   scaleDenom: number;
   wallWallDecisions: Record<number, number>;
+  /** §7.1: con las aberturas cerradas las piezas son otras (el vidrio va con el muro). */
+  vanosAbiertos?: boolean;
 }): string {
   const juntas = Object.entries(input.wallWallDecisions)
     .map(([joint, groupId]) => `${joint}>${groupId}`)
     .sort()
     .join(",");
-  return `${categorySignature(input.overrides)}#${input.scaleDenom}#${juntas}`;
+  const firma = `${categorySignature(input.overrides)}#${input.scaleDenom}#${juntas}`;
+  return input.vanosAbiertos === false ? `${firma}#cerradas` : firma;
 }
 
 /**
@@ -390,6 +395,8 @@ export interface RecomputeBase {
   wallWallDecisions: Record<number, number>;
   /** Las mismas decisiones expresadas por par de grupos (ver `decisionesPorPar`). */
   wallWallDecisionsByPair?: DecisionPorPar[];
+  /** §7.1: `false` = "Cerrar las aberturas". Sin el campo, abiertas. */
+  vanosAbiertos?: boolean;
 }
 
 /**
@@ -431,6 +438,9 @@ export function buildRecomputePayload(
     ...(next.wall_wall_decisions === undefined && base.wallWallDecisionsByPair
       ? { wall_wall_decisions_by_pair: base.wallWallDecisionsByPair }
       : {}),
+    // §6.20: `/recompute` también recibe las aberturas, para que el visor arme
+    // las mismas piezas que el instructivo. Abiertas es el valor por defecto.
+    ...(base.vanosAbiertos === false ? { vanos_abiertos: false } : {}),
   };
 }
 
@@ -476,7 +486,10 @@ export interface NestingPreviewPayload {
   /** Refuerzos estructurales (nervios/columnas). Ver CONTRATO_nervios_columnas_backend.md. */
   ribs?: Record<string, unknown>[];
   columns?: Record<string, unknown>[];
-  /** §7.1: vanos abiertos, carpintería en acetato. Se manda sólo en `true`. */
+  /**
+   * §7.1: sin el campo (o `true`) las aberturas salen abiertas y lo que hay en
+   * el vano va en acetato. Se manda sólo `false`: "Cerrar las aberturas".
+   */
   vanos_abiertos?: boolean;
   /** §7.2: con qué cara de su muro va cada placa. Se manda sólo si hay alguna. */
   caras?: Record<number, "exterior" | "interior">;
@@ -507,7 +520,8 @@ export function opcionesDeArmado(
   caras: Record<number, "exterior" | "interior">,
 ): Pick<NestingPreviewPayload, "vanos_abiertos" | "caras"> {
   return {
-    ...(vanosAbiertos ? { vanos_abiertos: true } : {}),
+    // §6.20: abiertas es el valor por defecto; sólo se avisa si se cerraron.
+    ...(vanosAbiertos ? {} : { vanos_abiertos: false }),
     ...(Object.keys(caras).length > 0 ? { caras } : {}),
   };
 }
@@ -550,7 +564,7 @@ export interface GenerateRequestPayload {
   bloquear_si_no_arma?: boolean;
   /** Generar igual aunque no arme: la segunda salida del 409. */
   forzar?: boolean;
-  /** §7.1: con `true`, `/generate` agrega los archivos `Acetato_*`. */
+  /** §7.1: con las aberturas abiertas (por defecto), `/generate` agrega los archivos `Acetato_*`. */
   vanos_abiertos?: boolean;
   /** §7.2: con qué cara de su muro va cada placa. */
   caras?: Record<number, "exterior" | "interior">;
