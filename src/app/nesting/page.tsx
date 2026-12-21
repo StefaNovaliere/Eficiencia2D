@@ -119,10 +119,23 @@ export default function NestingPage() {
     }
   }, [isLoadingSession, nestingData, phase1Result, router]);
 
-  const handleNestingConfirm = useCallback(async () => {
-    await persistSession();
-    router.push("/payment");
+  // A9: el aviso final ya mostró lo pendiente. La descarga arranca sola
+  // (`generar=1`) y, si el usuario vio que no arma y siguió, no se le vuelve a
+  // preguntar (`acepto=1`).
+  const [confirmando, setConfirmando] = useState(false);
+  const handleNestingConfirm = useCallback(async ({ aceptoNoArma }: { aceptoNoArma: boolean }) => {
+    setConfirmando(true);
+    try {
+      await persistSession();
+      router.push(`/payment?generar=1${aceptoNoArma ? "&acepto=1" : ""}`);
+    } finally {
+      setConfirmando(false);
+    }
   }, [persistSession, router]);
+
+  const handleAbrirInstructivo = useCallback(() => {
+    router.push("/review?assembly=1");
+  }, [router]);
 
   const handleNestingBack = useCallback(() => {
     setNestingData(null);
@@ -323,6 +336,9 @@ export default function NestingPage() {
       onEditarBorde={handleEditarBorde}
       onQuitarEdicion={handleQuitarEdicion}
       onAbrirError={handleAbrirError}
+      onAbrirInstructivo={handleAbrirInstructivo}
+      onAbrirNudo={(grupos) => router.push(`/review?assembly=1&nudo=${grupos.join(",")}`)}
+      confirmando={confirmando}
     />
   );
 }

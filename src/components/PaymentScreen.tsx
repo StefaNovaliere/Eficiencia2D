@@ -5,6 +5,7 @@ import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import StepIndicator from "./StepIndicator";
 import TermsAcceptance from "@/components/TermsAcceptance";
+import { PRECIO_PLANOS } from "@/core/pago";
 
 export interface PaymentScreenProps {
   onPaymentApproved: (paymentId: string) => void;
@@ -43,7 +44,7 @@ export interface PaymentScreenProps {
 type Stage = "loading" | "ready" | "waiting" | "verifying" | "error";
 
 const WALLET_CONTAINER_ID = "mp-wallet-container";
-const DEFAULT_AMOUNT = 30000;
+const DEFAULT_AMOUNT = PRECIO_PLANOS.monto;
 
 function formatAmount(amount: number): string {
   return amount.toLocaleString("es-AR");
@@ -55,9 +56,9 @@ export default function PaymentScreen({
   onCancel,
   onBypassSuccess,
   amount = DEFAULT_AMOUNT,
-  currency = "ARS",
+  currency = PRECIO_PLANOS.moneda,
   title = "Descargá tus planos",
-  description = "Planos de corte láser en DXF + PDF, listos para enviar a la cortadora.",
+  description = "Un .zip con los archivos de corte (DXF y PDF), listos para mandar al láser.",
   showStepIndicator = true,
   checkoutUrl,
   preferenceTitle = "Eficiencia2D - Planos de Corte Láser",

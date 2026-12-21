@@ -1,7 +1,7 @@
 "use client";
 
 import { decisionesPorPar } from "@/core/decisiones-por-par";
-import { Suspense, useState, useCallback, useEffect } from "react";
+import { Suspense, useState, useCallback, useEffect, useRef, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BookOpen } from "lucide-react";
 import { useProjectContext } from "@/context/ProjectContext";
@@ -33,13 +33,53 @@ import {
   type PlanCheckoutPayload,
 } from "@/services/planCheckout";
 import { aceptarTerminos } from "@/services/users";
+import { pagoDesactivado } from "@/core/pago";
+import ContenidoDescarga from "@/components/ContenidoDescarga";
+
+/** "1:05": minutos y segundos. */
+function reloj(seg: number): string {
+  return `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, "0")}`;
+}
+
+/**
+ * A9: la espera de la generación, con texto desde el primer instante y el
+ * tiempo que lleva. No hay porcentaje: el backend no informa su avance.
+ */
+function EsperaGenerando({ desde, children }: { desde: number; children?: ReactNode }) {
+  const [ahora, setAhora] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setAhora(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const seg = Math.max(0, Math.floor((ahora - desde) / 1000));
+  return (
+    <div className="flex flex-col min-h-screen items-center justify-center p-4">
+      <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-lg">
+        <div className="card-body gap-4">
+          <div className="flex items-center gap-3" role="status">
+            <span className="loading loading-spinner loading-lg text-primary" />
+            <div>
+              <p className="font-medium">Generando los archivos de corte en el servidor…</p>
+              <p className="text-xs text-base-content/60">
+                Arma las piezas a escala, controla que el archivo de corte coincida con ellas y arma el .zip.
+                Lleva <span className="tabular-nums">{reloj(seg)}</span>; en modelos grandes puede pasar del
+                minuto. No cierres esta pestaña.
+              </p>
+            </div>
+          </div>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Pago DESACTIVADO (pruebas): con `NEXT_PUBLIC_PAGO_DESACTIVADO=1` en `.env.local`, el último
  * paso no pide sesión, términos ni pago: muestra la verificación y un botón que genera y
  * descarga directo. Sin la variable, todo sigue como siempre (pasarela de Mercado Pago).
  */
-const PAGO_DESACTIVADO = process.env.NEXT_PUBLIC_PAGO_DESACTIVADO === "1";
+const PAGO_DESACTIVADO = pagoDesactivado();
 
 function overridesToRecord(
   overrides: { groupId: number; newCategory: string }[],
@@ -193,6 +233,10 @@ function PaymentPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const fromPlan = searchParams.get("from") === "plan";
+  // A9: desde el aviso final de planchas. `generar=1`: arrancar solo (sin pago).
+  // `acepto=1`: el aviso ya le mostró que no arma y eligió seguir.
+  const generarAlLlegar = searchParams.get("generar") === "1";
+  const aceptoAlLlegar = searchParams.get("acepto") === "1";
   const { token } = useAuth();
   const {
     file,
@@ -229,6 +273,7 @@ function PaymentPageContent() {
   const [planCheckout, setPlanCheckout] = useState<PlanCheckoutPayload | null>(null);
   const [planCheckoutReady, setPlanCheckoutReady] = useState(!fromPlan);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generandoDesde, setGenerandoDesde] = useState(0);
   const [error, setError] = useState("");
   const [download, setDownload] = useState<{ url: string; name: string } | null>(null);
   /**
@@ -237,7 +282,7 @@ function PaymentPageContent() {
    * eligió seguir — entonces se genera con `forzar`.
    */
   const [bloqueo, setBloqueo] = useState<{ message: string; verificacion: Verificacion | null } | null>(null);
-  const [aceptoNoArma, setAceptoNoArma] = useState(false);
+  const [aceptoNoArma, setAceptoNoArma] = useState(aceptoAlLlegar);
   /** La última verificación del nesting: con el mismo estado que se va a generar. */
   const verificacionPrevia = nestingData?.verificacion;
 
@@ -290,6 +335,7 @@ function PaymentPageContent() {
     const forzar = forzarArg ?? aceptoNoArma;
 
     setIsGenerating(true);
+    setGenerandoDesde(Date.now());
     setError("");
     setBloqueo(null);
 
@@ -423,6 +469,33 @@ function PaymentPageContent() {
     await aceptarTerminos(token);
   }, [token]);
 
+  // A9: sin pago, el botón del aviso final ya es "Generar": se arranca solo.
+  const autoGenerado = useRef(false);
+  useEffect(() => {
+    if (!PAGO_DESACTIVADO || !generarAlLlegar || fromPlan || autoGenerado.current) return;
+    if (isLoadingSession || !phase1Result || !fileId) return;
+    // No arma y no lo aceptó en el aviso: primero se le muestra (más abajo).
+    if (verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma) return;
+    autoGenerado.current = true;
+    void proceedToGeneration();
+  }, [generarAlLlegar, fromPlan, isLoadingSession, phase1Result, fileId, verificacionPrevia, aceptoNoArma, proceedToGeneration]);
+
+  const stemDescarga =
+    file?.name.replace(/\.[^.]+$/, "") ??
+    projectFileName?.replace(/\.[^.]+$/, "") ??
+    phase1Result?.stem ??
+    "modelo";
+  const contenido = (zipNombre?: string) => (
+    <ContenidoDescarga
+      stem={stemDescarga}
+      combineSheets={combineSheets}
+      pageMode={pdfPageMode}
+      escala={scale}
+      nesting={nestingData}
+      zipNombre={zipNombre}
+    />
+  );
+
   if (fromPlan) {
     if (!planCheckoutReady) return null;
     if (!planCheckout) return null;
@@ -435,21 +508,22 @@ function PaymentPageContent() {
   if (download) {
     return (
       <div className="flex flex-col min-h-screen items-center justify-center p-4">
-        <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-md">
+        <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-lg">
           <div className="card-body items-center text-center gap-3 py-2">
             <div className="text-success text-5xl">✓</div>
             <h2 className="text-2xl font-bold">¡Listo! Tus planos se descargaron</h2>
             <p className="text-base-content/70">
-              Si la descarga no comenzó, podés volver a bajarla. También podés ver
-              el instructivo interactivo de ensamble.
+              Si la descarga no comenzó, podés volver a bajarla.
             </p>
+            {contenido(download.name)}
+            <ProbetaCard token={token} destacada />
             <button
               type="button"
               className="btn btn-primary w-full gap-2 mt-2"
               onClick={handleGoToAssembly}
             >
               <BookOpen size={18} />
-              Ver instructivo de ensamble
+              Ver el instructivo de armado
             </button>
             <div className="flex flex-col sm:flex-row gap-2 w-full">
               <a
@@ -498,16 +572,12 @@ function PaymentPageContent() {
   }
 
   if (isGenerating) {
-    return (
-      <div className="flex flex-col min-h-screen items-center justify-center p-4">
-        <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-md">
-          <div className="card-body items-center justify-center py-20 gap-4">
-            <span className="loading loading-spinner loading-lg text-primary" />
-            <p className="font-medium text-base-content/80">Generando planos en el servidor...</p>
-          </div>
-        </div>
-      </div>
-    );
+    return <EsperaGenerando desde={generandoDesde}>{contenido()}</EsperaGenerando>;
+  }
+
+  // Llegó con "generar" y está por arrancar: la espera se ve desde el primer instante.
+  if (PAGO_DESACTIVADO && generarAlLlegar && !error && !(verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma)) {
+    return <EsperaGenerando desde={Date.now()}>{contenido()}</EsperaGenerando>;
   }
 
   // No arma y el usuario todavía no eligió seguir: se le muestra ANTES de pagar.
@@ -551,28 +621,26 @@ function PaymentPageContent() {
             <span>{error}</span>
           </div>
         )}
-        <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-md">
+        <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-lg">
           <div className="card-body gap-4">
-            {verificacionPrevia !== undefined && (
+            {verificacionPrevia !== undefined && !aceptoAlLlegar && (
               <div className="rounded-xl border border-base-300/50 overflow-hidden">
                 <VerificacionPanel verificacion={verificacionPrevia} soloNoArma />
               </div>
             )}
             <h2 className="text-2xl font-bold text-center">Descargá tus planos</h2>
-            <p className="text-sm text-base-content/70 text-center">
-              Planos de corte en DXF + PDF. Pago desactivado (modo de prueba).
-            </p>
+            {contenido()}
             <button
               type="button"
               className="btn btn-primary w-full"
               onClick={() => void proceedToGeneration()}
             >
-              Descargar planos
+              Descargar el .zip
             </button>
             <button type="button" className="btn btn-ghost w-full" onClick={handlePaymentCancel}>
               Volver
             </button>
-            <ProbetaCard token={token} />
+            <ProbetaCard token={token} destacada />
           </div>
         </div>
       </div>
@@ -593,7 +661,11 @@ function PaymentPageContent() {
         onBypassSuccess={handleBypassSuccess}
         onAcceptTerms={handleAcceptTerms}
         antes={
-          verificacionPrevia !== undefined ? (
+          aceptoAlLlegar ? (
+            <p className="rounded-lg bg-warning/15 px-3 py-2 text-xs">
+              La maqueta no arma: lo viste en el aviso anterior y elegiste seguir.
+            </p>
+          ) : verificacionPrevia !== undefined ? (
             <div className="rounded-xl border border-base-300/50 overflow-hidden">
               {/* Con "revisar" no se bloquea: se genera, avisando cuántas uniones quedaron para mirar. */}
               <VerificacionPanel verificacion={verificacionPrevia} soloNoArma />
@@ -607,7 +679,12 @@ function PaymentPageContent() {
             </div>
           ) : undefined
         }
-        despues={<ProbetaCard token={token} />}
+        despues={
+          <div className="space-y-3">
+            {contenido()}
+            <ProbetaCard token={token} destacada />
+          </div>
+        }
       />
     </div>
   );

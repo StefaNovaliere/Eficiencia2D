@@ -9,6 +9,7 @@ import type {
   SplitOp,
 } from "@/core/pipeline";
 import { DEFAULT_SHEET } from "@/core/sheet-nester";
+import { MODO_POR_DEFECTO } from "@/core/planchas-corte";
 import type { SheetConfig } from "@/core/types";
 import type { UserCut } from "@/core/user-cuts";
 import type { MarkLine } from "@/core/mark-lines";
@@ -151,7 +152,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [previewObj, setPreviewObj] = useState<string | null>(null);
   const [scale, setScale] = useState(100);
   const [paper, setPaper] = useState("A4");
-  const [pdfPageMode, setPdfPageMode] = useState<PdfPageMode>("one_per_sheet");
+  // El producto es para corte láser: un proyecto nuevo arranca en láser
+  // ("todo en una plancha", plancha del tamaño elegido). Antes arrancaba en
+  // cartón A4 y quien no tocaba el desplegable se llevaba planchitas de 18 × 23 cm.
+  const [pdfPageMode, setPdfPageMode] = useState<PdfPageMode>(MODO_POR_DEFECTO);
   const [combineSheets, setCombineSheets] = useState(false);
   const [minAreaM2, setMinAreaM2] = useState(1.0);
   const [pinTools, setPinTools] = useState(false);
@@ -197,6 +201,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       setPhase1Result(parsed.phase1Result ?? null);
       setScale(parsed.scale);
       setPaper(parsed.paper);
+      // Una sesión de antes de que existiera el campo se cortaba en cartón: la conserva.
       setPdfPageMode(parsed.pageMode ?? "one_per_sheet");
       setCombineSheets(parsed.combineSheets ?? false);
       setMinAreaM2(parsed.minAreaM2);
@@ -316,7 +321,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     setPreviewObj(null);
     setScale(100);
     setPaper("A4");
-    setPdfPageMode("one_per_sheet");
+    setPdfPageMode(MODO_POR_DEFECTO);
     setCombineSheets(false);
     setMinAreaM2(1.0);
     setPinTools(false);
