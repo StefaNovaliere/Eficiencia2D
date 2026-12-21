@@ -8,6 +8,7 @@
 
 import type { Vec2 } from "./types";
 import type { ElementoPieza, Operacion } from "./operaciones";
+import type { BordeDePlancha } from "./ediciones-borde";
 
 export interface SheetConfig {
   widthM: number;
@@ -48,6 +49,8 @@ export interface NestingPanel {
   groupId?: number | null;
   /** §7.3: los elementos de la pieza con lo que hace la cortadora con cada uno. */
   elementos?: ElementoPieza[];
+  /** §7.5: sus bordes rectos, para correrlos a mano. */
+  bordes?: BordeDePlancha[];
 }
 
 export interface PlacedNestingPanel {

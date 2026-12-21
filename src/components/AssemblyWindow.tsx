@@ -60,6 +60,7 @@ import {
 } from "@/core/verificacion";
 import VerificacionPanel from "@/components/VerificacionPanel";
 import SelectorModo from "@/components/SelectorModo";
+import type { EdicionDeBorde } from "@/core/ediciones-borde";
 
 /** Espesor del material físico de la maqueta. MDF 3 mm por defecto (futuro:
  *  selector MDF/cartón por proyecto). Se escala por la escala de impresión. */
@@ -390,6 +391,8 @@ export interface AssemblyWindowProps {
   onDeshacerAccion?: () => Promise<boolean>;
   /** §6.14: quitar una corrección de borde del estado y volver a pedir. */
   onQuitarCorreccion?: (par: { grupo: number; contra: number }) => void;
+  /** §6.21: deshacer una edición de borde a mano. */
+  onQuitarEdicion?: (e: Pick<EdicionDeBorde, "grupo" | "borde">) => void;
   /**
    * Efectos previstos de las acciones del estado actual (§3.2). El backend los
    * calcula en segundo plano: se consulta hasta que estén todos.
@@ -423,6 +426,7 @@ export default function AssemblyWindow({
   onAplicarAccion,
   onDeshacerAccion,
   onQuitarCorreccion,
+  onQuitarEdicion,
   onPedirEfectos,
   grupoSeleccionado = null,
   onSeleccionarGrupo,
@@ -610,7 +614,15 @@ export default function AssemblyWindow({
    * la placa del muro. Va a la vista, fuera de los avisos plegados: es la
    * diferencia entre una maqueta con ventanas y una sin ventanas.
    */
-  const avisoAberturas = avisosTodos.find((w) => esAvisoAberturasCerradas(w)) ?? null;
+  // §7.6: el dato `aberturas_cerradas`. Sólo un backend anterior, que no lo
+  // manda (`undefined`), cae a reconocer el texto.
+  const aberturasCerradas = nestingData?.aberturasCerradas;
+  const avisoAberturas =
+    aberturasCerradas === undefined
+      ? (avisosTodos.find((w) => esAvisoAberturasCerradas(w)) ?? null)
+      : aberturasCerradas && aberturasCerradas.total > 0
+        ? aberturasCerradas.texto || `${aberturasCerradas.total} abertura(s) salen cerradas.`
+        : null;
   const avisos = avisosTodos.filter((w) => w !== avisoAberturas);
   /** §7.1: los grupos que van en acetato, de la lista del backend (no del texto del aviso). */
   const acetato = useMemo(() => nestingData?.acetato ?? [], [nestingData?.acetato]);
@@ -1200,6 +1212,7 @@ export default function AssemblyWindow({
                 enCurso={enCurso ? { clave: enCurso.clave, indice: enCurso.indice } : null}
                 efectos={efectos ?? null}
                 onQuitarCorreccion={onQuitarCorreccion}
+                onQuitarEdicion={onQuitarEdicion}
               />
             </div>
           )}

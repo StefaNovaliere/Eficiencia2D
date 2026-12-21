@@ -6,7 +6,7 @@ es dueño de la geometría: el front muestra, decide y manda el estado.
 
 ## Comandos
 
-- Tests: `npx vitest run` (617 al 21/12).
+- Tests: `npx vitest run` (634 al 21/12).
 - Tipos: `npx tsc --noEmit -p .` (no hay ESLint configurado).
 - Build: `npx next build`.
 
@@ -37,11 +37,12 @@ es dueño de la geometría: el front muestra, decide y manda el estado.
   instructivo (`handleAplicarAccion` / `handleDeshacerAccion`).
 - `src/components/NestingPreview.tsx` + `src/core/plancha-edicion.ts`: vista de planchas
   (editar cortar/marcar/omitir, errores en magenta, ficha de corrección de borde).
-- `src/core/operaciones.ts`, `src/core/correcciones-borde.ts`: decisiones del estado.
+- `src/core/operaciones.ts`, `src/core/correcciones-borde.ts`, `src/core/ediciones-borde.ts`:
+  decisiones del estado.
 - `src/context/ProjectContext.tsx` + `src/services/project-state.ts`: estado del proyecto y
   su guardado (`operaciones` y `correcciones_de_borde` van en campos propios).
 - `src/services/api.ts`: pedidos al backend. Lo que es estado de la revisión
-  (`operaciones`, `correcciones_de_borde`, `caras`, `vanos_abiertos`) va a
+  (`operaciones`, `correcciones_de_borde`, `ediciones_de_borde`, `caras`, `vanos_abiertos`) va a
   `/verificacion`, `/verificacion/efectos`, `/nesting-preview` y `/generate`.
 - Páginas: `src/app/review` (revisión + instructivo, `?assembly=1&nudo=<grupos>`),
   `src/app/nesting`, `src/app/payment`.
@@ -55,8 +56,15 @@ pantalla con modos Modelo / Armado (`src/components/SelectorModo.tsx`, `modo` en
 `ReviewScreen.tsx`), con selección compartida y aviso antes de planchas si no arma. El
 documento del backend lo sigue listando como pedido: no volver a hacerlo. Lo único no
 hecho es la recomendación técnica de extraer un store único de decisiones.
-§6.20 (aberturas abiertas por defecto) está hecho en la rama, sin mergear: interruptor
-"Cerrar las aberturas" en el instructivo (`AssemblyWindow.tsx`), `vanos_abiertos: false` sólo
-si se cierran (también a `/recompute`), un proyecto guardado sin el campo se abre cerrado
-(`restoreProjectState`) y la revisión guarda siempre el valor explícito. Último commit
-revisado del backend: b11aca9.
+§6.20 y §6.21 están hechos en la rama, sin mergear:
+- §6.20 (aberturas abiertas por defecto): interruptor "Cerrar las aberturas" en el instructivo
+  (`AssemblyWindow.tsx`), `vanos_abiertos: false` sólo si se cierran (también a `/recompute`),
+  un proyecto guardado sin el campo se abre cerrado (`restoreProjectState`) y la revisión
+  guarda siempre el valor explícito. El aviso de aberturas cerradas sale del dato
+  `aberturas_cerradas` (§7.6); el texto sólo con un backend que no lo manda.
+- §6.21 (correr un borde a mano): estado `ediciones_de_borde` (`src/core/ediciones-borde.ts`)
+  en los cuatro pedidos y en el proyecto; en planchas, modo edición: tocar un borde abre
+  `FichaDeBorde` (mm con signo); sugerencias `mover_borde` como acciones en el instructivo
+  (`accionesDeMoverBorde`) y en la ficha de error de la plancha; listas "Bordes editados a
+  mano" con Deshacer; piezas `editada_a_mano` con `*` en la plancha.
+Último commit revisado del backend: 7d9fbc0.

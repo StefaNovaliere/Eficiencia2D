@@ -26,6 +26,7 @@ import {
 } from "@/services/api";
 import { extractAssemblyGuideFromZip } from "@/core/assembly-guide";
 import { correccionesParaApi } from "@/core/correcciones-borde";
+import { edicionesParaApi } from "@/core/ediciones-borde";
 import {
   clearPlanCheckout,
   loadPlanCheckout,
@@ -212,6 +213,7 @@ function PaymentPageContent() {
     caras,
     operaciones,
     correccionesDeBorde,
+    edicionesDeBorde,
     scale,
     paper,
     pdfPageMode,
@@ -332,6 +334,7 @@ function PaymentPageContent() {
         ...opcionesDeArmado(vanosAbiertos, caras),
         ...operacionesParaApi(operaciones),
         ...correccionesParaApi(correccionesDeBorde),
+        ...edicionesParaApi(edicionesDeBorde),
       }, token);
 
       if (!backendRes.zip_base64) {
@@ -386,6 +389,7 @@ function PaymentPageContent() {
     caras,
     operaciones,
     correccionesDeBorde,
+    edicionesDeBorde,
     triggerDownload,
     setAssemblyGuideData,
     token,

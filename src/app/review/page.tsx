@@ -17,6 +17,7 @@ import {
   opcionesDeArmado,
   operacionesParaApi,
   correccionesParaApi,
+  edicionesParaApi,
   fetchEfectosVerificacion,
   type NestingPreviewPayload,
   userCutsForApi,
@@ -98,6 +99,7 @@ function ReviewPageContent() {
     caras,
     operaciones,
     correccionesDeBorde,
+    edicionesDeBorde,
     isLoadingSession,
     resetProject,
   } = useProjectContext();
@@ -516,6 +518,7 @@ function ReviewPageContent() {
           ...opcionesDeArmado(vanosAbiertos, caras),
           ...operacionesParaApi(operaciones),
           ...correccionesParaApi(correccionesDeBorde),
+        ...edicionesParaApi(edicionesDeBorde),
         }, token);
         setNestingData(nesting);
         if (token && fileId) {
@@ -565,6 +568,7 @@ function ReviewPageContent() {
       caras,
       operaciones,
       correccionesDeBorde,
+      edicionesDeBorde,
       setSavedOverrides,
       setSavedWallWallDecisions,
       setSavedMarks,
@@ -646,7 +650,7 @@ function ReviewPageContent() {
    */
   const armadoGuardado = useRef<string | null>(null);
   useEffect(() => {
-    const clave = JSON.stringify({ vanosAbiertos, caras, operaciones, correccionesDeBorde });
+    const clave = JSON.stringify({ vanosAbiertos, caras, operaciones, correccionesDeBorde, edicionesDeBorde });
     if (armadoGuardado.current === null || isLoadingSession) {
       armadoGuardado.current = clave;
       return;
@@ -659,9 +663,10 @@ function ReviewPageContent() {
         caras: Object.fromEntries(Object.entries(caras).map(([g, c]) => [String(g), c])),
         operaciones,
         correcciones_de_borde: correccionesDeBorde,
+        ediciones_de_borde: edicionesDeBorde,
       });
     }
-  }, [vanosAbiertos, caras, operaciones, correccionesDeBorde, isLoadingSession, token, fileId, queuePatch]);
+  }, [vanosAbiertos, caras, operaciones, correccionesDeBorde, edicionesDeBorde, isLoadingSession, token, fileId, queuePatch]);
 
   /**
    * Cuerpo de `/verificacion` y `/verificacion/efectos`: el mismo que
@@ -704,6 +709,7 @@ function ReviewPageContent() {
         // una ranura de encastre marcada u omitida.
         ...operacionesParaApi(operaciones),
         ...correccionesParaApi(correccionesDeBorde),
+        ...edicionesParaApi(edicionesDeBorde),
       };
     },
     [
@@ -725,6 +731,7 @@ function ReviewPageContent() {
       caras,
       operaciones,
       correccionesDeBorde,
+      edicionesDeBorde,
     ],
   );
 

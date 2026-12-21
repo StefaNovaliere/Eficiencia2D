@@ -18,6 +18,12 @@ import {
   sinCorreccion,
   type CorreccionDeBorde,
 } from "@/core/correcciones-borde";
+import {
+  edicionesParaApi,
+  fusionarEdiciones,
+  sinEdicion,
+  type EdicionDeBorde,
+} from "@/core/ediciones-borde";
 
 function overridesToRecord(
   overrides: { groupId: number; newCategory: string }[],
@@ -68,6 +74,8 @@ export default function NestingPage() {
     setOperaciones,
     correccionesDeBorde,
     setCorreccionesDeBorde,
+    edicionesDeBorde,
+    setEdicionesDeBorde,
     fileId,
     projectFileName,
     persistSession,
@@ -134,10 +142,12 @@ export default function NestingPage() {
         ops?: OperacionesProyecto;
         overrides?: ClassificationOverride[];
         correcciones?: CorreccionDeBorde[];
+        ediciones?: EdicionDeBorde[];
       } = {},
     ) => {
       const ops = cambios.ops ?? operaciones;
       const correcciones = cambios.correcciones ?? correccionesDeBorde;
+      const ediciones = cambios.ediciones ?? edicionesDeBorde;
       const overrides = cambios.overrides ?? savedOverrides;
       if (!phase1Result || !fileId) return;
       setIsRecomputing(true);
@@ -173,6 +183,7 @@ export default function NestingPage() {
           ...opcionesDeArmado(vanosAbiertos, caras),
           ...operacionesParaApi(ops),
           ...correccionesParaApi(correcciones),
+          ...edicionesParaApi(ediciones),
         }, token);
         setNestingData(nesting);
         savePrintSettings(newScale, newConfig, newPaper, newMode, newCombine);
@@ -183,7 +194,7 @@ export default function NestingPage() {
         setIsRecomputing(false);
       }
     },
-    [phase1Result, fileId, projectFileName, minAreaM2, savedMerges, savedSplits, savedOverrides, savedWallWallDecisions, savedMarks, savedUserCuts, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, caras, operaciones, correccionesDeBorde, setNestingData, token, savePrintSettings],
+    [phase1Result, fileId, projectFileName, minAreaM2, savedMerges, savedSplits, savedOverrides, savedWallWallDecisions, savedMarks, savedUserCuts, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, caras, operaciones, correccionesDeBorde, edicionesDeBorde, setNestingData, token, savePrintSettings],
   );
 
   const handleSheetConfigChange = useCallback((newConfig: SheetConfig) => {
@@ -261,6 +272,22 @@ export default function NestingPage() {
     [aplicarCorrecciones, correccionesDeBorde],
   );
 
+  // §6.21: un borde corrido a mano cambia la pieza: se guarda y se vuelve a
+  // pedir el nesting, que trae también la verificación medida con la pieza editada.
+  const aplicarEdiciones = useCallback((ediciones: EdicionDeBorde[]) => {
+    setEdicionesDeBorde(ediciones);
+    queuePatch({ ediciones_de_borde: ediciones });
+    void recompute(scale, sheetConfig, paper, pdfPageMode, combineSheets, { ediciones });
+  }, [setEdicionesDeBorde, queuePatch, recompute, scale, sheetConfig, paper, pdfPageMode, combineSheets]);
+  const handleEditarBorde = useCallback(
+    (nuevas: EdicionDeBorde[]) => aplicarEdiciones(fusionarEdiciones(edicionesDeBorde, nuevas)),
+    [aplicarEdiciones, edicionesDeBorde],
+  );
+  const handleQuitarEdicion = useCallback(
+    (e: Pick<EdicionDeBorde, "grupo" | "borde">) => aplicarEdiciones(sinEdicion(edicionesDeBorde, e)),
+    [aplicarEdiciones, edicionesDeBorde],
+  );
+
   // §6.12: un error tocado en la plancha se abre en el instructivo, por los
   // grupos de su nudo (o de su pieza si no tiene nudo).
   const handleAbrirError = useCallback((e: ErrorEnPlancha) => {
@@ -293,6 +320,8 @@ export default function NestingPage() {
       onDescartarPieza={handleDescartarPieza}
       onCorregirBorde={handleCorregirBorde}
       onQuitarCorreccion={handleQuitarCorreccion}
+      onEditarBorde={handleEditarBorde}
+      onQuitarEdicion={handleQuitarEdicion}
       onAbrirError={handleAbrirError}
     />
   );

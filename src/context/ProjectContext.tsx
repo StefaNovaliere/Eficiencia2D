@@ -20,6 +20,7 @@ import type { RestoredProjectState } from "@/services/project-state";
 import type { CaraDeMuro } from "@/core/verificacion";
 import type { OperacionesProyecto } from "@/core/operaciones";
 import { parseCorrecciones, type CorreccionDeBorde } from "@/core/correcciones-borde";
+import { parseEdiciones, type EdicionDeBorde } from "@/core/ediciones-borde";
 
 interface PersistedSession {
   fileName: string;
@@ -47,6 +48,7 @@ interface PersistedSession {
   caras?: Record<number, CaraDeMuro>;
   operaciones?: OperacionesProyecto;
   correccionesDeBorde?: CorreccionDeBorde[];
+  edicionesDeBorde?: EdicionDeBorde[];
 }
 
 const SESSION_KEY = "e2d_pending_session";
@@ -104,6 +106,9 @@ interface ProjectContextType {
   /** §7.4: correcciones de borde del estado de la revisión. */
   correccionesDeBorde: CorreccionDeBorde[];
   setCorreccionesDeBorde: (c: CorreccionDeBorde[]) => void;
+  /** §7.5: bordes corridos a mano. */
+  edicionesDeBorde: EdicionDeBorde[];
+  setEdicionesDeBorde: (e: EdicionDeBorde[]) => void;
   sheetConfig: SheetConfig;
   setSheetConfig: (config: SheetConfig) => void;
   savedOverrides: ClassificationOverride[];
@@ -158,6 +163,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [caras, setCaras] = useState<Record<number, CaraDeMuro>>({});
   const [operaciones, setOperaciones] = useState<OperacionesProyecto>({});
   const [correccionesDeBorde, setCorreccionesDeBorde] = useState<CorreccionDeBorde[]>([]);
+  const [edicionesDeBorde, setEdicionesDeBorde] = useState<EdicionDeBorde[]>([]);
   const [savedOverrides, setSavedOverrides] = useState<ClassificationOverride[]>([]);
   const [savedWallWallDecisions, setSavedWallWallDecisions] = useState<Map<number, number>>(new Map());
   const [savedMerges, setSavedMerges] = useState<number[][]>([]);
@@ -215,6 +221,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       setCaras(parsed.caras ?? {});
       setOperaciones(parsed.operaciones ?? {});
       setCorreccionesDeBorde(parseCorrecciones(parsed.correccionesDeBorde));
+      setEdicionesDeBorde(parseEdiciones(parsed.edicionesDeBorde));
 
       if (!parsed.phase1Result) {
         sessionStorage.removeItem(SESSION_KEY);
@@ -257,12 +264,13 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         caras,
         operaciones,
         correccionesDeBorde,
+        edicionesDeBorde,
       };
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(persisted));
     } catch {
       // Storage full
     }
-  }, [file, fileId, previewObj, phase1Result, projectFileName, scale, paper, pdfPageMode, combineSheets, minAreaM2, sheetConfig, savedOverrides, savedWallWallDecisions, savedMerges, savedSplits, savedMarks, savedUserCuts, savedNotes, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, caras, operaciones, correccionesDeBorde]);
+  }, [file, fileId, previewObj, phase1Result, projectFileName, scale, paper, pdfPageMode, combineSheets, minAreaM2, sheetConfig, savedOverrides, savedWallWallDecisions, savedMerges, savedSplits, savedMarks, savedUserCuts, savedNotes, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, caras, operaciones, correccionesDeBorde, edicionesDeBorde]);
 
   /**
    * Cada cambio queda en la sesión del navegador, no sólo al pasar a planchas:
@@ -298,6 +306,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     if (restored.caras != null) setCaras(restored.caras);
     if (restored.operaciones != null) setOperaciones(restored.operaciones);
     if (restored.correccionesDeBorde != null) setCorreccionesDeBorde(restored.correccionesDeBorde);
+    if (restored.edicionesDeBorde != null) setEdicionesDeBorde(restored.edicionesDeBorde);
   }, []);
 
   const resetProject = useCallback(() => {
@@ -318,6 +327,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     setCaras({});
     setOperaciones({});
     setCorreccionesDeBorde([]);
+    setEdicionesDeBorde([]);
     setSavedOverrides([]);
     setSavedWallWallDecisions(new Map());
     setSavedMerges([]);
@@ -355,6 +365,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         caras, setCaras,
         operaciones, setOperaciones,
         correccionesDeBorde, setCorreccionesDeBorde,
+        edicionesDeBorde, setEdicionesDeBorde,
         sheetConfig, setSheetConfig,
         savedOverrides, setSavedOverrides,
         savedWallWallDecisions, setSavedWallWallDecisions,

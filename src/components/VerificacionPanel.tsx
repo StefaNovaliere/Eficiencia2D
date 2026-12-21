@@ -21,6 +21,7 @@ import {
   Zap,
 } from "lucide-react";
 import {
+  accionesDeMoverBorde,
   claveFaltante,
   claveHueco,
   claveInventado,
@@ -48,6 +49,7 @@ import {
 import { PRINT_SCALE_OPTIONS, formatPrintScaleRatio } from "@/core/print-scale";
 import DetalleNudoSvg from "@/components/DetalleNudoSvg";
 import { ACCIONES_DE_BORDE, type CorreccionDeBorde } from "@/core/correcciones-borde";
+import { MOTIVOS_EDICION, type EdicionDeBorde } from "@/core/ediciones-borde";
 
 /**
  * Veredicto de la verificación del backend.
@@ -187,6 +189,17 @@ export interface VerificacionPanelProps {
   soloNoArma?: boolean;
   /** §6.14: deshacer una corrección de borde (quita la entrada del estado y re-pide). */
   onQuitarCorreccion?: (par: Pick<CorreccionDeBorde, "grupo" | "contra">) => void;
+  /** §6.21: deshacer una edición de borde a mano (quita la entrada del estado y re-pide). */
+  onQuitarEdicion?: (e: Pick<EdicionDeBorde, "grupo" | "borde">) => void;
+}
+
+/** "luz de 1,45 mm" / "encaja": el antes y después de una sugerencia `mover_borde`. */
+function textoDeUnion(u: { tipo: string; estado: string; medidaMm: number }): string {
+  if (u.tipo === "encaja" || (u.estado === "ok" && u.medidaMm === 0)) return "encaja";
+  const nombre = u.tipo.replace(/_/g, " ");
+  return u.medidaMm
+    ? `${nombre} de ${u.medidaMm.toLocaleString("es-AR", { maximumFractionDigits: 2 })} mm`
+    : nombre;
 }
 
 const EFECTO_TEXTO: Record<EfectoAccion["resultado"], string> = {
@@ -324,6 +337,7 @@ export default function VerificacionPanel({
   efectos = null,
   soloNoArma = false,
   onQuitarCorreccion,
+  onQuitarEdicion,
 }: VerificacionPanelProps) {
   const aplicando = enCurso !== null;
   // Plegados (§2.6: en un modelo grande son ~100). Se abren solos si lo
@@ -396,7 +410,8 @@ export default function VerificacionPanel({
             !efectos.listo &&
             !a.aplicar.scale_denom &&
             !a.aplicar.caras &&
-            !a.aplicar.operaciones;
+            !a.aplicar.operaciones &&
+            !a.aplicar.ediciones_de_borde;
           // Si una sola acción de este lugar mejora, es la que conviene: se destaca.
           const destacar = efecto?.resultado === "mejora" && unicaQueMejora(acciones) === a.id;
           return (
@@ -416,6 +431,12 @@ export default function VerificacionPanel({
                 // Antes de aceptar: agrega material que el modelo no tiene.
                 <span className="px-1 text-[10px] leading-tight text-amber-600 dark:text-amber-400">
                   {a.aviso}
+                </span>
+              )}
+              {a.tipo === "mover_borde" && a.antes && a.resultado && (
+                // §6.21: comprobado por el backend; el resultado real lo da el reporte nuevo.
+                <span className="px-1 text-[10px] leading-tight text-base-content/55">
+                  {textoDeUnion(a.antes)} → {textoDeUnion(a.resultado)}
                 </span>
               )}
               {efecto?.texto ? (
@@ -554,6 +575,18 @@ export default function VerificacionPanel({
     );
   };
 
+  /** §6.21: las piezas de este lugar que tienen un borde corrido a mano. */
+  const editadasAMano = (piezas: string[]) => {
+    const editadas = piezas.filter((k) => verificacion.piezas.get(k)?.editadaAMano);
+    if (editadas.length === 0) return null;
+    return (
+      <p className="text-[11px] leading-snug text-teal-700 dark:text-teal-300">
+        {editadas.join(", ")} {editadas.length === 1 ? "está editada" : "están editadas"} a mano: se
+        midió con {editadas.length === 1 ? "el borde corrido" : "los bordes corridos"}.
+      </p>
+    );
+  };
+
   const fichaNudo = (n: NudoVerificacion, clave: string) => (
     <>
       {n.detalle && <DetalleNudoSvg detalle={n.detalle} escala={verificacion.escala} />}
@@ -561,7 +594,13 @@ export default function VerificacionPanel({
       {n.avisoDelModelo == null && n.quienTexto && (
         <p className="text-[11px] leading-snug text-base-content/60">{n.quienTexto}</p>
       )}
-      {accionesDe(clave, n.acciones, n.peorCmEdificio, n.piezas)}
+      {editadasAMano(n.piezas)}
+      {accionesDe(
+        clave,
+        [...n.acciones, ...accionesDeMoverBorde(verificacion, n)],
+        n.peorCmEdificio,
+        n.piezas,
+      )}
     </>
   );
 
@@ -583,7 +622,13 @@ export default function VerificacionPanel({
       {p.detalle && p.quienTexto && (
         <p className="text-[11px] leading-snug text-base-content/45">{p.detalle}</p>
       )}
-      {accionesDe(clave, p.acciones, p.peorCmEdificio, p.piezas)}
+      {editadasAMano(p.piezas)}
+      {accionesDe(
+        clave,
+        [...p.acciones, ...accionesDeMoverBorde(verificacion, p)],
+        p.peorCmEdificio,
+        p.piezas,
+      )}
     </>
   );
 
@@ -779,6 +824,41 @@ export default function VerificacionPanel({
                   )}
                 </li>
               ))}
+            </ul>
+          </section>
+        )}
+        {!soloNoArma && verificacion.edicionesDeBorde.length > 0 && (
+          <section className="px-2 pt-1">
+            <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50">
+              Bordes editados a mano <span className="font-normal">({verificacion.edicionesDeBorde.length})</span>
+            </h4>
+            <ul className="space-y-1">
+              {verificacion.edicionesDeBorde.map((e, i) => {
+                const aplicada = e.estado === "aplicada";
+                return (
+                  <li
+                    key={`${e.grupo}:${i}`}
+                    className={`flex items-start gap-2 rounded-md px-2 py-1 text-[11px] ${
+                      aplicada ? "bg-base-200/60" : "bg-warning/10 text-amber-700 dark:text-amber-300"
+                    }`}
+                  >
+                    <span className="flex-1">
+                      {e.texto ||
+                        `${e.pieza}: no se aplicó${e.motivo ? ` (${MOTIVOS_EDICION[e.motivo] ?? e.motivo})` : ""}.`}
+                    </span>
+                    {onQuitarEdicion && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        disabled={aplicando}
+                        onClick={() => onQuitarEdicion({ grupo: e.grupo, borde: e.borde })}
+                      >
+                        {aplicada ? "Deshacer" : "Quitar"}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </section>
         )}

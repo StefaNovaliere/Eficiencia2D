@@ -15,12 +15,16 @@ import {
 import type { NestingPanel, NestingResult, NestingSheet, PlacedNestingPanel } from "@/core/sheet-nester";
 import {
   aristaTocada,
+  bordeTocado,
+  bordesDePieza,
   errorTocado,
   esDelElegido,
   estiloDeTrazo,
   layoutPlanchas,
   trazosDePieza,
   tramosDeErrores,
+  tramosResaltados,
+  type BordeElegido,
   type ElementoElegido,
   type LayoutPlanchas,
   type TramoDeError,
@@ -35,6 +39,12 @@ import {
 } from "@/core/operaciones";
 import { erroresEnPlancha, type ErrorEnPlancha } from "@/core/verificacion";
 import { ACCIONES_DE_BORDE, type CorreccionDeBorde } from "@/core/correcciones-borde";
+import {
+  MOTIVOS_EDICION,
+  edicionDesdePlancha,
+  type EdicionDeBorde,
+  type MoverBorde,
+} from "@/core/ediciones-borde";
 import type { SheetConfig } from "@/core/types";
 import { PRINT_SCALE_OPTIONS } from "@/core/print-scale";
 import { formatSheetSizeCm, smallestHoleMm, smallestPieceMm } from "@/core/cut-sheet-spec";
@@ -77,7 +87,14 @@ export interface NestingPreviewProps {
   onCorregirBorde?: (correcciones: CorreccionDeBorde[]) => void;
   /** §6.14: deshacer una corrección de borde. */
   onQuitarCorreccion?: (par: { grupo: number; contra: number }) => void;
+  /** §6.21: correr bordes a mano (se fusiona por borde y se re-pide). */
+  onEditarBorde?: (ediciones: EdicionDeBorde[]) => void;
+  /** §6.21: deshacer una edición de borde. */
+  onQuitarEdicion?: (e: Pick<EdicionDeBorde, "grupo" | "borde">) => void;
 }
+
+/** Color de los bordes corridos a mano y del elegido para correrlo. */
+const COLOR_EDICION = "#0d9488";
 
 const PAPER_OPTIONS = ["A4", "A3", "A2", "A1"];
 
@@ -101,6 +118,10 @@ function SheetCanvas({
   errores,
   onAbrirError,
   anteriores,
+  bordeElegido = null,
+  onElegirBorde,
+  editadas,
+  resaltados,
 }: {
   sheets: NestingSheet[];
   config: SheetConfig;
@@ -120,6 +141,13 @@ function SheetCanvas({
   onAbrirError?: (e: ErrorEnPlancha) => void;
   /** §6.14: el contorno de antes de una corrección de borde, por grupo, en gris. */
   anteriores?: Map<number, NestingPanel>;
+  /** §6.21: el borde elegido para correrlo (editando). */
+  bordeElegido?: BordeElegido | null;
+  onElegirBorde?: (b: BordeElegido | null) => void;
+  /** §6.21: etiquetas de las piezas editadas a mano. */
+  editadas?: Set<string>;
+  /** §6.21: tramos de las sugerencias `mover_borde`, por grupo, en el marco de la pieza. */
+  resaltados?: Map<number, Array<{ a: { x: number; y: number }; b: { x: number; y: number } }>>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -247,12 +275,13 @@ function SheetCanvas({
       if (!p || !layout) return;
       if (editando) {
         onElegir?.(aristaTocada(sheets, layout, p.m));
+        onElegirBorde?.(bordeTocado(sheets, layout, p.m));
         return;
       }
       const t = errorTocado(tramosRef.current, p.scale, p.m);
       if (t) onAbrirError?.(t.error);
     },
-    [editando, enMetros, endDrag, onAbrirError, onElegir, sheets],
+    [editando, enMetros, endDrag, onAbrirError, onElegir, onElegirBorde, sheets],
   );
 
   /** Zoom desde los botones: anclado en el centro del recuadro. */
@@ -371,6 +400,22 @@ function SheetCanvas({
         ctx.setLineDash([]);
         ctx.lineWidth = 1.25;
 
+        // §6.21: los bordes ya corridos a mano, y el elegido para correrlo.
+        for (const b of bordesDePieza(placed, { x: sx, y: sy })) {
+          const esElegido =
+            !!bordeElegido && bordeElegido.panelId === b.panelId && bordeElegido.indice === b.indice;
+          if (!esElegido && b.borde.moverM === 0) continue;
+          ctx.strokeStyle = esElegido && !b.borde.editable ? "#94a3b8" : COLOR_EDICION;
+          ctx.globalAlpha = esElegido ? 0.6 : 0.9;
+          ctx.lineWidth = esElegido ? 6 : 2.5;
+          ctx.beginPath();
+          ctx.moveTo(toX(b.a.x), toY(b.a.y));
+          ctx.lineTo(toX(b.b.x), toY(b.b.y));
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        ctx.lineWidth = 1.25;
+
         // Panel ID — fixed size in sheet space (8mm) so labels don't scale
         // with panel size and overlap edges.
         const LABEL_M = 0.008;
@@ -382,8 +427,10 @@ function SheetCanvas({
           ctx.font = `600 ${fontSize}px Inter, sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
+          const editada = editadas?.has(placed.panel.id) === true;
+          if (editada) ctx.fillStyle = COLOR_EDICION;
           ctx.fillText(
-            placed.panel.id,
+            editada ? `${placed.panel.id}*` : placed.panel.id,
             toX(px + pw / 2),
             toY(py + ph / 2),
           );
@@ -419,8 +466,20 @@ function SheetCanvas({
     }
     ctx.globalAlpha = 1;
     ctx.setLineDash([]);
+
+    // §6.21: el borde que una sugerencia propone mover, en ámbar.
+    for (const t of tramosResaltados(sheets, layout, resaltados ?? new Map())) {
+      ctx.strokeStyle = "#f59e0b";
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(toX(t.a.x), toY(t.a.y));
+      ctx.lineTo(toX(t.b.x), toY(t.b.y));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
     ctx.lineCap = "butt";
-  }, [sheets, config, color, dims, view, sheetBg, sheetStroke, labelText, flexStroke, elegido, errores, anteriores]);
+  }, [sheets, config, color, dims, view, sheetBg, sheetStroke, labelText, flexStroke, elegido, errores, anteriores, bordeElegido, editadas, resaltados]);
 
   if (sheets.length === 0) return null;
 
@@ -517,6 +576,112 @@ function SheetCanvas({
 
 const SCALE_OPTIONS = PRINT_SCALE_OPTIONS;
 
+const fmtMm = (mm: number) => mm.toLocaleString("es-AR", { maximumFractionDigits: 2 });
+
+/** "luz de 1,45 mm" / "encaja": el antes y después de una sugerencia `mover_borde`. */
+function textoDeUnion(u: { tipo: string; estado: string; medidaMm: number }): string {
+  if (u.tipo === "encaja" || (u.estado === "ok" && u.medidaMm === 0)) return "encaja";
+  const nombre = u.tipo.replace(/_/g, " ");
+  return u.medidaMm ? `${nombre} de ${fmtMm(u.medidaMm)} mm` : nombre;
+}
+
+/**
+ * §6.21: correr un borde entero escribiendo los milímetros de plancha (+ hacia
+ * afuera, agrega; − hacia adentro, quita). El resultado lo dice el reporte
+ * nuevo: acá no se promete nada.
+ */
+export function FichaDeBorde({
+  elegido,
+  escala,
+  mmTexto,
+  onMm,
+  ocupado,
+  onCerrar,
+  onCorrer,
+  onVolver,
+}: {
+  elegido: BordeElegido;
+  escala: number;
+  mmTexto: string;
+  onMm: (t: string) => void;
+  ocupado: boolean;
+  onCerrar: () => void;
+  onCorrer: (mm: number) => void;
+  onVolver?: () => void;
+}) {
+  const b = elegido.borde;
+  const largoMm = Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y) * 1000;
+  const yaMm = (b.moverM * 1000) / escala;
+  const mm = Number(mmTexto.replace(",", "."));
+  const valido = mmTexto.trim() !== "" && Number.isFinite(mm) && mm !== 0;
+  return (
+    <div
+      className="fixed right-4 bottom-24 z-20 w-80 rounded-xl border bg-base-100 p-4 shadow-xl text-sm"
+      style={{ borderColor: COLOR_EDICION }}
+      role="dialog"
+      aria-label="Correr el borde"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="text-xs text-base-content/50">Pieza {elegido.panelId}</div>
+          <div className="font-semibold">
+            {b.hueco ? "Borde de un vano" : "Borde"} de {fmtMm(largoMm)} mm
+          </div>
+        </div>
+        <button className="btn btn-ghost btn-xs" aria-label="Cerrar" onClick={onCerrar}>
+          ✕
+        </button>
+      </div>
+      {yaMm !== 0 && (
+        <p className="mt-1 text-xs text-base-content/70">
+          Ya está corrido {fmtMm(Math.abs(yaMm))} mm hacia {yaMm > 0 ? "afuera" : "adentro"}.
+        </p>
+      )}
+      {!b.editable ? (
+        <p className="mt-3 rounded-lg bg-base-200 px-2.5 py-1.5 text-xs">
+          En este borde abre una ranura de encastre: correrlo cambiaría la profundidad del encastre y
+          rompería la otra pieza sin que se vea. Por ahora no se puede correr.
+        </p>
+      ) : (
+        <>
+          <label className="mt-3 flex items-center gap-2">
+            <span className="text-xs text-base-content/70">Correrlo</span>
+            <input
+              className="input input-bordered input-sm w-24"
+              type="number"
+              step="0.1"
+              inputMode="decimal"
+              aria-label="Milímetros"
+              value={mmTexto}
+              onChange={(e) => onMm(e.target.value)}
+            />
+            <span className="text-xs text-base-content/70">mm</span>
+          </label>
+          <p className="mt-1 text-[11px] leading-snug text-base-content/55">
+            + hacia afuera (agrega material) · − hacia adentro (quita). En el borde de un vano, hacia
+            afuera achica el vano. Después se vuelve a medir todo con la pieza editada.
+          </p>
+          <div className="mt-3 flex gap-2">
+            {onVolver && (
+              <button className="btn btn-ghost btn-sm flex-1" disabled={ocupado} onClick={onVolver}>
+                Volver a su lugar
+              </button>
+            )}
+            <button
+              className="btn btn-sm flex-1 text-white"
+              style={{ background: COLOR_EDICION }}
+              disabled={ocupado || !valido}
+              onClick={() => onCorrer(mm)}
+            >
+              Correr el borde
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function NestingPreview({
   nesting,
   onConfirm,
@@ -538,6 +703,8 @@ export default function NestingPreview({
   onAbrirError,
   onCorregirBorde,
   onQuitarCorreccion,
+  onEditarBorde,
+  onQuitarEdicion,
 }: NestingPreviewProps) {
   const { theme } = useTheme();
   const canvasColors = getNestingCanvasColors(theme);
@@ -546,15 +713,30 @@ export default function NestingPreview({
   const [editando, setEditando] = useState(false);
   const [elegido, setElegido] = useState<ElementoElegido | null>(null);
   const [propuesta, setPropuesta] = useState<Operacion | null>(null);
-  const editable =
+  const conElementos =
     onOperacion != null &&
     [nesting.wallNesting, nesting.floorNesting].some((r) =>
       r.sheets.some((sh) => sh.panels.some((p) => (p.panel.elementos?.length ?? 0) > 0)),
     );
+  // §6.21: también se edita si el backend manda los bordes de cada pieza.
+  const conBordes =
+    onEditarBorde != null &&
+    [nesting.wallNesting, nesting.floorNesting].some((r) =>
+      r.sheets.some((sh) => sh.panels.some((p) => (p.panel.bordes?.length ?? 0) > 0)),
+    );
+  const editable = conElementos || conBordes;
+  const [bordeElegido, setBordeElegido] = useState<BordeElegido | null>(null);
+  const [mmTexto, setMmTexto] = useState("");
+  const elegirBorde = useCallback((b: BordeElegido | null) => {
+    setBordeElegido(b);
+    setMmTexto("");
+  }, []);
   const elegir = useCallback((e: ElementoElegido | null) => {
     setElegido(e);
     setPropuesta(null);
   }, []);
+  // Con un reporte nuevo los bordes de la plancha son otros: la elección se suelta.
+  useEffect(() => setBordeElegido(null), [nesting.wallNesting, nesting.floorNesting]);
   const elementoElegido = useMemo((): { pieza: string; elemento: ElementoPieza } | null => {
     if (!elegido) return null;
     for (const r of [nesting.wallNesting, nesting.floorNesting]) {
@@ -593,6 +775,49 @@ export default function NestingPreview({
     (a) => ACCIONES_DE_BORDE.has(a.tipo) && (a.aplicar?.correcciones_de_borde?.length ?? 0) > 0,
   );
   const correccionesDelEstado = nesting.verificacion?.correccionesDeBorde ?? [];
+  // §6.21: sugerencias comprobadas de cuánto correr un borde, y lo ya editado a mano.
+  const moverDelNudo: MoverBorde[] = useMemo(() => {
+    if (!nudoAbierto) return [];
+    const v = nesting.verificacion;
+    const deUniones = nudoAbierto.uniones.flatMap((id) => v?.uniones.get(id)?.moverBorde ?? []);
+    const vistas = new Set<string>();
+    return [...nudoAbierto.moverBorde, ...deUniones].filter((m) => {
+      const k = m.id || m.etiqueta;
+      if (vistas.has(k)) return false;
+      vistas.add(k);
+      return true;
+    });
+  }, [nudoAbierto, nesting.verificacion]);
+  const resaltados = useMemo(() => {
+    const out = new Map<number, Array<{ a: { x: number; y: number }; b: { x: number; y: number } }>>();
+    for (const m of moverDelNudo) {
+      for (const mov of m.movimientos) {
+        if (!mov.bordeEnPlancha || !Number.isFinite(mov.grupo)) continue;
+        out.set(mov.grupo, [...(out.get(mov.grupo) ?? []), mov.bordeEnPlancha]);
+      }
+    }
+    return out;
+  }, [moverDelNudo]);
+  const edicionesDelEstado = nesting.verificacion?.edicionesDeBorde ?? [];
+  const editadas = useMemo(
+    () =>
+      new Set(
+        [...(nesting.verificacion?.piezas ?? new Map()).entries()]
+          .filter(([, p]) => p.editadaAMano)
+          .map(([k]) => k),
+      ),
+    [nesting.verificacion],
+  );
+  const editarBordes = (ediciones: EdicionDeBorde[]) => {
+    const antes = new Map<number, NestingPanel>();
+    for (const e of ediciones) {
+      const p = piezaPorGrupo(e.grupo);
+      if (p) antes.set(e.grupo, p);
+    }
+    setAnteriores(antes);
+    setErrorAbierto(null);
+    onEditarBorde?.(ediciones);
+  };
   const corregir = (correcciones: CorreccionDeBorde[]) => {
     const antes = new Map<number, NestingPanel>();
     for (const c of correcciones) {
@@ -866,6 +1091,41 @@ export default function NestingPreview({
         </div>
       )}
 
+      {edicionesDelEstado.length > 0 && (
+        <div className="shrink-0 border-b border-base-300 bg-base-200/40 px-4 py-2 text-sm">
+          <div className="text-xs font-semibold text-base-content/60">
+            Bordes editados a mano{" "}
+            <span className="font-normal">· se vuelve a medir con la pieza editada</span>
+          </div>
+          <ul className="mt-1 space-y-1">
+            {edicionesDelEstado.map((e, i) => {
+              const aplicada = e.estado === "aplicada";
+              return (
+                <li key={`${e.grupo}:${i}`} className="flex flex-wrap items-center gap-x-3">
+                  <span className={aplicada ? "" : "text-amber-700 dark:text-amber-300"}>
+                    {e.texto ||
+                      `${e.pieza}: no se aplicó${e.motivo ? ` (${MOTIVOS_EDICION[e.motivo] ?? e.motivo})` : ""}.`}
+                  </span>
+                  {onQuitarEdicion && (
+                    <button
+                      className="btn btn-xs btn-ghost border border-base-300"
+                      disabled={isRecomputing}
+                      onClick={() => {
+                        const p = piezaPorGrupo(e.grupo);
+                        setAnteriores(p ? new Map([[e.grupo, p]]) : undefined);
+                        onQuitarEdicion({ grupo: e.grupo, borde: e.borde });
+                      }}
+                    >
+                      {aplicada ? "Deshacer" : "Quitar"}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       {(avisos.length > 0 || ignoradas.length > 0) && (
         <div className="shrink-0 border-b border-base-300 bg-warning/10 px-4 py-2.5 text-sm space-y-1.5">
           {avisos.map((a) => (
@@ -907,7 +1167,9 @@ export default function NestingPreview({
             )}
             {editando && (
               <span className="text-base-content/60">
-                Tocá una línea para elegir qué hacer con ella.
+                {conBordes
+                  ? "Tocá una línea para elegir qué hacer con ella, o para correr ese borde."
+                  : "Tocá una línea para elegir qué hacer con ella."}
               </span>
             )}
             <span className="flex items-center gap-3 text-base-content/60">
@@ -923,6 +1185,11 @@ export default function NestingPreview({
               {listaDeErrores.length > 0 && (
                 <span className="flex items-center gap-1">
                   <i className="inline-block h-1 w-4 rounded" style={{ background: COLOR_ERROR_PLANCHA }} /> a revisar
+                </span>
+              )}
+              {editadas.size > 0 && (
+                <span className="flex items-center gap-1" style={{ color: COLOR_EDICION }}>
+                  <b>A1*</b> editada a mano
                 </span>
               )}
             </span>
@@ -963,10 +1230,35 @@ export default function NestingPreview({
                   </div>
                 ))}
               </div>
-            ) : (
+            ) : moverDelNudo.length === 0 ? (
               <p className="mt-3 text-xs text-base-content/60">
                 Este lugar no tiene una corrección desde la plancha. Miralo en el 3D.
               </p>
+            ) : null}
+            {moverDelNudo.length > 0 && (
+              <div className="mt-3 flex flex-col gap-2">
+                {moverDelNudo.map((m, i) => (
+                  <div key={m.id || i} className="flex flex-col items-start gap-1">
+                    {m.aviso && (
+                      <p className="rounded-md bg-amber-500/15 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
+                        {m.aviso}
+                      </p>
+                    )}
+                    <button
+                      className="btn btn-outline btn-sm h-auto min-h-8 py-1 text-left normal-case"
+                      disabled={isRecomputing || !onEditarBorde}
+                      onClick={() => editarBordes(m.ediciones)}
+                    >
+                      {m.etiqueta}
+                    </button>
+                    {m.antes && m.resultado && (
+                      <span className="text-[11px] text-base-content/60">
+                        {textoDeUnion(m.antes)} → {textoDeUnion(m.resultado)}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
             )}
             {onAbrirError && errorAbierto.nudo != null && (
               <button className="btn btn-ghost btn-xs mt-3" onClick={() => onAbrirError(errorAbierto)}>
@@ -1060,6 +1352,31 @@ export default function NestingPreview({
           </div>
         )}
 
+        {editando && bordeElegido && (
+          <FichaDeBorde
+            elegido={bordeElegido}
+            escala={displayScale}
+            mmTexto={mmTexto}
+            onMm={setMmTexto}
+            ocupado={isRecomputing}
+            onCerrar={() => elegirBorde(null)}
+            onCorrer={(mm) => {
+              editarBordes([edicionDesdePlancha(bordeElegido.groupId, bordeElegido.borde, mm, displayScale)]);
+              elegirBorde(null);
+            }}
+            onVolver={
+              onQuitarEdicion && bordeElegido.borde.moverM !== 0
+                ? () => {
+                    const p = piezaPorGrupo(bordeElegido.groupId);
+                    setAnteriores(p ? new Map([[bordeElegido.groupId, p]]) : undefined);
+                    onQuitarEdicion({ grupo: bordeElegido.groupId, borde: bordeElegido.borde.borde });
+                    elegirBorde(null);
+                  }
+                : undefined
+            }
+          />
+        )}
+
         {isRecomputing && (
           <div className="absolute inset-0 z-10 flex items-center justify-center gap-3 bg-base-100/60 backdrop-blur-[1px] text-base-content/70">
             <span className="loading loading-spinner text-primary" />
@@ -1081,6 +1398,10 @@ export default function NestingPreview({
           errores={errores}
           onAbrirError={setErrorAbierto}
           anteriores={anteriores}
+          bordeElegido={bordeElegido}
+          onElegirBorde={conBordes ? elegirBorde : undefined}
+          editadas={editadas}
+          resaltados={errorAbierto ? resaltados : undefined}
         />
         <SheetCanvas
           sheets={nesting.floorNesting.sheets}
@@ -1097,6 +1418,10 @@ export default function NestingPreview({
           errores={errores}
           onAbrirError={setErrorAbierto}
           anteriores={anteriores}
+          bordeElegido={bordeElegido}
+          onElegirBorde={conBordes ? elegirBorde : undefined}
+          editadas={editadas}
+          resaltados={errorAbierto ? resaltados : undefined}
         />
       </div>
 

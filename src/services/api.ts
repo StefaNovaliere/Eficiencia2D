@@ -9,6 +9,8 @@ import {
 } from "@/core/operaciones";
 import type { CorreccionDeBorde } from "@/core/correcciones-borde";
 export { correccionesParaApi } from "@/core/correcciones-borde";
+import { parseBordesDePlancha, type EdicionDeBorde } from "@/core/ediciones-borde";
+export { edicionesParaApi } from "@/core/ediciones-borde";
 import type {
   Phase1Result,
   NestingPreviewData,
@@ -36,6 +38,7 @@ import {
   parseNestingPlacements,
 } from "@/core/final-pieces";
 import {
+  parseAberturasCerradas,
   parseAcetato,
   parseEfectos,
   parseVerificacion,
@@ -497,6 +500,8 @@ export interface NestingPreviewPayload {
   operaciones?: OperacionesProyecto;
   /** §7.4: correcciones de borde del estado. Se manda sólo si hay alguna. */
   correcciones_de_borde?: CorreccionDeBorde[];
+  /** §7.5: bordes corridos a mano. Se manda sólo si hay alguno. */
+  ediciones_de_borde?: EdicionDeBorde[];
 }
 
 /**
@@ -572,6 +577,8 @@ export interface GenerateRequestPayload {
   operaciones?: OperacionesProyecto;
   /** §7.4: correcciones de borde del estado. Se manda sólo si hay alguna. */
   correcciones_de_borde?: CorreccionDeBorde[];
+  /** §7.5: bordes corridos a mano. El DXF sale con la pieza editada. */
+  ediciones_de_borde?: EdicionDeBorde[];
   /** Recortes manuales del usuario (panel-local, metros). Campo reservado: la
    *  herramienta de corte se re-implementará contra el backend. */
   user_cuts?: Record<string, unknown>[];
@@ -672,6 +679,7 @@ function camposDelCorte(
   | "absorbedGroups"
   | "warnings"
   | "acetato"
+  | "aberturasCerradas"
   | "operacionesIgnoradas"
   | "avisosDeOperaciones"
 > {
@@ -692,6 +700,7 @@ function camposDelCorte(
       ? raw.warnings.filter((w: unknown): w is string => typeof w === "string")
       : undefined,
     acetato: parseAcetato(raw.acetato),
+    aberturasCerradas: parseAberturasCerradas(raw.aberturas_cerradas),
     operacionesIgnoradas: parseOperacionesIgnoradas(raw.operaciones_ignoradas),
     avisosDeOperaciones: parseAvisosDeOperaciones(raw.avisos_de_operaciones),
   };
@@ -717,6 +726,7 @@ function piezasDeLaPlancha(n: NestingResult | undefined): NestingResult | undefi
       markSegments: Array.isArray(p.markSegments) ? p.markSegments.map(arista) : undefined,
       groupId: p.groupId == null || !Number.isFinite(g) ? null : g,
       elementos: parseElementos(p.elementos),
+      bordes: parseBordesDePlancha(p.bordes),
     };
   };
   return {

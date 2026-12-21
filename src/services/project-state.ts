@@ -8,6 +8,7 @@ import type { MarkLine } from "@/core/mark-lines";
 import { parseMarkLinesFromApi } from "@/core/mark-lines";
 import { parseOperacionesProyecto, type OperacionesProyecto } from "@/core/operaciones";
 import { parseCorrecciones, type CorreccionDeBorde } from "@/core/correcciones-borde";
+import { parseEdiciones, type EdicionDeBorde } from "@/core/ediciones-borde";
 import type { PdfPageMode } from "@/context/ProjectContext";
 import type { SplitOperation } from "@/services/api";
 import { groupNotesForApi, markLinesForApi, userCutsForApi } from "@/services/api";
@@ -44,6 +45,8 @@ export interface ProjectSavedState {
   operaciones?: OperacionesProyecto;
   /** §7.4: correcciones de borde, en su campo propio del proyecto. */
   correcciones_de_borde?: CorreccionDeBorde[];
+  /** §7.5: bordes corridos a mano, en su campo propio del proyecto. */
+  ediciones_de_borde?: EdicionDeBorde[];
 }
 
 export type ProjectStatePatch = Partial<ProjectSavedState>;
@@ -79,6 +82,7 @@ export interface RestoredProjectState {
   caras?: Record<number, "exterior" | "interior">;
   operaciones?: OperacionesProyecto;
   correccionesDeBorde?: CorreccionDeBorde[];
+  edicionesDeBorde?: EdicionDeBorde[];
 }
 
 export interface ReviewEditingSnapshot {
@@ -207,6 +211,7 @@ export function parseSavedState(raw: unknown): ProjectSavedState | null {
   if (operaciones) state.operaciones = operaciones;
   if (Array.isArray(o.correcciones_de_borde))
     state.correcciones_de_borde = parseCorrecciones(o.correcciones_de_borde);
+  if (Array.isArray(o.ediciones_de_borde)) state.ediciones_de_borde = parseEdiciones(o.ediciones_de_borde);
 
   return state;
 }
@@ -266,6 +271,7 @@ export function restoreProjectState(raw: unknown): RestoredProjectState | null {
   }
   if (state.operaciones) restored.operaciones = state.operaciones;
   if (state.correcciones_de_borde) restored.correccionesDeBorde = state.correcciones_de_borde;
+  if (state.ediciones_de_borde) restored.edicionesDeBorde = state.ediciones_de_borde;
 
   return restored;
 }
