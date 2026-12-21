@@ -136,6 +136,8 @@ import { useProjectContext } from "@/context/ProjectContext";
 
 export type WallWallDecisions = Map<number, number>;
 
+import EsperaProceso from "./EsperaProceso";
+
 const ModelViewer = dynamic(() => import("./ModelViewer"), {
   ssr: false,
   loading: () => (
@@ -148,6 +150,12 @@ const ModelViewer = dynamic(() => import("./ModelViewer"), {
 
 const AssemblyWindow = dynamic(() => import("./AssemblyWindow"), {
   ssr: false,
+  // Sin esto, el visor quedaba negro y mudo unos segundos al llegar de Subir (B6).
+  loading: () => (
+    <div className="relative h-full w-full">
+      <EsperaProceso variante="superpuesta" titulo="Abriendo el visor 3D…" frase="Suele tardar unos segundos." />
+    </div>
+  ),
 });
 
 const ALL_CATEGORIES: FaceCategory[] = ["floor", "wall", "discard"];

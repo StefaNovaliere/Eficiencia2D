@@ -30,6 +30,14 @@ export interface FlowNav {
   canNext?: boolean;
   /** Muestra el botón "siguiente" en estado ocupado (p.ej. generando planos). */
   nextBusy?: boolean;
+  /**
+   * Mientras `nextBusy`: texto corto del botón ("Armando planchas…") y, en el cartel
+   * de espera de arriba de la barra, qué está pasando. Opcionales: sin ellos, la barra
+   * usa un texto según la pantalla. Ver `EsperaProceso`.
+   */
+  busyLabel?: string;
+  busyTitle?: string;
+  busyDetail?: string;
   /** Texto contextual mostrado en la barra (p.ej. "N clasificaciones modificadas"). */
   hint?: string;
   /** Botón de instructivo de armado (izquierda del Continuar). Solo cuando hay guía disponible. */

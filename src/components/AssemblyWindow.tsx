@@ -60,6 +60,7 @@ import {
 } from "@/core/verificacion";
 import VerificacionPanel from "@/components/VerificacionPanel";
 import SelectorModo from "@/components/SelectorModo";
+import EsperaProceso from "@/components/EsperaProceso";
 import type { EdicionDeBorde } from "@/core/ediciones-borde";
 
 /** Espesor del material físico de la maqueta. MDF 3 mm por defecto (futuro:
@@ -1061,10 +1062,18 @@ export default function AssemblyWindow({
             carga.
           */}
           {loading && !displayData && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-base-200/60 backdrop-blur-sm">
-              <span className="loading loading-spinner loading-lg text-primary" />
-              <p className="text-sm text-base-content/60">Calculando instructivo…</p>
-            </div>
+            // Espera con etapa, tiempo y frase según el tamaño (lista de arreglos B6).
+            <EsperaProceso
+              variante="superpuesta"
+              titulo="Calculando el instructivo de armado…"
+              detalle="Medimos cada unión entre piezas para saber si la maqueta encaja."
+              medida={{ superficies: phase1.preSplitFaceCount || phase1.faces.length }}
+              frases={{
+                chico: "Con un modelo chico suele tardar menos de medio minuto.",
+                mediano: "Con un modelo de este tamaño puede tardar alrededor de un minuto.",
+                grande: "Con modelos grandes como este puede tardar un par de minutos.",
+              }}
+            />
           )}
           {loading && displayData && (
             <div className="absolute top-14 left-3 z-20 flex items-center gap-2 rounded-lg bg-base-100/90 border border-base-300/50 px-2.5 py-1.5 shadow-lg backdrop-blur-md">
