@@ -6,7 +6,7 @@ es dueño de la geometría: el front muestra, decide y manda el estado.
 
 ## Comandos
 
-- Tests: `npx vitest run` (701 al 21/12).
+- Tests: `npx vitest run` (773 al 21/12).
 - Tipos: `npx tsc --noEmit -p .` (no hay ESLint configurado).
 - Build: `npx next build`.
 
@@ -88,3 +88,23 @@ entendieron y qué se hizo está en el repo del backend:
 Pendiente: panel de una pared como hoja inferior en celular; "modo simple" por defecto
 (decisión del dueño); textos de la página de Planes (`MOCK_PLANES` son de relleno);
 `piezas[].objetos` cuando el backend lo mande (el front ya lo lee).
+
+## Segunda ronda: herramientas y visores (21/12)
+
+Lista en el repo del backend: `prueba_herramientas/LISTA_DE_ARREGLOS.md`. Hecho, en `main`:
+- Planchas: un solo lienzo (`src/components/VisorPlanchas.tsx`, cuentas en
+  `src/core/visor-planchas.ts`), rueda = zoom al cursor, "Ver todo", selección múltiple
+  (Shift+clic, modo Seleccionar, "todas las aberturas de…") aplicada en un solo pedido,
+  una sola ficha, lista de cambios agrupada, buscador de pieza e índice de planchas.
+- Visor 3D: modo de navegación por defecto "Estándar" (izquierdo gira), elegir = clic sin
+  arrastre, la cámara no salta al seleccionar, "Ver todo", indicadores de Rayos X / plano.
+- Herramientas: curvado y cortes con vista previa + Aplicar y dentro de deshacer; medir
+  con dos clics o toques; `toolbar/ToolHint.tsx` (línea de instrucciones de la herramienta
+  activa); con `NEXT_PUBLIC_LOCAL_API_URL` todo va al backend local.
+- Armado: lógica de lugar elegido vs. paso a paso en `src/core/armado-vista.ts`; pieza
+  elegida = foco `pz:`; terminaciones tocables (`t:`); techo después de los muros de su
+  nivel (`assembly-guide-build.ts`); `HojaDeImpresion`.
+Pendiente: carteles sobre el rótulo de la primera plancha; partir avisos por
+"\nDetalle: " y `etiqueta_visible` (backend ENTREGA_FRONT §6.22); panel de una pared en
+celular; cámara ortogonal; sacar o no "Volver a verificar"; retomar proyecto con
+localStorage; el curvado en el reporte cuando el backend lo mande.
