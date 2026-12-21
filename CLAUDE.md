@@ -49,14 +49,14 @@ es dueño de la geometría: el front muestra, decide y manda el estado.
 
 ## Estado al 21/12
 
-Hecho y en `main`: ENTREGA_FRONT §6.1–§6.19 (PR 272 a 278). §6.19 no pidió cambios.
+Hecho y en `main`: ENTREGA_FRONT §6.1–§6.21 (PR 272 a 280). §6.19 no pidió cambios.
 
 ENTREGA_FRONT §7 también está hecho (commit 502d2d4, 10/12): "Revisar y armar" es una sola
 pantalla con modos Modelo / Armado (`src/components/SelectorModo.tsx`, `modo` en
 `ReviewScreen.tsx`), con selección compartida y aviso antes de planchas si no arma. El
 documento del backend lo sigue listando como pedido: no volver a hacerlo. Lo único no
 hecho es la recomendación técnica de extraer un store único de decisiones.
-§6.20 y §6.21 están hechos en la rama, sin mergear:
+§6.20 y §6.21 (PR 280):
 - §6.20 (aberturas abiertas por defecto): interruptor "Cerrar las aberturas" en el instructivo
   (`AssemblyWindow.tsx`), `vanos_abiertos: false` sólo si se cierran (también a `/recompute`),
   un proyecto guardado sin el campo se abre cerrado (`restoreProjectState`) y la revisión
