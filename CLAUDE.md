@@ -6,7 +6,7 @@ es dueño de la geometría: el front muestra, decide y manda el estado.
 
 ## Comandos
 
-- Tests: `npx vitest run` (634 al 21/12).
+- Tests: `npx vitest run` (701 al 21/12).
 - Tipos: `npx tsc --noEmit -p .` (no hay ESLint configurado).
 - Build: `npx next build`.
 
@@ -68,3 +68,23 @@ hecho es la recomendación técnica de extraer un store único de decisiones.
   (`accionesDeMoverBorde`) y en la ficha de error de la plancha; listas "Bordes editados a
   mano" con Deshacer; piezas `editada_a_mano` con `*` en la plancha.
 Último commit revisado del backend: 7d9fbc0.
+
+## Arreglos de la prueba de uso (21/12, commit 3ec2854)
+
+Cinco usuarios nuevos y dos informes externos recorrieron la app; la lista de lo que no
+entendieron y qué se hizo está en el repo del backend:
+`prueba_estudiantes/LISTA_DE_ARREGLOS.md`. Hecho acá, en `main`:
+- Subir: "¿A qué escala querés la maqueta?" (la unidad la detecta el backend), medida de
+  control (`src/core/medidas-modelo.ts`), tarjeta "Tu modelo ya está cargado".
+- Esperas: `src/components/EsperaProceso.tsx` + `src/core/espera.ts` (etapa, tiempo, frase
+  por tamaño; sin porcentajes: el backend no manda avance). Usarlo en toda espera nueva.
+- Revisión: veredicto único de tres niveles (`src/core/revision-resumen.ts`), títulos de
+  grupo con "impide armar / para mirar", "Descargar lista de correcciones", escala en el
+  encabezado, medidas en maqueta y en edificio, armado con "Empezar: paso 1" y barra.
+- Planchas: arranca en láser (`src/core/planchas-corte.ts`), piezas que no entran con
+  nombre y botón de plancha más grande, aviso final único, lista de cambios con deshacer.
+- Descarga: `src/components/ContenidoDescarga.tsx`; con el pago desactivado no se habla
+  de pago (`src/core/pago.ts`).
+Pendiente: panel de una pared como hoja inferior en celular; "modo simple" por defecto
+(decisión del dueño); textos de la página de Planes (`MOCK_PLANES` son de relleno);
+`piezas[].objetos` cuando el backend lo mande (el front ya lo lee).
