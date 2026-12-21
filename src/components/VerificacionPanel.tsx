@@ -1163,8 +1163,8 @@ export default function VerificacionPanel({
                   <Marca marca="mirar" />
                 </h4>
                 <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/50">
-                  Las piezas encajan, pero a la maqueta le falta esto del modelo. Avisanos si no es
-                  intencional.
+                  A la maqueta le falta esto del modelo: no va en ninguna pieza. Si no es a propósito,
+                  revisalo antes de cortar. Tocá cada uno para verlo marcado en el 3D.
                 </p>
                 <ul className="space-y-1">
                   {verificacion.faltantes.map((f) =>
