@@ -1,0 +1,88 @@
+/**
+ * Medidas del modelo subido, para que el usuario confirme que se leyó bien
+ * (lista de arreglos B1).
+ *
+ * El `.obj` no guarda unidades. El backend las adivina por el tamaño (hasta 100 →
+ * metros; hasta 1000 → centímetros; hasta 50000 → milímetros; más grande → lo lleva a
+ * ~20 m) y, si escaló, lo avisa en `warnings` con "OBJ escalado x<factor>". Las caras
+ * de la topología ya vienen en METROS de edificio. La escala de la maqueta (1:50,
+ * 1:100) es otra cosa y la elige el usuario.
+ */
+
+import type { Face3D } from "./types";
+
+export type UnidadDetectada = "metros" | "centimetros" | "milimetros" | "ajustada";
+
+export interface MedidasEdificio {
+  /** Lado mayor y menor de la planta, en metros. */
+  planta: [number, number];
+  /** Altura, en metros. */
+  alto: number;
+}
+
+/** Caja que envuelve el modelo, en metros, con la altura según el eje vertical. */
+export function medidasDelEdificio(
+  faces: readonly Face3D[] | null | undefined,
+  ejeVertical: "Y" | "Z" = "Y",
+): MedidasEdificio | null {
+  if (!faces || faces.length === 0) return null;
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (const f of faces) {
+    for (const v of f.vertices) {
+      if (v.x < minX) minX = v.x;
+      if (v.x > maxX) maxX = v.x;
+      if (v.y < minY) minY = v.y;
+      if (v.y > maxY) maxY = v.y;
+      if (v.z < minZ) minZ = v.z;
+      if (v.z > maxZ) maxZ = v.z;
+    }
+  }
+  if (!Number.isFinite(minX)) return null;
+  const dx = maxX - minX, dy = maxY - minY, dz = maxZ - minZ;
+  const [alto, a, b] = ejeVertical === "Z" ? [dz, dx, dy] : [dy, dx, dz];
+  return { planta: [Math.max(a, b), Math.min(a, b)], alto };
+}
+
+/** Unidad que dedujo el backend, leyendo su aviso de escalado. */
+export function unidadDetectada(warnings: readonly string[] | null | undefined): UnidadDetectada {
+  const aviso = (warnings ?? []).find((w) => /OBJ escalado x/i.test(w));
+  if (!aviso) return "metros";
+  const m = /escalado x([0-9.eE+-]+)/i.exec(aviso);
+  const factor = m ? Number(m[1]) : NaN;
+  if (Math.abs(factor - 0.01) < 1e-9) return "centimetros";
+  if (Math.abs(factor - 0.001) < 1e-9) return "milimetros";
+  return "ajustada";
+}
+
+export const NOMBRE_UNIDAD: Record<UnidadDetectada, string> = {
+  metros: "en metros",
+  centimetros: "en centímetros",
+  milimetros: "en milímetros",
+  ajustada: "en una unidad que no reconocimos (lo llevamos a unos 20 m)",
+};
+
+function num(v: number, decimales: number): string {
+  return v.toLocaleString("es-AR", { maximumFractionDigits: decimales, minimumFractionDigits: 0 });
+}
+
+/** "12,4 × 8 m de planta y 7,2 m de alto". */
+export function textoMedidasEdificio(m: MedidasEdificio): string {
+  return `${num(m.planta[0], 1)} × ${num(m.planta[1], 1)} m de planta y ${num(m.alto, 1)} m de alto`;
+}
+
+/** Lo mismo, en la maqueta a 1:`escala`, en centímetros. */
+export function textoMedidasMaqueta(m: MedidasEdificio, escala: number): string {
+  const cm = (metros: number) => num((metros / Math.max(escala, 1)) * 100, 1);
+  return `${cm(m.planta[0])} × ${cm(m.planta[1])} cm de planta y ${cm(m.alto)} cm de alto`;
+}
+
+/**
+ * ¿La medida parece de otra unidad? (E2). Un edificio de menos de 2 m o de más de
+ * 500 m de lado casi seguro se leyó mal; también si el backend tuvo que "ajustar"
+ * un tamaño que no reconoció.
+ */
+export function medidaSospechosa(m: MedidasEdificio, unidad: UnidadDetectada): boolean {
+  const lado = Math.max(m.planta[0], m.alto);
+  return unidad === "ajustada" || lado < 2 || lado > 500;
+}

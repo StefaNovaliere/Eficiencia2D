@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, FileBox, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, RotateCcw, Trash2, Upload } from "lucide-react";
 import { uploadModelFile, uploadDemoObj, recomputeTopology, resolveOriginalFilename, overridesToRecord, type SplitOperation } from "@/services/api";
 import DemoButton from "./DemoButton";
 import SavedProjectsPicker from "./SavedProjectsPicker";
@@ -10,6 +10,16 @@ import { useAuth } from "@/context/AuthContext";
 import { useProjectContext } from "@/context/ProjectContext";
 import { openUserProject, type UserProject } from "@/services/projects";
 import { restoreProjectState, savedStateNeedsRecompute } from "@/services/project-state";
+import EsperaProceso from "./EsperaProceso";
+import { formatearPeso } from "@/core/espera";
+import {
+  medidaSospechosa,
+  medidasDelEdificio,
+  NOMBRE_UNIDAD,
+  textoMedidasEdificio,
+  textoMedidasMaqueta,
+  unidadDetectada,
+} from "@/core/medidas-modelo";
 
 // El demo es la casa que se cortó en láser y encajó entera en el primer armado real
 // (escala 1:50, MDF de 3 mm). Ver public/demo/README.md.
@@ -17,6 +27,73 @@ const DEMO_NOMBRE = "casa_moderna.obj";
 // La casa está pensada para 1:50: ahí verifica 31/31. A 1:100 (el valor por omisión
 // del selector) marca 2 uniones que no arman, así que el demo fija su escala.
 const DEMO_ESCALA = 50;
+
+/**
+ * Nombre de archivo que puede pasar de renglón sólo después de "_", "-" o "."
+ * (antes se cortaba en cualquier letra: "casa_techo_inclin|ado.obj").
+ */
+function nombreCortable(nombre: string) {
+  return nombre.split(/(?<=[_\-.])/).map((parte, i) => (
+    <span key={i}>
+      {parte}
+      <wbr />
+    </span>
+  ));
+}
+
+/** Escalas de maqueta a la vista; el resto, en "Otra". */
+const ESCALAS_PRINCIPALES = [50, 100] as const;
+const ESCALAS_OTRAS = [20, 25, 75] as const;
+
+/**
+ * Escala de la MAQUETA (lista de arreglos B1). Es el mismo valor que el selector
+ * "Escala" de Planchas (`scale` del proyecto → `scale_denom` en todos los pedidos).
+ * La unidad en que se dibujó el modelo NO se elige: el backend la deduce sola.
+ */
+export function SelectorEscalaMaqueta({
+  value,
+  onChange,
+  disabled = false,
+}: {
+  value: number;
+  onChange: (escala: number) => void;
+  disabled?: boolean;
+}) {
+  const esOtra = !(ESCALAS_PRINCIPALES as readonly number[]).includes(value);
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Escala de la maqueta">
+      {ESCALAS_PRINCIPALES.map((e) => (
+        <button
+          key={e}
+          type="button"
+          disabled={disabled}
+          aria-pressed={value === e}
+          onClick={() => onChange(e)}
+          className={`btn btn-sm rounded-lg min-w-20 ${value === e ? "btn-primary" : "btn-outline border-base-300"}`}
+        >
+          1:{e}
+        </button>
+      ))}
+      <select
+        aria-label="Otra escala"
+        disabled={disabled}
+        className={`select select-bordered select-sm w-28 bg-base-100 ${esOtra ? "select-primary" : ""}`}
+        value={esOtra ? value : ""}
+        onChange={(ev) => {
+          const n = Number(ev.target.value);
+          if (n > 0) onChange(n);
+        }}
+      >
+        <option value="">Otra…</option>
+        {ESCALAS_OTRAS.map((e) => (
+          <option key={e} value={e}>
+            1:{e}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
 
 export default function UploadForm() {
   const router = useRouter();
@@ -40,6 +117,14 @@ export default function UploadForm() {
   } = useProjectContext();
 
   const [isParsing, setIsParsing] = useState(false);
+  /**
+   * Inicio de la espera y en qué etapa está. Después de procesar, la espera sigue
+   * hasta que se abre la revisión: antes, el formulario volvía a aparecer unos
+   * segundos con "Proyecto en curso" y parecía que la subida había fallado (B11).
+   */
+  const [espera, setEspera] = useState<{ desde: number; etapa: "procesando" | "abriendo" } | null>(null);
+  /** Con un proyecto cargado, el formulario de subida queda escondido hasta pedirlo. */
+  const [quiereReemplazar, setQuiereReemplazar] = useState(false);
   const [openingProjectId, setOpeningProjectId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [dragActive, setDragActive] = useState(false);
@@ -97,13 +182,23 @@ export default function UploadForm() {
   );
 
   const handleContinueProject = useCallback(() => {
+    // Reacción inmediata al clic: la pantalla siguiente tarda en cargar (B6).
+    setEspera({ desde: Date.now(), etapa: "abriendo" });
     if (nestingData) router.push("/nesting");
     else router.push("/review");
   }, [nestingData, router]);
 
+  /** Lo que el usuario puede reconocer de su modelo: medidas y unidad leída. */
+  const medidas = useMemo(
+    () => (hasActiveProject ? medidasDelEdificio(phase1Result?.faces, phase1Result?.appliedAxis) : null),
+    [hasActiveProject, phase1Result],
+  );
+  const unidad = useMemo(() => unidadDetectada(phase1Result?.warnings), [phase1Result]);
+
   const handleLoadDemo = async () => {
     setError("");
     setIsParsing(true);
+    setEspera({ desde: Date.now(), etapa: "procesando" });
     try {
       const res = await fetch("/demo/demo.obj");
       if (!res.ok) {
@@ -122,13 +217,14 @@ export default function UploadForm() {
       setPhase1Result(backendRes.topology);
       setPreviewObj(backendRes.preview_obj);
 
+      setEspera((e) => (e ? { ...e, etapa: "abriendo" } : e));
       router.push("/review");
     } catch (err: unknown) {
       setError(
         err instanceof Error ? err.message : "Error al procesar el demo en el servidor.",
       );
-    } finally {
       setIsParsing(false);
+      setEspera(null);
     }
   };
 
@@ -144,6 +240,7 @@ export default function UploadForm() {
     }
 
     setIsParsing(true);
+    setEspera({ desde: Date.now(), etapa: "procesando" });
     setError("");
 
     try {
@@ -158,13 +255,24 @@ export default function UploadForm() {
       setPhase1Result(backendRes.topology);
       setPreviewObj(backendRes.preview_obj);
 
+      // E2: si la medida da absurda (otra unidad), no se sigue de largo: queda la
+      // tarjeta del modelo cargado con el aviso, y el usuario decide.
+      const m = medidasDelEdificio(backendRes.topology.faces, backendRes.topology.appliedAxis);
+      if (m && medidaSospechosa(m, unidadDetectada(backendRes.topology.warnings))) {
+        setIsParsing(false);
+        setEspera(null);
+        return;
+      }
+
+      // Se queda en la espera hasta que la revisión reemplace esta pantalla.
+      setEspera((e) => (e ? { ...e, etapa: "abriendo" } : e));
       router.push("/review");
     } catch (err: unknown) {
       setError(
         err instanceof Error ? err.message : "Error desconocido al procesar en el servidor.",
       );
-    } finally {
       setIsParsing(false);
+      setEspera(null);
     }
   };
 
@@ -252,67 +360,121 @@ export default function UploadForm() {
     [fileId, resetProject, clearFileInput],
   );
 
-  if (isParsing) {
+  if (espera) {
+    const abriendo = espera.etapa === "abriendo";
     return (
       <div className="card bg-base-100 shadow-2xl border border-base-200 w-full">
-        <div className="card-body items-center justify-center py-20 gap-4">
-          <span className="loading loading-spinner loading-lg text-primary" />
-          <p className="font-medium text-base-content/80">
-            Procesando geometría en el servidor...
-          </p>
+        <div className="card-body items-center justify-center py-16 px-6">
+          <EsperaProceso
+            desde={espera.desde}
+            titulo={abriendo ? "Modelo cargado. Abriendo la revisión…" : "Subiendo y procesando tu modelo…"}
+            detalle={
+              abriendo
+                ? nestingData
+                  ? "Preparando la pantalla de planchas."
+                  : `${medidas ? `Tu edificio mide ${textoMedidasEdificio(medidas)}; a 1:${scale}, la maqueta, unos ${textoMedidasMaqueta(medidas, scale)}. ` : ""}Preparando el visor 3D; después se calcula el instructivo de armado.`
+                : "Leemos el archivo, separamos muros, losas y lo que no se corta, y preparamos el visor 3D."
+            }
+            medida={
+              phase1Result
+                ? { superficies: phase1Result.preSplitFaceCount || phase1Result.faces.length }
+                : { bytes: file?.size }
+            }
+            frases={
+              abriendo
+                ? {
+                    chico: "Suele tardar unos segundos; a veces, hasta medio minuto.",
+                    mediano: "Suele tardar unos segundos; a veces, hasta medio minuto.",
+                    grande: "Con modelos grandes puede tardar hasta un minuto.",
+                  }
+                : undefined
+            }
+          />
         </div>
       </div>
     );
   }
 
+  const mostrarFormulario = !hasActiveProject || quiereReemplazar;
+
   return (
     <>
       {hasActiveProject && (
-        <div className="card bg-base-100 shadow-lg border border-primary/20 w-full mb-4">
+        <div className="card bg-base-100 shadow-lg border border-success/30 w-full mb-4" data-testid="proyecto-cargado">
           <div className="card-body p-5 md:p-6 gap-4">
             <div className="flex items-start gap-3">
-              <div className="flex items-center justify-center w-11 h-11 rounded-xl bg-primary/10 text-primary shrink-0">
-                <FileBox size={22} />
+              <div className="flex items-center justify-center w-11 h-11 rounded-xl bg-success/15 text-success shrink-0">
+                <CheckCircle2 size={22} />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-primary/80 mb-0.5">
-                  Proyecto en curso
-                </p>
-                <p className="font-semibold text-base-content truncate">{displayName}</p>
-                <p className="text-xs text-base-content/50 mt-1">
-                  {phase1Result?.groups.length ?? 0} componentes detectados
-                  {nestingData ? " · planchas configuradas" : " · pendiente de revisión"}
-                </p>
+                <p className="font-semibold text-base-content">Tu modelo ya está cargado</p>
+                <p className="text-sm text-base-content/70 truncate" title={displayName}>{displayName}</p>
+                {medidas && (
+                  <p className="text-xs text-base-content/60 mt-1.5 leading-relaxed">
+                    El edificio mide {textoMedidasEdificio(medidas)} (lo leímos {NOMBRE_UNIDAD[unidad]}).
+                    {" "}A 1:{scale}, la maqueta mide unos {textoMedidasMaqueta(medidas, scale)}.
+                  </p>
+                )}
+                {medidas && medidaSospechosa(medidas, unidad) && (
+                  <p className="text-xs text-warning mt-1.5 leading-relaxed" data-testid="medida-sospechosa">
+                    ¿Puede ser que tu modelo esté en otra unidad? Esa medida no parece la de un
+                    edificio. Revisá en tu programa en qué unidad lo exportaste antes de seguir.
+                  </p>
+                )}
               </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2">
+            {!nestingData && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span className="text-sm font-semibold text-base-content/80">Escala de la maqueta</span>
+                <SelectorEscalaMaqueta value={scale} onChange={setScale} />
+              </div>
+            )}
+            <div>
+              <p className="text-xs text-base-content/55 mb-2">
+                {nestingData
+                  ? "Siguiente paso: revisar las planchas y descargar."
+                  : "Siguiente paso: revisar que la maqueta arme."}
+              </p>
               <button
                 type="button"
-                className="btn btn-primary flex-1 rounded-xl gap-2"
+                className="btn btn-primary w-full rounded-xl gap-2"
                 onClick={handleContinueProject}
               >
                 Continuar
                 <ArrowRight size={16} />
               </button>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs">
+              {!quiereReemplazar && (
+                <button
+                  type="button"
+                  className="link link-hover text-base-content/55 inline-flex items-center gap-1"
+                  onClick={() => setQuiereReemplazar(true)}
+                >
+                  <RotateCcw size={12} />
+                  Subir otro archivo (reemplaza este)
+                </button>
+              )}
               <button
                 type="button"
-                className="btn btn-outline flex-1 rounded-xl gap-2 border-base-300"
+                className="link link-hover text-base-content/55 inline-flex items-center gap-1"
                 onClick={handleStartNewProject}
               >
-                <Trash2 size={16} />
-                Nuevo proyecto
+                <Trash2 size={12} />
+                Empezar de cero
               </button>
             </div>
           </div>
         </div>
       )}
 
+      {mostrarFormulario && (
       <div className="card bg-base-100 shadow-2xl border border-base-200 w-full relative">
         <div className="card-body p-6 md:p-8">
           {hasActiveProject && (
             <div className="flex items-center gap-2 mb-4 text-xs text-base-content/50">
-              <RotateCcw size={14} />
-              <span>Subí otro archivo para reemplazar el proyecto actual</span>
+              <Upload size={14} />
+              <span>El archivo nuevo reemplaza al modelo cargado.</span>
             </div>
           )}
           {/* Drop zone */}
@@ -343,8 +505,8 @@ export default function UploadForm() {
               <div className="flex items-center gap-4 text-left p-4 bg-base-200 rounded-xl">
                 <span className="text-4xl">&#x1F4C4;</span>
                 <div>
-                  <p className="font-bold text-base-content break-all">{file.name}</p>
-                  <p className="text-sm text-base-content/60">{(file.size / 1e6).toFixed(1)} MB</p>
+                  <p className="font-bold text-base-content break-words">{nombreCortable(file.name)}</p>
+                  <p className="text-sm text-base-content/60">{formatearPeso(file.size)}</p>
                 </div>
               </div>
             ) : (
@@ -374,23 +536,25 @@ export default function UploadForm() {
             )}
           </div>
 
-          {/* Escala — campo compacto, parte del mismo paso de subida */}
-          <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <label className="text-sm font-semibold text-base-content/80">Escala de importación</label>
-            <select
-              className="select select-bordered select-sm w-28 bg-base-100"
-              value={scale}
-              onChange={(e) => setScale(Number(e.target.value))}
-            >
-              <option value={20}>1:20</option>
-              <option value={25}>1:25</option>
-              <option value={50}>1:50</option>
-              <option value={75}>1:75</option>
-              <option value={100}>1:100</option>
-            </select>
-            <p className="text-xs text-base-content/55 leading-relaxed w-full">
-              Ej: si tu modelo está dibujado en centímetros, elegí 1:100.
-            </p>
+          {/* Escala de la MAQUETA (B1). La unidad del modelo no se pregunta: se deduce. */}
+          <div className="mt-6 space-y-4">
+            <div>
+              <p className="text-sm font-semibold text-base-content/85">¿A qué escala querés la maqueta?</p>
+              <div className="mt-2">
+                <SelectorEscalaMaqueta value={scale} onChange={setScale} />
+              </div>
+              <p className="text-xs text-base-content/55 mt-1.5 leading-relaxed">
+                1:{scale} = la maqueta es {scale} veces más chica que el edificio. La podés cambiar
+                después, en Planchas.
+              </p>
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-base-content/85">¿En qué unidad dibujaste el modelo?</p>
+              <p className="text-xs text-base-content/55 mt-1 leading-relaxed">
+                No hace falta elegirla: la detectamos sola (metros, centímetros o milímetros). Al terminar
+                de subirlo te mostramos cuánto mide el edificio, para que confirmes que se leyó bien.
+              </p>
+            </div>
           </div>
 
           {error && (
@@ -411,6 +575,7 @@ export default function UploadForm() {
           </div>
         </div>
       </div>
+      )}
 
       <SavedProjectsPicker
         onOpenProject={handleOpenSavedProject}
@@ -419,7 +584,7 @@ export default function UploadForm() {
         disabled={isParsing}
       />
 
-      <DemoButton onClick={handleLoadDemo} />
+      {!hasActiveProject && <DemoButton onClick={handleLoadDemo} />}
     </>
   );
 }

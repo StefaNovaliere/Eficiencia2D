@@ -1,0 +1,182 @@
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+
+// ── Mocks: router, sesión, pedidos y proyecto ────────────────────────────────
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("@/context/AuthContext", () => ({
+  useAuth: () => ({ token: null, isAuthenticated: false, isLoadingAuth: false }),
+}));
+vi.mock("@/components/SavedProjectsPicker", () => ({ default: () => null }));
+
+const uploadModelFile = vi.fn();
+vi.mock("@/services/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/services/api")>();
+  return { ...actual, uploadModelFile: (...a: unknown[]) => uploadModelFile(...a) };
+});
+
+type Ctx = Record<string, unknown>;
+let ctx: Ctx;
+vi.mock("@/context/ProjectContext", () => ({ useProjectContext: () => ctx }));
+
+import UploadForm from "@/components/UploadForm";
+
+const PHASE1 = {
+  faces: [
+    { vertices: [{ x: 0, y: 0, z: 0 }, { x: 12, y: 6, z: 8 }], normal: { x: 0, y: 1, z: 0 }, innerLoops: [] },
+  ],
+  appliedAxis: "Y",
+  groups: new Array(232).fill({}),
+  warnings: ["OBJ escalado x0.01 (heurística de unidades a metros)."],
+  preSplitFaceCount: 746,
+  stem: "casa",
+};
+
+/** Contexto mínimo con estado real para `scale` y `file`. */
+function Harness({ initial }: { initial: Ctx }) {
+  const [scale, setScale] = useState(100);
+  const [file, setFile] = useState<File | null>(null);
+  ctx = {
+    file,
+    setFile,
+    projectFileName: null,
+    setProjectFileName: vi.fn(),
+    scale,
+    setScale,
+    setFileId: vi.fn(),
+    setPreviewObj: vi.fn(),
+    setPhase1Result: vi.fn(),
+    phase1Result: null,
+    fileId: null,
+    nestingData: null,
+    resetProject: vi.fn(),
+    isLoadingSession: false,
+    applyRestoredState: vi.fn(),
+    ...initial,
+  };
+  return <UploadForm />;
+}
+
+beforeEach(() => {
+  cleanup();
+  push.mockReset();
+  uploadModelFile.mockReset();
+});
+
+describe("Subir: escala de la maqueta y unidad (B1)", () => {
+  it("pregunta la escala de la MAQUETA con 1:50 y 1:100 a la vista, y no pide la unidad", () => {
+    render(<Harness initial={{}} />);
+    expect(screen.queryByText(/Escala de importación/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/dibujado en centímetros, elegí/)).not.toBeInTheDocument();
+    expect(screen.getByText("¿A qué escala querés la maqueta?")).toBeInTheDocument();
+    expect(screen.getByText("¿En qué unidad dibujaste el modelo?")).toBeInTheDocument();
+    expect(screen.getByText(/la detectamos sola/)).toBeInTheDocument();
+
+    const b50 = screen.getByRole("button", { name: "1:50" });
+    const b100 = screen.getByRole("button", { name: "1:100" });
+    expect(b100).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(b50);
+    expect(b50).toHaveAttribute("aria-pressed", "true");
+    expect(ctx.scale).toBe(50);
+
+    fireEvent.change(screen.getByLabelText("Otra escala"), { target: { value: "25" } });
+    expect(ctx.scale).toBe(25);
+    expect(screen.getByRole("button", { name: "1:50" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("muestra el peso en KB, no '0.0 MB'", () => {
+    render(<Harness initial={{}} />);
+    const f = new File(["x".repeat(31_092)], "casa.obj", { type: "text/plain" });
+    fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } });
+    expect(screen.getByText("31 KB")).toBeInTheDocument();
+    expect(screen.queryByText(/0\.0 MB/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Subir: medida de control (E2)", () => {
+  it("si el modelo da diminuto, pregunta si está en otra unidad", () => {
+    const chico = {
+      ...PHASE1,
+      warnings: [],
+      faces: [{ vertices: [{ x: 0, y: 0, z: 0 }, { x: 0.04, y: 0.02, z: 0.03 }], normal: { x: 0, y: 1, z: 0 }, innerLoops: [] }],
+    };
+    render(<Harness initial={{ phase1Result: chico, fileId: "f1", projectFileName: "casa.obj" }} />);
+    expect(screen.getByTestId("medida-sospechosa")).toHaveTextContent("¿Puede ser que tu modelo esté en otra unidad?");
+  });
+
+  it("al subir un modelo con medida absurda no pasa solo a la revisión", async () => {
+    const chico = {
+      ...PHASE1,
+      warnings: [],
+      faces: [{ vertices: [{ x: 0, y: 0, z: 0 }, { x: 0.04, y: 0.02, z: 0.03 }], normal: { x: 0, y: 1, z: 0 }, innerLoops: [] }],
+    };
+    uploadModelFile.mockResolvedValue({ file_id: "f1", topology: chico, preview_obj: "" });
+    render(<Harness initial={{}} />);
+    const f = new File(["v 0 0 0"], "casa.obj", { type: "text/plain" });
+    fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
+    });
+    expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe("Subir: espera y paso siguiente (B6, B11)", () => {
+  it("reacciona al clic y NO vuelve a mostrar el formulario después de procesar", async () => {
+    let resolver: (v: unknown) => void = () => {};
+    uploadModelFile.mockReturnValue(new Promise((r) => (resolver = r)));
+    render(<Harness initial={{}} />);
+    const f = new File(["v 0 0 0"], "casa.obj", { type: "text/plain" });
+    fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } });
+    fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
+
+    expect(screen.getByRole("status")).toHaveTextContent("Subiendo y procesando tu modelo");
+    expect(screen.getByTestId("espera-tiempo")).toBeInTheDocument();
+
+    await act(async () => {
+      resolver({ file_id: "f1", topology: PHASE1, preview_obj: "", nombre: "casa.obj" });
+    });
+    expect(push).toHaveBeenCalledWith("/review");
+    // Sigue la espera hasta que la revisión reemplaza la pantalla: sin formulario.
+    expect(screen.getByRole("status")).toHaveTextContent("Modelo cargado. Abriendo la revisión");
+    expect(screen.queryByText("¿A qué escala querés la maqueta?")).not.toBeInTheDocument();
+  });
+
+  it("si falla, vuelve el formulario con el error", async () => {
+    uploadModelFile.mockRejectedValue(new Error("No se pudo conectar al servidor."));
+    render(<Harness initial={{}} />);
+    const f = new File(["v 0 0 0"], "casa.obj", { type: "text/plain" });
+    fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
+    });
+    expect(screen.getByText("No se pudo conectar al servidor.")).toBeInTheDocument();
+    expect(screen.getByText("¿A qué escala querés la maqueta?")).toBeInTheDocument();
+  });
+
+  it("con un modelo cargado: lo confirma, un solo 'Continuar' y reemplazar como opción chica", () => {
+    render(
+      <Harness initial={{ phase1Result: PHASE1, fileId: "f1", projectFileName: "casa.obj" }} />,
+    );
+    const card = screen.getByTestId("proyecto-cargado");
+    expect(card).toHaveTextContent("Tu modelo ya está cargado");
+    expect(card).toHaveTextContent("12 × 8 m de planta y 6 m de alto");
+    expect(card).toHaveTextContent("en centímetros");
+    expect(card).toHaveTextContent("A 1:100, la maqueta mide unos 12 × 8 cm de planta y 6 cm de alto");
+    expect(screen.queryByTestId("medida-sospechosa")).not.toBeInTheDocument();
+    // B5: nada de "componentes".
+    expect(document.body.textContent).not.toMatch(/componentes/i);
+    // Un único botón principal; el formulario de subida no está a la vista.
+    expect(screen.getAllByRole("button", { name: /^Continuar/ })).toHaveLength(1);
+    expect(screen.queryByText("¿A qué escala querés la maqueta?")).not.toBeInTheDocument();
+    expect(screen.queryByText(/modelo de ejemplo/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Subir otro archivo/ }));
+    expect(screen.getByText("El archivo nuevo reemplaza al modelo cargado.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /^Continuar/ })[0]);
+    expect(push).toHaveBeenCalledWith("/review");
+    expect(screen.getByRole("status")).toHaveTextContent("Abriendo la revisión");
+  });
+});
