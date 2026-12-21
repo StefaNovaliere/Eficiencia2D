@@ -64,7 +64,7 @@ export default function CameraNavigationSelect({
   variant = "settings",
   className = "",
 }: CameraNavigationSelectProps) {
-  const { navigationStyle, handleChange, isSaving } = useCameraNavigation();
+  const { navigationStyle, handleChange, isSaving, navegacionPorOrigen } = useCameraNavigation();
   const [open, setOpen] = useState(false);
 
   const activePreset = CAMERA_NAVIGATION_PRESETS[navigationStyle];
@@ -91,7 +91,9 @@ export default function CameraNavigationSelect({
           className={triggerClass}
           aria-haspopup="listbox"
           aria-expanded={open}
-          aria-label={`Navegación del mouse en el visor: ${activePreset.label}`}
+          aria-label={`Navegación del mouse en el visor: ${activePreset.label}${
+            navegacionPorOrigen ? " · por tu programa de origen" : ""
+          }`}
           title="Cómo se mueve la cámara con el mouse (girar, desplazar, acercar)"
           onClick={() => setOpen((v) => !v)}
           onBlur={(e) => {
@@ -101,10 +103,21 @@ export default function CameraNavigationSelect({
           }}
         >
           <Rotate3d size={isToolbar ? 15 : 16} className="shrink-0 opacity-80" />
-          <span className={isToolbar ? "hidden md:inline text-sm" : "text-sm"}>
-            {/* Sin el rótulo, "Blender" abajo a la izquierda no decía qué era (D). */}
-            {isToolbar && <span className="text-base-content/50 mr-1">Navegación:</span>}
-            {activePreset.label}
+          <span
+            className={`${isToolbar ? "hidden md:inline-flex text-sm" : "inline-flex text-sm"} flex-col items-start leading-tight whitespace-nowrap`}
+          >
+            <span>
+              {/* Sin el rótulo, "Blender" abajo a la izquierda no decía qué era (D). */}
+              {isToolbar && <span className="text-base-content/50 mr-1">Navegación:</span>}
+              {activePreset.label}
+              {navegacionPorOrigen && <span className="text-base-content/50"> ·</span>}
+            </span>
+            {/* Segundo renglón chico: en la barra de abajo no entra en uno. */}
+            {navegacionPorOrigen && (
+              <span className="text-[10px] text-base-content/50" data-testid="navegacion-por-origen">
+                por tu programa de origen
+              </span>
+            )}
           </span>
           <ChevronDown size={14} className="opacity-60 shrink-0" />
         </button>
@@ -115,6 +128,11 @@ export default function CameraNavigationSelect({
           aria-label="Estilos de navegación"
           className="dropdown-content menu z-[70] mt-1.5 w-72 rounded-2xl border border-base-300/60 bg-base-100/98 p-1.5 shadow-xl backdrop-blur-md"
         >
+          {navegacionPorOrigen && (
+            <li className="menu-title px-3 pt-1.5 pb-1 text-[11px] font-normal text-base-content/60 leading-snug">
+              Elegido porque tu modelo viene de {navegacionPorOrigen.nombre}. Si elegís otro, queda el tuyo.
+            </li>
+          )}
           {CAMERA_NAVIGATION_STYLES.map((style) => {
             const preset = CAMERA_NAVIGATION_PRESETS[style];
             const selected = style === navigationStyle;
