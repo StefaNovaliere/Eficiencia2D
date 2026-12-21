@@ -1496,6 +1496,37 @@ export function mismoNudo(v: Verificacion, grupos: number[]): NudoVerificacion |
   return v.nudos.find((n) => claveGrupos(n.grupos) === k) ?? null;
 }
 
+/**
+ * §6.12: lo que abre la revisión cuando llega con `?nudo=<grupos>` (un error
+ * tocado en la plancha). En orden: el nudo con esos grupos; un problema sin
+ * nudo con esos grupos; el nudo más chico que los contiene a todos (el reporte
+ * se recalculó y el lugar ganó una pieza); y, con un solo grupo, su pieza.
+ * `null` si nada coincide: no se elige un lugar parecido.
+ */
+export function lugarDeGrupos(
+  v: Verificacion,
+  grupos: number[],
+  etiquetaDeGrupo?: (g: number) => string | null | undefined,
+): { clave: string } | { pieza: string } | null {
+  const gs = [...new Set(grupos)].filter((g) => Number.isInteger(g));
+  if (gs.length === 0) return null;
+  const exacto = mismoNudo(v, gs);
+  if (exacto) return { clave: claveNudo(exacto.id) };
+  const k = claveGrupos(gs);
+  const problema = problemasSinNudo(v).find((p) => p.grupos.length > 0 && claveGrupos(p.grupos) === k);
+  if (problema) return { clave: claveProblema(problema.id) };
+  const contiene = v.nudos
+    .filter((n) => gs.every((g) => n.grupos.includes(g)))
+    .sort((a, b) => a.grupos.length - b.grupos.length)[0];
+  if (contiene && gs.length > 1) return { clave: claveNudo(contiene.id) };
+  if (gs.length === 1) {
+    for (const [etiqueta, p] of v.piezas) if (p.grupo === gs[0]) return { pieza: etiqueta };
+    const etiqueta = etiquetaDeGrupo?.(gs[0]);
+    if (etiqueta) return { pieza: etiqueta };
+  }
+  return null;
+}
+
 /** Grupos de lo seleccionado (un nudo, un hueco, un faltante, una escalera), para volver a encontrarlo en otro reporte. */
 export function gruposDeClave(v: Verificacion | null | undefined, clave: string | null): number[] | null {
   if (!v || !clave) return null;

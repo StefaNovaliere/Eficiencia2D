@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import VerificacionPanel, { TextoConDetalle } from "@/components/VerificacionPanel";
-import { claveHueco, claveNudo, parseVerificacion, type Verificacion } from "@/core/verificacion";
+import { claveHueco, claveNudo, lugarDeGrupos, parseVerificacion, type Verificacion } from "@/core/verificacion";
 import {
   fraseCorta,
   huecosSinRepetir,
@@ -178,5 +178,23 @@ describe("después de una acción (A5, B8)", () => {
     expect(textoEscalaRecalculada(50, 3, 2, 2)).toBe(
       "Recalculado a 1:50: la placa de 3 mm equivale a 15 cm de edificio.",
     );
+  });
+});
+
+describe("«Ver en 3D» desde Planchas (§6.12): qué lugar abre la revisión", () => {
+  it("el nudo exacto; en otro orden, igual", () => {
+    expect(lugarDeGrupos(entrega(), [93, 59])).toEqual({ clave: "n:0" });
+    expect(lugarDeGrupos(entrega(), [59, 93])).toEqual({ clave: "n:0" });
+  });
+
+  it("una pieza sola (error sin nudo): elige la pieza", () => {
+    expect(lugarDeGrupos(entrega(), [100])).toEqual({ pieza: "A3" });
+    // Un grupo absorbido: lo resuelve quien conoce las piezas del corte.
+    expect(lugarDeGrupos(entrega(), [9999], (g) => (g === 9999 ? "A7" : null))).toEqual({ pieza: "A7" });
+  });
+
+  it("nada coincide: no elige un lugar parecido", () => {
+    expect(lugarDeGrupos(entrega(), [12345, 67890])).toBeNull();
+    expect(lugarDeGrupos(entrega(), [])).toBeNull();
   });
 });

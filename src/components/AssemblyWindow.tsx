@@ -51,6 +51,7 @@ import {
   claveNudo,
   aberturasCerradasSinPedir,
   esAvisoAberturasCerradas,
+  lugarDeGrupos,
   focoDe,
   focoDePieza,
   gruposDeClave,
@@ -870,9 +871,22 @@ export default function AssemblyWindow({
   const nudoInicialUsado = useRef(false);
   useEffect(() => {
     if (nudoInicialUsado.current || !nudoInicial || !verificacion) return;
+    // Si la persona ya eligió otra cosa, no se le cambia.
+    if (seleccion != null || selectedPanelId != null) {
+      nudoInicialUsado.current = true;
+      return;
+    }
+    const lugar = lugarDeGrupos(verificacion, nudoInicial, (g) => {
+      const dueño = nestingData?.absorbedGroups?.get(g) ?? g;
+      return phase1Corte.panelIdByGroup?.[dueño];
+    });
+    // Sin coincidencia se espera el próximo reporte (el primero puede ser el
+    // guardado, de antes de recalcular): no se elige un lugar parecido.
+    if (!lugar) return;
     nudoInicialUsado.current = true;
-    const nudo = mismoNudo(verificacion, nudoInicial);
-    if (nudo) seleccionar(claveNudo(nudo.id));
+    if ("clave" in lugar) seleccionar(lugar.clave);
+    else handleSelectPanel(lugar.pieza);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nudoInicial, verificacion, seleccionar]);
   // Un nudo o un hueco se vuelve a encontrar por sus grupos (§2.2, §2.6).
   useEffect(() => {
