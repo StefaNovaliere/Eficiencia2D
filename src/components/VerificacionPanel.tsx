@@ -56,6 +56,7 @@ import { MOTIVOS_EDICION, type EdicionDeBorde } from "@/core/ediciones-borde";
 import {
   TEXTO_MARCA,
   avisoImpide,
+  comaDecimal,
   fraseCorta,
   hayCorrecciones,
   huecosSinRepetir,
@@ -672,7 +673,7 @@ export default function VerificacionPanel({
                 item.colorIcono ?? (item.estado ? ESTADO_TEXTO[item.estado] : "text-info")
               }`}
             />
-            <span className="flex-1 text-xs leading-snug text-base-content/90">{item.titulo}</span>
+            <span className="flex-1 text-xs leading-snug text-base-content/90">{comaDecimal(item.titulo)}</span>
             {medida && (
               <span
                 className="text-[10px] tabular-nums text-base-content/45 shrink-0"
@@ -708,7 +709,7 @@ export default function VerificacionPanel({
           className="link link-hover text-amber-600 dark:text-amber-400"
           onClick={() => onSeleccionar?.(claveAvisoModelo(a.id))}
         >
-          {a.titulo}
+          {comaDecimal(a.titulo)}
         </button>
       </p>
     );
@@ -742,7 +743,7 @@ export default function VerificacionPanel({
       {n.detalle && <DetalleNudoSvg detalle={n.detalle} escala={verificacion.escala} />}
       {vinculoAviso(n.avisoDelModelo)}
       {n.avisoDelModelo == null && n.quienTexto && (
-        <p className="text-[11px] leading-snug text-base-content/75">{n.quienTexto}</p>
+        <p className="text-[11px] leading-snug text-base-content/75">{comaDecimal(n.quienTexto)}</p>
       )}
       {editadasAMano(n.piezas)}
       {nombresDePiezas(n.piezas)}
@@ -761,7 +762,7 @@ export default function VerificacionPanel({
   const fichaHueco = (h: HuecoVerificacion) => (
     <>
       {vinculoAviso(h.avisoDelModelo)}
-      <p className="text-[11px] leading-snug text-base-content/80">{h.texto}</p>
+      <p className="text-[11px] leading-snug text-base-content/80">{comaDecimal(h.texto)}</p>
       <p className="text-[11px] leading-snug text-base-content/65">{h.pregunta}</p>
     </>
   );
@@ -770,7 +771,7 @@ export default function VerificacionPanel({
     <>
       {vinculoAviso(p.avisoDelModelo)}
       {(p.quienTexto || p.detalle) && (
-        <p className="text-[11px] leading-snug text-base-content/75">{p.quienTexto ?? p.detalle}</p>
+        <p className="text-[11px] leading-snug text-base-content/75">{comaDecimal(p.quienTexto ?? p.detalle)}</p>
       )}
       {p.detalle && p.quienTexto && (
         <p className="text-[11px] leading-snug text-base-content/45">{p.detalle}</p>
@@ -1012,7 +1013,7 @@ export default function VerificacionPanel({
                           }`}
                         />
                         <span className="flex-1 text-xs leading-snug text-base-content/90">
-                          {a.titulo}
+                          {comaDecimal(a.titulo)}
                         </span>
                         {/* El rótulo sale del `estado` (el que decide el veredicto): así no
                             dice "impide" en una maqueta que el encabezado da por armable. */}
@@ -1303,11 +1304,11 @@ export default function VerificacionPanel({
                                 : "text-base-content/60 hover:bg-base-100/70"
                             }`}
                           >
-                            {t.titulo}
+                            {comaDecimal(t.titulo)}
                           </button>
                         ) : (
                           <span className="block px-1.5 py-1 text-[11px] leading-snug text-base-content/55">
-                            {t.titulo}
+                            {comaDecimal(t.titulo)}
                           </span>
                         )}
                       </li>

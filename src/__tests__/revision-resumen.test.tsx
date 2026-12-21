@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import VerificacionPanel, { TextoConDetalle } from "@/components/VerificacionPanel";
 import { claveHueco, claveNudo, lugarDeGrupos, parseVerificacion, type Verificacion } from "@/core/verificacion";
 import {
+  comaDecimal,
   fraseCorta,
   huecosSinRepetir,
   listaDeCorrecciones,
@@ -89,9 +90,7 @@ describe("correcciones del modelo (A7, B3)", () => {
     expect(txt).toMatch(/Losa_Techo no es horizontal/);
     expect(txt).toMatch(/Objeto\(s\) del modelo: Losa_Techo/);
     expect(txt).toMatch(/Medida: 6 cm · 0,45°/);
-    // El título va tal cual lo manda el backend (este fixture es de antes de
-    // §7.7, con punto); la medida del front, con coma.
-    expect(txt).toMatch(/En la maqueta: A1 · B1: no llegan a tocarse \(1\.5 mm\) — 7,3 cm de edificio/);
+    expect(txt).toMatch(/En la maqueta: A1 · B1: no llegan a tocarse \(1,5 mm\) — 7,3 cm de edificio/);
     // Los huecos que explica un aviso no se repiten aparte.
     expect(txt).not.toMatch(/HUECOS QUE QUEDAN/);
   });
@@ -150,9 +149,11 @@ describe("textos (B2, B9, E3)", () => {
     expect(screen.getByText("Pared - Sur #2 junto con Pared - Norte #101")).toBeTruthy();
   });
 
-  it("E3: los textos del backend no se tocan (ya vienen con coma; los nombres de objetos quedan igual)", () => {
-    const { corta } = fraseCorta("Muro_1.5 no llega a Muro_Sur: le faltan 1,5 cm");
-    expect(corta).toBe("Muro_1.5 no llega a Muro_Sur: le faltan 1,5 cm");
+  it("E3: coma decimal sólo en medidas (backend anterior); los nombres de objetos no cambian", () => {
+    expect(comaDecimal("A1 · B1: no llegan a tocarse (1.5 mm)")).toBe("A1 · B1: no llegan a tocarse (1,5 mm)");
+    expect(comaDecimal("inclinada 0.45° · 2.05 m × 12 cm")).toBe("inclinada 0,45° · 2,05 m × 12 cm");
+    expect(comaDecimal("Muro_1.5 no llega a Box.001: le faltan 1,5 cm")).toBe("Muro_1.5 no llega a Box.001: le faltan 1,5 cm");
+    expect(comaDecimal("Pared #201")).toBe("Pared #201");
   });
 
   it("la medida de la pieza en la maqueta y en el edificio", () => {

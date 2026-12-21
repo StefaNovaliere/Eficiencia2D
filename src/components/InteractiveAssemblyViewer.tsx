@@ -1,5 +1,6 @@
 "use client";
 
+import { comaDecimal } from "@/core/revision-resumen";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Grid, Line, OrbitControls } from "@react-three/drei";
@@ -1522,7 +1523,7 @@ export default function InteractiveAssemblyViewer({
                 {rotuloDeLugar(problemaActivo)}
               </p>
               <h2 className="text-xs sm:text-sm font-bold text-base-content leading-tight line-clamp-2">
-                {problemaActivo.titulo}
+                {comaDecimal(problemaActivo.titulo)}
               </h2>
               {problemaActivo.piezas.length > 0 && !problemaActivo.clave.startsWith("pz:") && (
                 <p className="hidden sm:block text-xs text-base-content/60 mt-0.5 leading-snug">

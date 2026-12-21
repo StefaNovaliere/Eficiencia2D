@@ -170,7 +170,7 @@ export const SEPARADOR_DETALLE = "\nDetalle: ";
  * backend va entero al detalle.
  */
 export function fraseCorta(texto: string, largo = 140): { corta: string; detalle: string | null } {
-  const t = texto.trim();
+  const t = comaDecimal(texto).trim();
   // §7.7: el backend separa la lista larga con un separador estable. Con él,
   // se parte ahí (sin adivinar), aunque la primera parte sea larga.
   const sep = t.indexOf(SEPARADOR_DETALLE);
@@ -305,11 +305,18 @@ export function listaDeCorrecciones(v: Verificacion, archivo = ""): string {
     L.push("");
   }
   if (k === 0) L.push("No hay nada para corregir en el modelo 3D.");
-  return L.join("\n");
+  return comaDecimal(L.join("\n"));
 }
 
-// E3 (21/12, §7.7): los textos del backend ya vienen con coma decimal. Ya no se
-// convierten acá: la conversión también tocaba nombres de objetos ("Muro_1.5").
+/**
+ * E3: el backend nuevo (§7.7) ya manda los textos con coma decimal; uno anterior
+ * (el del servidor, mientras no se actualice) manda punto ("1.3 mm"). Se
+ * convierte sólo un número seguido de una unidad, así un nombre de objeto
+ * ("Muro_1.5", "Box.001") no cambia. Con el backend nuevo no hace nada.
+ */
+export function comaDecimal(texto: string): string {
+  return texto.replace(/(\d)\.(\d+)(?=\s?(?:mm|cm|m²|m|°|%)(?![A-Za-z0-9_]))/g, "$1,$2");
+}
 
 /**
  * B8: la línea que explica un reporte recalculado a otra escala:
@@ -372,7 +379,7 @@ export function paraRevisarEnTexto(v: Verificacion): RenglonParaRevisar[] {
   for (const h of huecosSinRepetir(v)) out.push({ texto: h.texto, impide: false });
   for (const f of v.faltantes) out.push({ texto: f.texto || f.etiqueta, impide: false });
   for (const i of v.inventado) out.push({ texto: i.texto, impide: false });
-  return out;
+  return out.map((r) => ({ ...r, texto: comaDecimal(r.texto) }));
 }
 
 /**

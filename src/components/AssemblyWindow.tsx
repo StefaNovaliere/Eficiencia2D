@@ -1384,21 +1384,27 @@ export default function AssemblyWindow({
               {avisoActualizado}
             </span>
           )}
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm gap-1.5 max-sm:min-h-10"
-            onClick={actualizar}
-            disabled={actualizando !== null || loading}
-            title="Vuelve a pedir la verificación al servidor. Cada cambio ya se recalcula solo: sirve si algo quedó trabado o se cortó la conexión."
-            aria-label="Volver a verificar"
+          {/* Acción secundaria y discreta (el dueño no decidió sacarla): sólo un
+              ícono con su explicación al pasar el mouse, lejos de Imprimir. */}
+          <span
+            className="tooltip tooltip-bottom mr-2 max-sm:mr-0"
+            data-tip="Volver a verificar · cada cambio ya se recalcula solo: sirve si algo quedó trabado o se cortó la conexión"
           >
-            {actualizando ? (
-              <span className="loading loading-spinner loading-xs" />
-            ) : (
-              <RefreshCw className="w-3.5 h-3.5" />
-            )}
-            <span className="hidden sm:inline">{actualizando ? "Verificando…" : "Volver a verificar"}</span>
-          </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-square text-base-content/50 hover:text-base-content max-sm:min-h-10 max-sm:w-10"
+              onClick={actualizar}
+              disabled={actualizando !== null || loading}
+              title="Volver a verificar: cada cambio ya se recalcula solo; sirve si algo quedó trabado o se cortó la conexión."
+              aria-label="Volver a verificar"
+            >
+              {actualizando ? (
+                <span className="loading loading-spinner loading-xs" />
+              ) : (
+                <RefreshCw className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </span>
           <button
             type="button"
             className="btn btn-primary btn-sm gap-1.5 max-sm:min-h-10"

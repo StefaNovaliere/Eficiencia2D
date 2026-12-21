@@ -12,7 +12,7 @@ vi.mock("@/context/ProjectContext", () => ({
 import FlowBottomBar from "@/components/shell/FlowBottomBar";
 import { FLOW_BAR_SLOT_ID } from "@/components/shell/flowBarSlot";
 import { useUIStore } from "@/stores/uiStore";
-import { FRASES_POR_TAMANO } from "@/core/espera";
+import { FRASES_PLANCHAS } from "@/core/espera";
 import { HeroIntroCargando, CTA_PRINCIPAL } from "@/components/landing/HeroIntro";
 import StepIndicator from "@/components/StepIndicator";
 import BackgroundSymbols from "@/components/BackgroundSymbols";
@@ -36,7 +36,8 @@ describe("FlowBottomBar", () => {
     expect(screen.getByText("Armando planchas…")).toBeInTheDocument();
     const cartel = screen.getByRole("status");
     expect(cartel).toHaveTextContent("Armando las planchas");
-    expect(cartel).toHaveTextContent(FRASES_POR_TAMANO.grande);
+    // Armar planchas tarda (~35 s en una casa chica): frases propias de esta espera.
+    expect(cartel).toHaveTextContent(FRASES_PLANCHAS.grande);
     expect(cartel).not.toHaveTextContent("%");
   });
 });
