@@ -24,6 +24,7 @@ import {
   Box,
   ChevronDown,
   ChevronUp,
+  ChevronRight,
   Layers,
   Tangent,
   PencilRuler,
@@ -115,6 +116,11 @@ export interface BottomToolbarProps {
   splitTitle?: string;
 }
 
+/** V9: ¿queda contenido de la fila escondido a la derecha? */
+export function hayMasALaDerecha(scrollLeft: number, clientWidth: number, scrollWidth: number): boolean {
+  return scrollWidth - (scrollLeft + clientWidth) > 4;
+}
+
 // ─── Groups ───────────────────────────────────────────────────────────────────
 
 export type GroupId =
@@ -151,6 +157,14 @@ function saveVisible(v: Record<GroupId, boolean>) {
 // Main-bar group tab button
 const TAB = "inline-flex shrink-0 items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors select-none";
 const TAB_ON     = "bg-primary/15 text-primary";
+// V9: en el celular los grupos van ícono + rótulo corto, apilados, para que entren los cuatro.
+const TAB_CELULAR = "max-sm:relative max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:h-10 max-sm:px-1";
+const ROTULO_CORTO: Record<GroupId, string> = {
+  visibility: "Capas",
+  nav: "Cámara",
+  visualizacion: "Vista",
+  tools: "Herram.",
+};
 // Subtle ring: flyout is closed but something in this group is currently affecting the view
 const TAB_ACTIVE = "text-primary/80 ring-1 ring-primary/35 hover:bg-primary/8";
 const TAB_OFF    = "text-base-content/65 hover:bg-base-200/70 hover:text-base-content";
@@ -633,6 +647,12 @@ export default function BottomToolbar(props: BottomToolbarProps) {
   const [openGroups, setOpenGroups] = useState<Set<GroupId>>(new Set());
   const [visible,    setVisible]    = useState<Record<GroupId, boolean>>(loadVisible);
   const rootRef = useRef<HTMLDivElement>(null);
+  const ribbonRef = useRef<HTMLDivElement>(null);
+  const [masALaDerecha, setMasALaDerecha] = useState(false);
+  const medirDesliza = () => {
+    const el = ribbonRef.current;
+    setMasALaDerecha(!!el && hayMasALaDerecha(el.scrollLeft, el.clientWidth, el.scrollWidth));
+  };
 
   // pinTools ON  → al abrir un grupo se suma a los ya abiertos (no reemplaza).
   // pinTools OFF → solo un grupo abierto a la vez.
@@ -718,6 +738,17 @@ export default function BottomToolbar(props: BottomToolbarProps) {
 
   const toolsOpen = openGroups.has("tools");
 
+  // Re-medir cuando cambia lo que hay en la fila o el ancho de la pantalla.
+  useEffect(() => {
+    medirDesliza();
+    const el = ribbonRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => medirDesliza());
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openList.join(","), activeTool]);
+
   return (
     <>
     <div
@@ -734,7 +765,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           onClick={onUndo}
           disabled={!canUndo}
           title="Deshacer (Ctrl Z)"
-          className={`${TAB} px-2 ${canUndo ? TAB_OFF : "opacity-30 cursor-not-allowed"}`}
+          className={`${TAB} px-2 max-sm:px-1 ${canUndo ? TAB_OFF : "opacity-30 cursor-not-allowed"}`}
         >
           <ArrowLeft size={14} />
         </button>
@@ -743,11 +774,11 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           onClick={onRedo}
           disabled={!canRedo}
           title="Rehacer (Ctrl Y)"
-          className={`${TAB} px-2 ${canRedo ? TAB_OFF : "opacity-30 cursor-not-allowed"}`}
+          className={`${TAB} px-2 max-sm:px-1 ${canRedo ? TAB_OFF : "opacity-30 cursor-not-allowed"}`}
         >
           <ArrowRight size={14} />
         </button>
-        <div className="shrink-0 self-stretch w-px bg-base-300/40 mx-1 rounded-full" />
+        <div className="shrink-0 self-stretch w-px bg-base-300/40 mx-1 max-sm:mx-0.5 rounded-full" />
 
         {/* Group tabs — single scrollable row */}
         <div className="flex items-center gap-0.5 flex-1 overflow-x-auto min-w-0 scrollbar-none"
@@ -759,7 +790,9 @@ export default function BottomToolbar(props: BottomToolbarProps) {
             const isOpen   = openGroups.has(g.id);
             const isActive =
               (g.id === "nav"           && walkMode)                                                    ||
-              (g.id === "visualizacion" && (xrayMode || section.enabled || isSolid || showCenterAxes)) ||
+              // V6: sólo lo que cambia cómo se ve el modelo (Ejes y Vista maciza vienen prendidos
+              // y el anillo quedaba siempre encendido, sin decir nada).
+              (g.id === "visualizacion" && (xrayMode || section.enabled)) ||
               (g.id === "tools"         && activeTool !== "cursor");
             const badge =
               g.id === "visibility" && hiddenCount > 0 ? hiddenCount : undefined;
@@ -770,27 +803,32 @@ export default function BottomToolbar(props: BottomToolbarProps) {
                 type="button"
                 data-tour={`toolbar-${g.id}`}
                 onClick={() => toggle(g.id)}
-                className={`${TAB} ${isOpen ? TAB_ON : isActive ? TAB_ACTIVE : TAB_OFF}`}
+                aria-label={g.label}
+                title={g.label}
+                className={`${TAB} ${TAB_CELULAR} ${isOpen ? TAB_ON : isActive ? TAB_ACTIVE : TAB_OFF}`}
               >
                 <Icon size={14} />
                 <span className="hidden sm:inline">
                   {g.id === "tools" ? toolLabel : g.label}
                 </span>
+                {/* V9: en el celular, rótulo corto debajo del ícono (antes sólo
+                    íconos y "Herramientas" quedaba fuera de la pantalla). */}
+                <span className="sm:hidden text-[9px] leading-none">{ROTULO_CORTO[g.id]}</span>
                 {badge !== undefined && (
-                  <span className="ml-0.5 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-primary text-primary-content text-[9px] font-bold tabular-nums">
+                  <span className="ml-0.5 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-primary text-primary-content text-[9px] font-bold tabular-nums max-sm:absolute max-sm:top-0 max-sm:right-0">
                     {badge}
                   </span>
                 )}
-                <ChevronDown size={11} className={`opacity-40 transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`} />
+                <ChevronDown size={11} className={`hidden sm:inline opacity-40 transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`} />
                 {/* Separator after each visible group */}
-                {i < GROUP_DEFS.length - 1 && <span />}
+                {i < GROUP_DEFS.length - 1 && <span className="hidden sm:inline" />}
               </button>
             );
           })}
         </div>
 
         {/* Config dropdown — always on the right */}
-        <div className="shrink-0 self-stretch w-px bg-base-300/40 mx-1 rounded-full" />
+        <div className="shrink-0 self-stretch w-px bg-base-300/40 mx-1 max-sm:mx-0.5 rounded-full" />
         <ConfigPanel
           minAreaM2={minAreaM2}
           onMinAreaChange={onMinAreaChange}
@@ -803,12 +841,12 @@ export default function BottomToolbar(props: BottomToolbarProps) {
         />
 
         {/* Toolbar collapse chevron — always visible at far right */}
-        <div className="shrink-0 self-stretch w-px bg-base-300/30 mx-1 rounded-full" />
+        <div className="shrink-0 self-stretch w-px bg-base-300/30 mx-1 max-sm:mx-0.5 rounded-full" />
         <button
           type="button"
           onClick={onToggleToolbar}
           title="Ocultar barra de herramientas"
-          className={`${TAB} ${TAB_OFF} px-2`}
+          className={`${TAB} ${TAB_OFF} px-2 max-sm:px-1`}
         >
           <ChevronUp size={14} className="opacity-60" />
         </button>
@@ -816,9 +854,12 @@ export default function BottomToolbar(props: BottomToolbarProps) {
 
       {/* ── Ribbon row — all open groups merged, scrollable ──────── */}
       {anyOpen && (
+        <div className="pointer-events-auto relative z-40">
         <div
+          ref={ribbonRef}
           data-tour="toolbar-ribbon"
-          className="pointer-events-auto relative z-40 flex items-center gap-x-0.5 px-2 py-1.5 rounded-2xl bg-base-100/95 backdrop-blur-xl border border-base-300/45 shadow-lg shadow-base-content/8 overflow-x-auto"
+          onScroll={medirDesliza}
+          className="relative flex items-center gap-x-0.5 px-2 py-1.5 rounded-2xl bg-base-100/95 backdrop-blur-xl border border-base-300/45 shadow-lg shadow-base-content/8 overflow-x-auto"
           style={{ scrollbarWidth: "none" }}
         >
 
@@ -837,6 +878,18 @@ export default function BottomToolbar(props: BottomToolbarProps) {
               </div>
             );
           })}
+        </div>
+        {/* V9: si la fila no entra, que se vea que desliza (y un toque la corre). */}
+        {masALaDerecha && (
+          <button
+            type="button"
+            aria-label="Ver más opciones"
+            onClick={() => ribbonRef.current?.scrollBy({ left: 160, behavior: "smooth" })}
+            className="absolute right-0 top-0 bottom-0 w-10 flex items-center justify-end pr-1.5 rounded-r-2xl bg-gradient-to-l from-base-100 via-base-100/90 to-transparent text-base-content/70"
+          >
+            <ChevronRight size={16} />
+          </button>
+        )}
         </div>
       )}
 
