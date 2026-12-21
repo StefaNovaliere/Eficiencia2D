@@ -60,6 +60,8 @@ export interface EsperaProcesoProps {
   frases?: Partial<Record<TamanoModelo, string>>;
   /** Frase fija (no depende del tamaño). Igual cambia al aviso de demora si se pasa del tiempo. */
   frase?: string;
+  /** Segundos a partir de los que se avisa la demora, por tamaño (por omisión, `SEGUNDOS_DEMORA`). */
+  demora?: Record<TamanoModelo | "desconocido", number>;
   /** Inicio de la espera (ms). Por omisión, el montaje. */
   desde?: number;
   variante?: "tarjeta" | "superpuesta" | "compacta";
@@ -72,13 +74,14 @@ export default function EsperaProceso({
   medida,
   frases,
   frase: fraseFija,
+  demora,
   desde,
   variante = "tarjeta",
   className = "",
 }: EsperaProcesoProps) {
   const segundos = useSegundosTranscurridos(true, desde);
   const tamano = tamanoDelModelo(medida);
-  const orientativa = fraseOrientativa(tamano, segundos, frases);
+  const orientativa = fraseOrientativa(tamano, segundos, frases, demora);
   const frase =
     fraseFija && orientativa !== FRASE_DEMORA ? fraseFija : orientativa;
 

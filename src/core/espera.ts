@@ -7,6 +7,8 @@
  *   - subir y procesar: 31 KB / 750 superficies ≈ 1 s; 0,5 MB / 9.500 ≈ 11 s;
  *     1 MB / 16.000 ≈ 21 s (más la carga de la pantalla siguiente);
  *   - instructivo: de unos segundos a ~1,5 min; planchas y descarga: hasta ~1,5 min.
+ * Segunda ronda (21/12): armar las planchas de una casa chica tarda ~35 s, y más en
+ * modelos grandes: "unos segundos" no corresponde (ver `FRASES_PLANCHAS`).
  */
 
 export type TamanoModelo = "chico" | "mediano" | "grande";
@@ -44,6 +46,28 @@ export const FRASES_POR_TAMANO: Record<TamanoModelo, string> = {
   grande: "Con modelos grandes como este puede tardar un par de minutos.",
 };
 
+/** Armar las planchas (acomodar las piezas y volver a medir el armado). */
+export const FRASES_PLANCHAS: Record<TamanoModelo, string> = {
+  chico: "Suele tardar entre medio minuto y un minuto.",
+  mediano: "Con un modelo de este tamaño suele tardar entre medio minuto y un par de minutos.",
+  grande: "Con modelos grandes como este puede tardar varios minutos.",
+};
+
+/** Calcular el instructivo de armado (medir cada unión). */
+export const FRASES_INSTRUCTIVO: Record<TamanoModelo, string> = {
+  chico: "Con un modelo chico suele tardar menos de un minuto.",
+  mediano: "Con un modelo de este tamaño suele tardar entre medio minuto y un par de minutos.",
+  grande: "Con modelos grandes como este puede tardar varios minutos.",
+};
+
+/** Esperas largas (planchas, instructivo): el aviso de demora llega más tarde. */
+export const SEGUNDOS_DEMORA_LARGA: Record<TamanoModelo | "desconocido", number> = {
+  chico: 120,
+  mediano: 240,
+  grande: 480,
+  desconocido: 300,
+};
+
 const FRASE_SIN_TAMANO = "Puede tardar desde unos segundos hasta un par de minutos, según el modelo.";
 
 /** A partir de cuántos segundos se avisa que está tardando más de lo habitual. */
@@ -61,8 +85,9 @@ export function fraseOrientativa(
   tamano: TamanoModelo | null,
   segundos: number,
   frases?: Partial<Record<TamanoModelo, string>>,
+  demora: Record<TamanoModelo | "desconocido", number> = SEGUNDOS_DEMORA,
 ): string {
-  const limite = SEGUNDOS_DEMORA[tamano ?? "desconocido"];
+  const limite = demora[tamano ?? "desconocido"];
   if (segundos >= limite) return FRASE_DEMORA;
   if (!tamano) return FRASE_SIN_TAMANO;
   return frases?.[tamano] ?? FRASES_POR_TAMANO[tamano];

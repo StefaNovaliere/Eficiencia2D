@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, ChevronUp, Search } from "lucide-react";
 import { useUIStore } from "@/stores/uiStore";
 import CameraNavigationSelect from "@/components/CameraNavigationSelect";
 import EsperaProceso, { TextoEsperaEnLinea } from "@/components/EsperaProceso";
+import { FRASES_PLANCHAS, SEGUNDOS_DEMORA_LARGA } from "@/core/espera";
 import { useProjectContext } from "@/context/ProjectContext";
 import { FLOW_BAR_SLOT_ID } from "./flowBarSlot";
 
@@ -154,6 +155,8 @@ export default function FlowBottomBar() {
               titulo={nav.busyTitle ?? esperaPorOmision.titulo}
               detalle={nav.busyDetail ?? esperaPorOmision.detalle}
               medida={superficies ? { superficies } : null}
+              frases={isEditablePreview ? FRASES_PLANCHAS : undefined}
+              demora={isEditablePreview ? SEGUNDOS_DEMORA_LARGA : undefined}
             />
           </div>
         )}

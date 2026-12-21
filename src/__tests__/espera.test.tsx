@@ -2,7 +2,10 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { act, render, screen, cleanup } from "@testing-library/react";
 import {
   FRASE_DEMORA,
+  FRASES_INSTRUCTIVO,
+  FRASES_PLANCHAS,
   FRASES_POR_TAMANO,
+  SEGUNDOS_DEMORA_LARGA,
   formatearPeso,
   formatearTranscurrido,
   fraseOrientativa,
@@ -99,5 +102,22 @@ describe("EsperaProceso", () => {
       vi.advanceTimersByTime(3_000);
     });
     expect(screen.getByText("Armando planchas…").parentElement).toHaveTextContent("3 s");
+  });
+});
+
+describe("planchas e instructivo: frases con tiempos reales (segunda ronda)", () => {
+  it("armar planchas de una casa chica no dice «unos segundos» (tarda ~35 s)", () => {
+    const f = fraseOrientativa("chico", 10, FRASES_PLANCHAS, SEGUNDOS_DEMORA_LARGA);
+    expect(f).not.toMatch(/unos segundos/);
+    expect(f).toMatch(/medio minuto/);
+    expect(fraseOrientativa("mediano", 10, FRASES_INSTRUCTIVO, SEGUNDOS_DEMORA_LARGA)).toMatch(
+      /entre medio minuto y un par de minutos/,
+    );
+  });
+
+  it("a los 50 s de una casa chica todavía no avisa demora (sí con la espera corta)", () => {
+    expect(fraseOrientativa("chico", 50, FRASES_PLANCHAS, SEGUNDOS_DEMORA_LARGA)).not.toBe(FRASE_DEMORA);
+    expect(fraseOrientativa("chico", 50)).toBe(FRASE_DEMORA);
+    expect(fraseOrientativa("chico", 130, FRASES_PLANCHAS, SEGUNDOS_DEMORA_LARGA)).toBe(FRASE_DEMORA);
   });
 });

@@ -76,6 +76,7 @@ import { alternarPieza, focoDelArmado } from "@/core/armado-vista";
 import { formatPrintScaleRatio } from "@/core/print-scale";
 import SelectorModo from "@/components/SelectorModo";
 import EsperaProceso from "@/components/EsperaProceso";
+import { FRASES_INSTRUCTIVO, SEGUNDOS_DEMORA_LARGA } from "@/core/espera";
 import type { EdicionDeBorde } from "@/core/ediciones-borde";
 
 /** Espesor del material físico de la maqueta. MDF 3 mm por defecto (futuro:
@@ -1436,11 +1437,8 @@ export default function AssemblyWindow({
               titulo="Calculando el instructivo de armado…"
               detalle="Medimos cada unión entre piezas para saber si la maqueta encaja."
               medida={{ superficies: phase1.preSplitFaceCount || phase1.faces.length }}
-              frases={{
-                chico: "Con un modelo chico suele tardar menos de medio minuto.",
-                mediano: "Con un modelo de este tamaño puede tardar alrededor de un minuto.",
-                grande: "Con modelos grandes como este puede tardar un par de minutos.",
-              }}
+              frases={FRASES_INSTRUCTIVO}
+              demora={SEGUNDOS_DEMORA_LARGA}
             />
           )}
           {loading && displayData && (
