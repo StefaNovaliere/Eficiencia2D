@@ -104,26 +104,3 @@ export function soloDecisionesDelUsuario(
   }
   return out;
 }
-
-/** Índice de `decisiones_automaticas` por par de grupos. */
-export function automaticasPorPar(lista: DecisionPorPar[]): Map<string, number> {
-  return new Map(lista.map((d) => [clavePar(d.group_a, d.group_b), d.yield_group_id]));
-}
-
-/**
- * Lo que se corta en una junta (CONTRATO_verificacion §4.1): la decisión del
- * usuario si la hay; si no, la que tomó el backend; si no, la sugerida.
- * `automatica` marca cuando lo que se corta lo decidió el backend contra la
- * sugerencia, para que se entienda por qué no coinciden.
- */
-export function cedeEfectivo(
-  junta: Pick<WallWallJoint, "jointIndex" | "groupA" | "groupB" | "suggestedYieldGroupId">,
-  decisiones: Decisiones,
-  automaticas: Map<string, number>,
-): { cede: number | undefined; automatica: boolean } {
-  const delUsuario = decisiones.get(junta.jointIndex);
-  if (delUsuario != null) return { cede: delUsuario, automatica: false };
-  const auto = automaticas.get(clavePar(junta.groupA, junta.groupB));
-  if (auto != null) return { cede: auto, automatica: auto !== junta.suggestedYieldGroupId };
-  return { cede: junta.suggestedYieldGroupId, automatica: false };
-}

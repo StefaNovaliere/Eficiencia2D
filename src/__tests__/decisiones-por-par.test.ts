@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   aplicarDecisionesPorPar,
-  automaticasPorPar,
-  cedeEfectivo,
   decisionesPorPar,
   remapearDecisiones,
   soloDecisionesDelUsuario,
@@ -96,22 +94,5 @@ describe("soloDecisionesDelUsuario", () => {
       new Map([[1, 20]]),
     );
     expect(soloDecisionesDelUsuario(undefined, juntas)).toEqual(new Map());
-  });
-});
-
-describe("cedeEfectivo", () => {
-  const ww = { ...junta(0, 174, 232), suggestedYieldGroupId: 232 } as WallWallJoint;
-  const auto = automaticasPorPar([{ group_a: 232, group_b: 174, yield_group_id: 174 }]);
-
-  it("sin decisión del usuario manda la automática, y se marca", () => {
-    expect(cedeEfectivo(ww, new Map(), auto)).toEqual({ cede: 174, automatica: true });
-  });
-
-  it("la decisión del usuario gana siempre", () => {
-    expect(cedeEfectivo(ww, new Map([[0, 232]]), auto)).toEqual({ cede: 232, automatica: false });
-  });
-
-  it("sin nada, la sugerida", () => {
-    expect(cedeEfectivo(ww, new Map(), new Map())).toEqual({ cede: 232, automatica: false });
   });
 });

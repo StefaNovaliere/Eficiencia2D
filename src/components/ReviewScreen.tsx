@@ -10,8 +10,6 @@ import { useEstadoRevision } from "@/hooks/useEstadoRevision";
 import SelectorModo, { type ModoRevision } from "@/components/SelectorModo";
 import {
   aplicarDecisionesPorPar,
-  automaticasPorPar,
-  cedeEfectivo as cedeEnJunta,
   remapearDecisiones,
   soloDecisionesDelUsuario,
 } from "@/core/decisiones-por-par";
@@ -21,6 +19,7 @@ import { Panel, Group as PanelGroup, Separator as PanelResizeHandle } from "reac
 import GroupList from "./GroupList";
 import MeasureList from "./MeasureList";
 import InspectorSection from "./InspectorSection";
+import EncuentrosAMano from "./EncuentrosAMano";
 import ReviewTour from "./tour/ReviewTour";
 import MeasureScaleSelect from "./MeasureScaleSelect";
 import CameraNavigationSelect from "./CameraNavigationSelect";
@@ -39,7 +38,7 @@ import {
   connectedUnitedWallIds,
   evaluateWallMergeSelection,
 } from "@/core/wall-merge-connectivity";
-import type { LeaderMarker, GroupNoteMarker } from "./ModelViewer";
+import type { GroupNoteMarker } from "./ModelViewer";
 import {
   RefreshCw,
   Box,
@@ -63,7 +62,6 @@ import {
   Trash2,
   PenLine,
   Spline,
-  Lightbulb,
   Wrench,
   Scissors,
   Footprints,
@@ -401,149 +399,6 @@ function resolveWallId(id: number, aliasMap: Map<number, number>): number {
   return aliasMap.get(id) ?? id;
 }
 
-function wallInPriority(
-  wallId: number,
-  priority: Set<number>,
-  aliasMap: Map<number, number>,
-): boolean {
-  const resolved = resolveWallId(wallId, aliasMap);
-  for (const pid of priority) {
-    if (resolveWallId(pid, aliasMap) === resolved) return true;
-  }
-  return false;
-}
-
-function yielderMatchesWall(
-  yieldId: number | undefined,
-  wallId: number,
-  aliasMap: Map<number, number>,
-): boolean {
-  if (yieldId == null) return false;
-  return resolveWallId(yieldId, aliasMap) === resolveWallId(wallId, aliasMap);
-}
-
-/** Id del lado fachada vs perpendicular en un cruce (para UI y bulk). */
-function facadeJointSides(
-  ww: WallWallJoint,
-  refGroup: GeometryGroup,
-  groups: GeometryGroup[],
-  aliasMap: Map<number, number>,
-  referenceResolved: number,
-): { facadeId: number; otherId: number } | null {
-  const groupFor = (id: number) =>
-    groups.find((g) => g.id === resolveWallId(id, aliasMap));
-  const ga = groupFor(ww.groupA);
-  const gb = groupFor(ww.groupB);
-  if (!ga || !gb) return null;
-
-  const aCoplanar = areGroupsCoplanar(refGroup, ga);
-  const bCoplanar = areGroupsCoplanar(refGroup, gb);
-
-  if (aCoplanar && !bCoplanar)
-    return { facadeId: ww.groupA, otherId: ww.groupB };
-  if (bCoplanar && !aCoplanar)
-    return { facadeId: ww.groupB, otherId: ww.groupA };
-
-  if (aCoplanar && bCoplanar) {
-    const ra = resolveWallId(ww.groupA, aliasMap);
-    const rb = resolveWallId(ww.groupB, aliasMap);
-    if (ra === referenceResolved && rb !== referenceResolved) {
-      return { facadeId: ww.groupA, otherId: ww.groupB };
-    }
-    if (rb === referenceResolved && ra !== referenceResolved) {
-      return { facadeId: ww.groupB, otherId: ww.groupA };
-    }
-  }
-  return null;
-}
-
-function resolveBulkYieldTarget(
-  ww: WallWallJoint,
-  refGroup: GeometryGroup,
-  groups: GeometryGroup[],
-  aliasMap: Map<number, number>,
-  referenceResolved: number,
-  onlyReferenceWall: boolean,
-): number | null {
-  const sides = facadeJointSides(
-    ww,
-    refGroup,
-    groups,
-    aliasMap,
-    referenceResolved,
-  );
-  if (!sides) return null;
-  if (
-    onlyReferenceWall &&
-    resolveWallId(sides.facadeId, aliasMap) !== referenceResolved
-  ) {
-    return null;
-  }
-  return sides.otherId;
-}
-
-type WallWallListItem = {
-  ww: WallWallJoint;
-  hasThickness: boolean;
-};
-
-/** Cruces donde las paredes prioritarias ganan (las otras se acortan). */
-function countBulkYieldOthersJoints(
-  refGroup: GeometryGroup,
-  groups: GeometryGroup[],
-  wallWallList: WallWallListItem[],
-  aliasMap: Map<number, number>,
-  referenceResolved: number,
-  onlyReferenceWall: boolean,
-): number {
-  let n = 0;
-  for (const { ww, hasThickness } of wallWallList) {
-    if (!hasThickness) continue;
-    if (
-      resolveBulkYieldTarget(
-        ww,
-        refGroup,
-        groups,
-        aliasMap,
-        referenceResolved,
-        onlyReferenceWall,
-      ) != null
-    ) {
-      n++;
-    }
-  }
-  return n;
-}
-
-function applyBulkYieldOthersDecisions(
-  prev: WallWallDecisions,
-  refGroup: GeometryGroup,
-  groups: GeometryGroup[],
-  wallWallList: WallWallListItem[],
-  aliasMap: Map<number, number>,
-  referenceResolved: number,
-  onlyReferenceWall: boolean,
-): { next: WallWallDecisions; updated: number } {
-  const next = new Map(prev);
-  let updated = 0;
-  for (const { ww, hasThickness } of wallWallList) {
-    if (!hasThickness) continue;
-    const yieldId = resolveBulkYieldTarget(
-      ww,
-      refGroup,
-      groups,
-      aliasMap,
-      referenceResolved,
-      onlyReferenceWall,
-    );
-    if (yieldId == null) continue;
-    const prevYield = prev.get(ww.jointIndex) ?? ww.suggestedYieldGroupId;
-    if (!yielderMatchesWall(prevYield, yieldId, aliasMap)) updated++;
-    next.set(ww.jointIndex, yieldId);
-  }
-  return { next, updated };
-}
-
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -666,11 +521,6 @@ export default function ReviewScreen({
   }, [compact, sidebar.startsHidden]);
   /** Señal para enfocar el borrador de notas (atajo N / Command Palette). */
   const [noteFocusKey, setNoteFocusKey] = useState(0);
-  // Which wall-wall joint (by jointIndex) is highlighted with leader labels in
-  // the 3D viewer. Null = none selected.
-  const [selectedJointIndex, setSelectedJointIndex] = useState<number | null>(
-    null,
-  );
   // Quién cede en cada junta pared-pared: jointIndex → grupo que se acorta.
   // Guarda SÓLO lo que decidió el usuario. Donde no decidió, quien lee cae a la
   // sugerencia (`?? suggestedYieldGroupId`), y el backend resuelve solo:
@@ -689,24 +539,6 @@ export default function ReviewScreen({
     // Sólo al montar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  /**
-   * Quién cede según el backend donde la sugerencia dejaba una unión fallando
-   * (`decisiones_automaticas`, CONTRATO_verificacion §4.1). Son las que se
-   * cortan cuando el usuario no decidió, y difieren de la sugerencia.
-   */
-  const automaticaPorPar = useMemo(
-    () =>
-      automaticasPorPar(
-        (instructivoData ?? nestingData)?.verificacion?.decisionesAutomaticas ?? [],
-      ),
-    [instructivoData, nestingData],
-  );
-  /** Lo que se corta en una junta: usuario, si no la automática, si no la sugerida. */
-  const cedeEfectivo = useCallback(
-    (ww: WallWallJoint) => cedeEnJunta(ww, wallWallDecisions, automaticaPorPar),
-    [wallWallDecisions, automaticaPorPar],
-  );
-
   // Mark state: component IDs whose openings (door/window holes) are engraved
   // in red instead of being cut.
 
@@ -748,11 +580,6 @@ export default function ReviewScreen({
   const [measureLabelScale, setMeasureLabelScale] = useState(
     MEASURE_SCALE_ORIGINAL,
   );
-  // Foco de ayuda de la ventana de encuentros pared-pared: apagado por defecto
-  // para ganar espacio; el usuario lo enciende para ver la explicación.
-  const [showWallWallHelp, setShowWallWallHelp] = useState(false);
-  /** Pared cuyo panel de encuentros está abierto (independiente de la selección 3D). */
-  const [encountersWallId, setEncountersWallId] = useState<number | null>(null);
   /** Within a merged cluster, which original wall is currently focused. */
   const [mergeMemberFocusId, setMergeMemberFocusId] = useState<number | null>(
     null,
@@ -924,7 +751,6 @@ export default function ReviewScreen({
       setSavedFlex(snap.flex);
       setMarkGroupIds(snap.markGroupIds);
       setSelectedGroupIds(new Set());
-      setSelectedJointIndex(null);
       setContextMenu(null);
       setSelectedMeasureId(null);
       setSelectedCutId(null);
@@ -1012,7 +838,6 @@ export default function ReviewScreen({
         setRibToolMode(false);
         setDragRect(null);
         setSelectedGroupIds(new Set());
-        setSelectedJointIndex(null);
         setContextMenu(null);
         return;
       }
@@ -1268,7 +1093,6 @@ export default function ReviewScreen({
         next.delete(id);
         return next;
       });
-      setSelectedJointIndex(null);
     },
     [pushHistory],
   );
@@ -1285,7 +1109,6 @@ export default function ReviewScreen({
       if (prev.size === 1 && prev.has(id)) return new Set();
       return new Set([id]);
     });
-    setSelectedJointIndex(null);
   }, [userCuts]);
 
   const handleToggleGroup = useCallback((id: number) => {
@@ -1298,7 +1121,6 @@ export default function ReviewScreen({
       }
       return next;
     });
-    setSelectedJointIndex(null);
   }, []);
 
   const handleShowGroup = useCallback(
@@ -1526,11 +1348,6 @@ export default function ReviewScreen({
     );
   }, [phase1]);
 
-  // Clear the highlighted joint when the encounters panel closes.
-  useEffect(() => {
-    if (encountersWallId == null) setSelectedJointIndex(null);
-  }, [encountersWallId]);
-
   const handleRotateAxis = useCallback(() => {
     if (isRecomputing || isGenerating) return;
     setOverrides(new Map());
@@ -1682,8 +1499,6 @@ export default function ReviewScreen({
     onRemoveMerge(selectedMergeIndex);
     setSelectedGroupIds(new Set(formerMembers));
     setMergeMemberFocusId(null);
-    setEncountersWallId(null);
-    setSelectedJointIndex(null);
   }, [selectedMergeIndex, onRemoveMerge, displayMergeMembers]);
 
   // Celular en vertical: tocar un componente abre su hoja abajo (el panel
@@ -1727,7 +1542,6 @@ export default function ReviewScreen({
         ? (findMergeSurvivorId(remaining, phase1.groups) ?? remaining[0])
         : (remaining[0] ?? null);
     setSelectedGroupIds(new Set(nextSelection != null ? [nextSelection] : []));
-    setSelectedJointIndex(null);
     setMergeMemberFocusId(remaining.length >= 2 ? remaining[0] : null);
   }, [
     selectedMergeIndex,
@@ -1739,18 +1553,11 @@ export default function ReviewScreen({
     phase1.groups,
   ]);
 
-  const handleWallWallDecision = useCallback(
-    (jointIndex: number, yieldGroupId: number) => {
-      pushHistory();
-      setWallWallDecisions((prev) => {
-        const next = new Map(prev);
-        next.set(jointIndex, yieldGroupId);
-        return next;
-      });
-      setSelectedJointIndex(jointIndex);
-    },
-    [pushHistory],
-  );
+  /** Suelta lo elegido a mano (en Armado o en un proyecto viejo): vuelve a resolver el motor. */
+  const volverALoAutomatico = useCallback(() => {
+    pushHistory();
+    setWallWallDecisions(new Map());
+  }, [pushHistory, setWallWallDecisions]);
 
   const handleToggleVisibility = useCallback((cat: FaceCategory) => {
     setVisibleCategories((prev) => {
@@ -2110,29 +1917,6 @@ export default function ReviewScreen({
     return { floors, walls, discarded };
   }, [phase1.groups, overrides]);
 
-  // Wall-wall joints to resolve: skip any whose wall was reclassified to
-  // discard (that joint no longer affects the cut).
-  const wallWallList = useMemo(() => {
-    const groupById = new Map(phase1.groups.map((g) => [g.id, g]));
-    const effCat = (id: number) =>
-      overrides.get(id) ?? groupById.get(id)?.category ?? "discard";
-    return phase1.wallWallJoints
-      .filter(
-        (ww) =>
-          effCat(ww.groupA) !== "discard" && effCat(ww.groupB) !== "discard",
-      )
-      .map((ww) => ({
-        ww,
-        labelA: nombreVisible(groupById.get(ww.groupA)) || `Grupo ${ww.groupA}`,
-        labelB: nombreVisible(groupById.get(ww.groupB)) || `Grupo ${ww.groupB}`,
-        pidA: panelIdByGroup.get(ww.groupA),
-        pidB: panelIdByGroup.get(ww.groupB),
-        hasThickness:
-          (groupById.get(ww.groupA)?.thickness ?? 0) > 0.001 ||
-          (groupById.get(ww.groupB)?.thickness ?? 0) > 0.001,
-      }));
-  }, [phase1.wallWallJoints, phase1.groups, overrides, panelIdByGroup]);
-
   const wallIdAliasMap = useMemo(
     () => buildWallIdAliasMap(merges, phase1.groups),
     [merges, phase1.groups],
@@ -2154,55 +1938,6 @@ export default function ReviewScreen({
     );
   }, [selectedWallOwnerGroup, phase1.groups, phase1.faces, phase1.joints, overrides]);
 
-  const facadeReferenceResolved = useMemo(() => {
-    if (!selectedWallOwnerGroup) return -1;
-    return resolveWallId(selectedWallOwnerGroup.id, wallIdAliasMap);
-  }, [selectedWallOwnerGroup, wallIdAliasMap]);
-
-  const facadeRefGroup = useMemo(() => {
-    if (facadeReferenceResolved < 0) return null;
-    return (
-      phase1.groups.find((g) => g.id === facadeReferenceResolved) ??
-      selectedWallOwnerGroup
-    );
-  }, [facadeReferenceResolved, phase1.groups, selectedWallOwnerGroup]);
-
-  const bulkYieldCountForWall = useMemo(() => {
-    if (!facadeRefGroup || facadeReferenceResolved < 0) return 0;
-    return countBulkYieldOthersJoints(
-      facadeRefGroup,
-      phase1.groups,
-      wallWallList,
-      wallIdAliasMap,
-      facadeReferenceResolved,
-      true,
-    );
-  }, [
-    facadeRefGroup,
-    phase1.groups,
-    wallWallList,
-    wallIdAliasMap,
-    facadeReferenceResolved,
-  ]);
-
-  const bulkYieldCountForFacade = useMemo(() => {
-    if (!facadeRefGroup || facadeReferenceResolved < 0) return 0;
-    return countBulkYieldOthersJoints(
-      facadeRefGroup,
-      phase1.groups,
-      wallWallList,
-      wallIdAliasMap,
-      facadeReferenceResolved,
-      false,
-    );
-  }, [
-    facadeRefGroup,
-    phase1.groups,
-    wallWallList,
-    wallIdAliasMap,
-    facadeReferenceResolved,
-  ]);
-
   const canMergeCoplanarFacade = useMemo(() => {
     if (coplanarFacadeIds.length < 2) return false;
     const existing = findMergeClusterForGroupId(
@@ -2221,15 +1956,12 @@ export default function ReviewScreen({
     selectedGroupIds.size === 1 &&
     selectedGroup != null &&
     getEffectiveCategory(selectedGroup, overrides) === "wall" &&
-    (canMergeCoplanarFacade ||
-      bulkYieldCountForWall > 0 ||
-      bulkYieldCountForFacade > 0);
+    canMergeCoplanarFacade;
 
   /** True when the "Selección" tab has panels/actions worth showing. */
   const hasSelectionTabContent = useMemo(() => {
     if (selectedGroupIds.size === 0) return false;
     if (selectedGroupIds.size >= 2) return true;
-    if (encountersWallId != null) return true;
     if (selectedMergeCluster && displayMergeMembers.length >= 2) return true;
     if (cutsForSelectedGroup.length > 0) return true;
     if (sameAreaMatches.length > 0) return true;
@@ -2238,7 +1970,6 @@ export default function ReviewScreen({
     return false;
   }, [
     selectedGroupIds.size,
-    encountersWallId,
     selectedMergeCluster,
     displayMergeMembers.length,
     cutsForSelectedGroup.length,
@@ -2269,7 +2000,7 @@ export default function ReviewScreen({
     selectedGroupIds.size === 1 && selectedGroup?.category === "wall";
   const showUnionesSection =
     (selectedGroupIds.size === 1 && displayMergeMembers.length >= 2) ||
-    encountersWallId != null ||
+    showFacadeActions ||
     selectedGroupIds.size >= 2;
   const showCortesSection =
     selectedGroupIds.size === 1 && cutsForSelectedGroup.length > 0;
@@ -2300,49 +2031,6 @@ export default function ReviewScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedGroupIds, showUnionesSection]);
 
-  const handleBulkYieldOthers = useCallback(
-    (useFullFacade: boolean) => {
-      if (!facadeRefGroup || facadeReferenceResolved < 0) return;
-      if (
-        countBulkYieldOthersJoints(
-          facadeRefGroup,
-          phase1.groups,
-          wallWallList,
-          wallIdAliasMap,
-          facadeReferenceResolved,
-          !useFullFacade,
-        ) === 0
-      )
-        return;
-      pushHistory();
-      const result = applyBulkYieldOthersDecisions(
-        wallWallDecisions,
-        facadeRefGroup,
-        phase1.groups,
-        wallWallList,
-        wallIdAliasMap,
-        facadeReferenceResolved,
-        !useFullFacade,
-      );
-      setWallWallDecisions(result.next);
-      if (result.updated > 0) {
-        setBulkActionNotice(
-          `Se actualizaron ${result.updated} cruce${result.updated !== 1 ? "s" : ""}: las otras paredes se acortan`,
-        );
-        window.setTimeout(() => setBulkActionNotice(null), 4000);
-      }
-    },
-    [
-      facadeRefGroup,
-      facadeReferenceResolved,
-      phase1.groups,
-      wallWallList,
-      wallWallDecisions,
-      wallIdAliasMap,
-      pushHistory,
-    ],
-  );
-
   const handleMergeCoplanarFacade = useCallback(() => {
     if (
       !selectedGroup ||
@@ -2367,7 +2055,6 @@ export default function ReviewScreen({
       findMergeSurvivorId(cluster, phase1.groups) ?? cluster[0];
     setSelectedGroupIds(new Set([survivorId]));
     setMergeMemberFocusId(null);
-    setEncountersWallId(survivorId);
     setContextMenu(null);
     setBulkActionNotice(`Fusionando ${cluster.length} paredes de la fachada…`);
     window.setTimeout(() => setBulkActionNotice(null), 4000);
@@ -2378,57 +2065,6 @@ export default function ReviewScreen({
     merges,
     onReplaceMerges,
     phase1.groups,
-    wallIdAliasMap,
-  ]);
-
-  // Abrir panel de encuentros al seleccionar una pared con cruces (solo si aún no está abierto).
-  // Si la selección es una pieza derivada de un corte (id negativo), se remonta a
-  // la pared original (los encuentros pared-pared viven en ids originales).
-  useEffect(() => {
-    if (selectedGroupIds.size !== 1) return;
-    const rawId = Array.from(selectedGroupIds)[0];
-    const id = cutGroupOwnerId(rawId);
-    const hasJoints = wallWallList.some(
-      ({ ww }) => ww.groupA === id || ww.groupB === id,
-    );
-    if (hasJoints) {
-      setEncountersWallId((cur) => cur ?? id);
-    }
-  }, [selectedGroupIds, wallWallList]);
-
-  useEffect(() => {
-    if (selectedGroupIds.size === 0) setEncountersWallId(null);
-  }, [selectedGroupIds.size]);
-
-  // Floating reference labels for the selected joint: one per wall of the joint,
-  // anchored at each wall's centroid and tagged with its panel id (A#/B#).
-  const leaderMarkers = useMemo<LeaderMarker[]>(() => {
-    if (selectedJointIndex == null) return [];
-    const ww = phase1.wallWallJoints.find(
-      (w) => w.jointIndex === selectedJointIndex,
-    );
-    if (!ww) return [];
-    const effYielder = cedeEfectivo(ww).cede;
-    const byId = new Map(phase1.groups.map((g) => [g.id, g]));
-    const out: LeaderMarker[] = [];
-    for (const gid of [ww.groupA, ww.groupB]) {
-      const resolved = resolveWallId(gid, wallIdAliasMap);
-      const g = byId.get(resolved) ?? byId.get(gid);
-      if (!g) continue;
-      const yields = yielderMatchesWall(effYielder, gid, wallIdAliasMap);
-      out.push({
-        groupId: g.id,
-        anchor: g.centroid,
-        label: panelIdByGroup.get(gid) ?? panelIdByGroup.get(g.id) ?? "",
-        primary: !yields,
-      });
-    }
-    return out;
-  }, [
-    selectedJointIndex,
-    phase1,
-    panelIdByGroup,
-    wallWallDecisions,
     wallIdAliasMap,
   ]);
 
@@ -2834,7 +2470,6 @@ export default function ReviewScreen({
       setAvisoAtajo(avisoSeleccionArea(elegidas.length, afuera));
       if (elegidas.length > 0) {
         setSelectedGroupIds(new Set(elegidas));
-        setSelectedJointIndex(null);
       }
     },
     [dragRect, hiddenGroupIds, displayGroups, overrides],
@@ -3023,12 +2658,6 @@ export default function ReviewScreen({
     setSavedMarkLines,
   ]);
 
-  const [showWallWallHelp2, setShowWallWallHelp2] = useState(false);
-
-  const wallWallHelp2Title = useMemo(() => {
-    return showWallWallHelp2 ? "Ocultar ayuda" : "¿Qué es esto?";
-  }, [showWallWallHelp2]);
-
   // El panel del componente: al costado o, en un celular en vertical, como hoja inferior.
   const inspector = (
               <aside data-tour="inspector" className="relative w-full h-full flex flex-col border-t md:border-t-0 md:border-r border-base-300/40 e2d-cyber-panel">
@@ -3045,6 +2674,8 @@ export default function ReviewScreen({
               </p>
             </div>
           )}
+
+          <EncuentrosAMano cantidad={wallWallDecisions.size} onVolver={volverALoAutomatico} />
 
           {/* Inspector: contexto de la selección (una sección a la vez) */}
           <div
@@ -3348,7 +2979,7 @@ export default function ReviewScreen({
               </InspectorSection>
             )}
 
-            {/* Uniones: fusión, encuentros pared-pared y fachada */}
+            {/* Uniones: fusión de paredes y de fachada */}
             {showUnionesSection && (
               <InspectorSection
                 icon={<Link2 size={14} />}
@@ -3381,8 +3012,6 @@ export default function ReviewScreen({
                         }`}
                         onClick={() => {
                           setMergeMemberFocusId(id);
-                          setEncountersWallId(id);
-                          setSelectedJointIndex(null);
                           const survivorId = findMergeSurvivorId(
                             selectedMergeCluster ?? displayMergeMembers,
                             phase1.groups,
@@ -3391,7 +3020,7 @@ export default function ReviewScreen({
                             setSelectedGroupIds(new Set([survivorId]));
                           }
                         }}
-                        title="Click para enfocar y ver encuentros"
+                        title="Clic para enfocarla"
                       >
                         <Link2 size={10} className="shrink-0 opacity-60" />
                         <span className="flex-1 truncate">{label}</span>
@@ -3448,418 +3077,22 @@ export default function ReviewScreen({
               </div>
             )}
 
-            {/* Encuentros pared-pared */}
-            {encountersWallId != null &&
-              (() => {
-                const memberCluster = findMergeClusterForGroupId(
-                  encountersWallId,
-                  merges,
-                  phase1.groups,
-                );
-                const survivorId =
-                  (memberCluster
-                    ? findMergeSurvivorId(memberCluster, phase1.groups)
-                    : null) ?? encountersWallId;
-                const selGroup = phase1.groups.find((g) => g.id === survivorId);
-                if (!selGroup) return null;
-
-                const facadeIdSet = new Set(coplanarFacadeIds);
-                const groupWWJoints = wallWallList.filter(({ ww }) => {
-                  if (!facadeRefGroup) return false;
-                  if (
-                    facadeJointSides(
-                      ww,
-                      facadeRefGroup,
-                      phase1.groups,
-                      wallIdAliasMap,
-                      facadeReferenceResolved,
-                    )
-                  ) {
-                    return true;
-                  }
-                  return (
-                    facadeIdSet.has(ww.groupA) ||
-                    facadeIdSet.has(ww.groupB) ||
-                    wallInPriority(ww.groupA, facadeIdSet, wallIdAliasMap) ||
-                    wallInPriority(ww.groupB, facadeIdSet, wallIdAliasMap)
-                  );
-                });
-                if (groupWWJoints.length === 0) return null;
-
-                const groupById = new Map(phase1.groups.map((g) => [g.id, g]));
-                const selPid =
-                  panelIdByGroup.get(encountersWallId) ??
-                  panelIdByGroup.get(survivorId);
-                const cm = (m: number) =>
-                  `${(m * 100).toFixed(1).replace(".", ",")} cm`;
-
-                return (
-                  <div className="px-4 py-3 border-b border-base-300/30 bg-base-100/60">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary/10 text-primary shrink-0">
-                        <Link2 size={16} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-sm font-semibold leading-tight flex items-center  gap-1.5">
-                          {coplanarFacadeIds.length > 1
-                            ? "Encuentros de la fachada"
-                            : "Encuentros de esta pared"}
-                          {selPid && (
-                            <span className="font-mono text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded">
-                              {selPid}
-                            </span>
-                          )}
-                        </h3>
-                        {showWallWallHelp && (
-                          <p className="text-xs text-base-content/60 mt-1 leading-snug">
-                            Donde dos paredes se cruzan, al armar la maqueta se
-                            pisarían por el espesor del material. Una se acorta
-                            para que encajen. Elegí cuál se acorta
-                            <span className="text-base-content/45">
-                              {" "}
-                              (ya sugerimos una).
-                            </span>
-                          </p>
-                        )}
-                        <p className="text-[11px] text-base-content/45 mt-1.5 leading-snug border-l-2 border-base-300/40 pl-2">
-                          La vista 3D muestra el modelo original. El acorte (p.
-                          ej. −10,2 cm) se aplica al plano de corte, no recorta
-                          la geometría acá. Naranja = manda · Azul = se acorta.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowWallWallHelp((v) => !v)}
-                        className={`flex items-center justify-center w-7 h-7 rounded-lg shrink-0 transition-colors ${
-                          showWallWallHelp
-                            ? "text-warning bg-warning/15"
-                            : "text-base-content/40 hover:bg-base-200/80 hover:text-base-content/70"
-                        }`}
-                        aria-label="Mostrar ayuda"
-                        aria-pressed={showWallWallHelp}
-                        title={
-                          showWallWallHelp ? "Ocultar ayuda" : "¿Qué es esto?"
-                        }
-                      >
-                        <Lightbulb size={15} />
-                      </button>
-                    </div>
-
-                    {/* Fachada coplanar: fusionar y/o acortar perpendiculares en bloque */}
-                    {showFacadeActions && selectedGroup && (
-                      <div className="px-4 py-3 border-b border-base-300/30 mt-4 bg-info/5 space-y-2">
-                        <p className="text-[11px] font-semibold uppercase tracking-widest text-secondary/70 flex items-center justify-between">
-                          Fachada coplanar
-                          <span className="ml-1.5 font-normal normal-case text-base-content/45">
-                            · {selectedGroup.orientation}
-                          </span>
-                          <button
-                            type="button"
-                            className="btn btn-outline btn-sm  rounded-xl gap-2 border-base-300/50 text-base-content/70"
-                            onClick={() => setShowWallWallHelp2((v) => !v)}
-                            title={
-                              showWallWallHelp
-                                ? "Ocultar ayuda"
-                                : "¿Qué es esto?"
-                            }
-                          >
-                            <Lightbulb size={15} />
-                          </button>
-                        </p>
-
-                        {showWallWallHelp2 && (
-                          <p className="text-[11px] text-base-content/50 leading-snug">
-                            Unificá el frente en un solo panel o hacé que{" "}
-                            {coplanarFacadeIds.length > 1
-                              ? "estas paredes"
-                              : "esta pared"}{" "}
-                            mande en los cruces — las perpendiculares se
-                            acortan.
-                          </p>
-                        )}
-
-                        <div className="flex flex-col gap-2">
-                          {canMergeCoplanarFacade && (
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm w-full rounded-xl gap-2"
-                              onClick={handleMergeCoplanarFacade}
-                              title="Fusiona todas las paredes del mismo plano en un solo panel de corte"
-                            >
-                              <Link2 size={14} />
-                              Fusionar toda la fachada ·{" "}
-                              {coplanarFacadeIds.length} paredes
-                            </button>
-                          )}
-                          {coplanarFacadeIds.length > 1 &&
-                            bulkYieldCountForFacade > 0 && (
-                              <button
-                                type="button"
-                                className="btn btn-outline btn-sm w-full rounded-xl gap-2 border-info/40 text-base-content/90 hover:border-info hover:bg-info/10"
-                                onClick={() => handleBulkYieldOthers(true)}
-                                title="En cada cruce con una pared perpendicular, la otra se acorta"
-                              >
-                                <Scissors size={14} />
-                                Acortar las otras en toda la fachada ·{" "}
-                                {bulkYieldCountForFacade} cruces
-                              </button>
-                            )}
-                          {bulkYieldCountForWall > 0 &&
-                            coplanarFacadeIds.length === 1 && (
-                              <button
-                                type="button"
-                                className="btn btn-outline btn-sm w-full rounded-xl gap-2 border-base-300/50 text-base-content/70 hover:border-info/40"
-                                onClick={() => handleBulkYieldOthers(false)}
-                                title="En cada cruce con una pared perpendicular, la otra se acorta"
-                              >
-                                <Scissors size={14} />
-                                Acortar las otras en todos los cruces ·{" "}
-                                {bulkYieldCountForWall}
-                              </button>
-                            )}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="mt-3 flex flex-col gap-2.5">
-                      {groupWWJoints.map(
-                        ({ ww, labelA, labelB, pidA, pidB, hasThickness }) => {
-                          const sides =
-                            facadeRefGroup &&
-                            facadeJointSides(
-                              ww,
-                              facadeRefGroup,
-                              phase1.groups,
-                              wallIdAliasMap,
-                              facadeReferenceResolved,
-                            );
-                          const fallbackSides = (() => {
-                            const aOn = wallInPriority(
-                              ww.groupA,
-                              facadeIdSet,
-                              wallIdAliasMap,
-                            );
-                            const bOn = wallInPriority(
-                              ww.groupB,
-                              facadeIdSet,
-                              wallIdAliasMap,
-                            );
-                            if (aOn && !bOn) {
-                              return {
-                                facadeId: ww.groupA,
-                                otherId: ww.groupB,
-                              };
-                            }
-                            if (bOn && !aOn) {
-                              return {
-                                facadeId: ww.groupB,
-                                otherId: ww.groupA,
-                              };
-                            }
-                            return {
-                              facadeId: survivorId,
-                              otherId:
-                                ww.groupA === survivorId
-                                  ? ww.groupB
-                                  : ww.groupA,
-                            };
-                          })();
-                          const { facadeId: thisId, otherId } =
-                            sides ?? fallbackSides;
-                          const thisLabel =
-                            ww.groupA === thisId ? labelA : labelB;
-                          const otherLabel =
-                            ww.groupA === thisId ? labelB : labelA;
-                          const thisPid = ww.groupA === thisId ? pidA : pidB;
-                          const otherPid = ww.groupA === thisId ? pidB : pidA;
-                          const { cede: effYielder, automatica: resueltaSola } =
-                            cedeEfectivo(ww);
-                          const suggested = ww.suggestedYieldGroupId;
-                          const isOpen = selectedJointIndex === ww.jointIndex;
-
-                          const thisResolved = resolveWallId(
-                            thisId,
-                            wallIdAliasMap,
-                          );
-                          const otherResolved = resolveWallId(
-                            otherId,
-                            wallIdAliasMap,
-                          );
-                          const thisThick =
-                            groupById.get(thisResolved)?.thickness ?? 0;
-                          const otherThick =
-                            groupById.get(otherResolved)?.thickness ?? 0;
-                          const trimIfThis =
-                            otherThick > 0.001
-                              ? otherThick
-                              : thisThick > 0.001
-                                ? thisThick
-                                : 0;
-                          const trimIfOther =
-                            thisThick > 0.001
-                              ? thisThick
-                              : otherThick > 0.001
-                                ? otherThick
-                                : 0;
-
-                          return (
-                            <div
-                              key={ww.jointIndex}
-                              onClick={() =>
-                                setSelectedJointIndex((cur) =>
-                                  cur === ww.jointIndex ? null : ww.jointIndex,
-                                )
-                              }
-                              className={`rounded-xl border p-3 cursor-pointer transition-all ${
-                                isOpen
-                                  ? "border-primary/50 bg-primary/5 ring-1 ring-primary/20"
-                                  : "border-base-300/50 bg-base-200/30 hover:bg-base-200/50 hover:border-base-300/70"
-                              }`}
-                            >
-                              <div className="flex items-center gap-1.5 text-sm font-medium">
-                                <span className="text-base-content/50">
-                                  Cruce con
-                                </span>
-                                {otherPid && (
-                                  <span className="font-mono text-xs bg-base-100 border border-base-300/50 px-1.5 py-0.5 rounded">
-                                    {otherPid}
-                                  </span>
-                                )}
-                                <span className="truncate text-base-content/80">
-                                  {otherLabel}
-                                </span>
-                              </div>
-
-                              {!hasThickness ? (
-                                <p className="mt-2 text-xs text-base-content/55 px-2.5 py-2 rounded-lg bg-base-100/80 border border-base-300/40">
-                                  Sin ajuste necesario — no se detectó espesor
-                                  en ninguna de las dos.
-                                </p>
-                              ) : (
-                                <div className="mt-2.5 flex flex-col gap-1.5">
-                                  <p className="text-xs font-medium text-base-content/55">
-                                    ¿Cuál se acorta?
-                                    {resueltaSola && (
-                                      <span
-                                        className="ml-1.5 text-[10px] font-medium text-info"
-                                        title="La sugerida dejaba esta unión fallando: el backend probó la contraria y midió mejor."
-                                      >
-                                        · resuelta automáticamente
-                                      </span>
-                                    )}
-                                  </p>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleWallWallDecision(
-                                        ww.jointIndex,
-                                        thisId,
-                                      );
-                                    }}
-                                    className={`flex items-center gap-2 w-full text-left rounded-lg border px-3 py-2 transition-colors ${
-                                      yielderMatchesWall(
-                                        effYielder,
-                                        thisId,
-                                        wallIdAliasMap,
-                                      )
-                                        ? "border-primary bg-primary/10"
-                                        : "border-base-300/50 bg-base-100 hover:bg-base-200/60"
-                                    }`}
-                                  >
-                                    <span
-                                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                                      style={{ backgroundColor: "#f59e0b" }}
-                                    />
-                                    <span className="flex-1 text-sm">
-                                      Esta pared{" "}
-                                      {thisPid && (
-                                        <span className="font-mono text-xs text-base-content/60">
-                                          ({thisPid})
-                                        </span>
-                                      )}
-                                    </span>
-                                    {yielderMatchesWall(
-                                      effYielder,
-                                      thisId,
-                                      wallIdAliasMap,
-                                    ) ? (
-                                      <span className="text-xs font-semibold text-primary tabular-nums">
-                                        −{cm(trimIfThis)}
-                                      </span>
-                                    ) : (
-                                      yielderMatchesWall(
-                                        suggested,
-                                        thisId,
-                                        wallIdAliasMap,
-                                      ) && (
-                                        <span className="text-[11px] font-medium text-base-content/45">
-                                          Sugerida
-                                        </span>
-                                      )
-                                    )}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleWallWallDecision(
-                                        ww.jointIndex,
-                                        otherId,
-                                      );
-                                    }}
-                                    className={`flex items-center gap-2 w-full text-left rounded-lg border px-3 py-2 transition-colors ${
-                                      yielderMatchesWall(
-                                        effYielder,
-                                        otherId,
-                                        wallIdAliasMap,
-                                      )
-                                        ? "border-primary bg-primary/10"
-                                        : "border-base-300/50 bg-base-100 hover:bg-base-200/60"
-                                    }`}
-                                  >
-                                    <span
-                                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                                      style={{ backgroundColor: "#3b82f6" }}
-                                    />
-                                    <span className="flex-1 text-sm">
-                                      La otra{" "}
-                                      {otherPid && (
-                                        <span className="font-mono text-xs text-base-content/60">
-                                          ({otherPid})
-                                        </span>
-                                      )}
-                                    </span>
-                                    {yielderMatchesWall(
-                                      effYielder,
-                                      otherId,
-                                      wallIdAliasMap,
-                                    ) ? (
-                                      <span className="text-xs font-semibold text-primary tabular-nums">
-                                        −{cm(trimIfOther)}
-                                      </span>
-                                    ) : (
-                                      yielderMatchesWall(
-                                        suggested,
-                                        otherId,
-                                        wallIdAliasMap,
-                                      ) && (
-                                        <span className="text-[11px] font-medium text-base-content/45">
-                                          Sugerida
-                                        </span>
-                                      )
-                                    )}
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        },
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
+            {/* Fachada en un mismo plano: se puede cortar entera */}
+            {showFacadeActions && (
+              <div className="px-4 py-3 border-b border-base-300/30 space-y-2">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm w-full rounded-xl gap-2"
+                  onClick={handleMergeCoplanarFacade}
+                >
+                  <Link2 size={14} />
+                  Fusionar toda la fachada · {coplanarFacadeIds.length} paredes
+                </button>
+                <p className="text-xs text-base-content/70 leading-snug">
+                  Están en el mismo plano: salen como una sola pieza de corte.
+                </p>
+              </div>
+            )}
 
             {/* Lista de capas cuando hay 2 o más seleccionadas */}
             {selectedGroupIds.size >= 2 &&
@@ -4189,7 +3422,6 @@ export default function ReviewScreen({
           onContextMenu={openViewerContextMenu}
           appliedAxis={phase1.appliedAxis}
           showCenterAxes={showCenterAxes}
-          leaderMarkers={leaderMarkers}
           noteMarkers={noteMarkers}
           isSolid={isSolid}
           boxSelectActive={boxSelectMode}

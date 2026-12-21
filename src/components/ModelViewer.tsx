@@ -63,15 +63,6 @@ import type { ThemeId } from "@/theme/viewer-palettes";
 import { useCameraNavigation } from "@/context/CameraNavigationContext";
 import VisorAyudas from "@/components/VisorAyudas";
 
-// A floating reference label (panel id) anchored to a component in 3D, drawn
-// when the user selects a wall-wall joint in the review list.
-export interface LeaderMarker {
-  groupId: number;
-  anchor: Vec3;     // component centroid, in pre-offset model space
-  label: string;    // panel id, e.g. "A2"
-  primary: boolean; // the selected wall (true) vs the joined "other" wall
-}
-
 /** Floating badge for components that have user notes (parent group id). */
 export interface GroupNoteMarker {
   groupId: number;
@@ -81,7 +72,7 @@ export interface GroupNoteMarker {
 
 // A floating panel-id badge shown in the 3D viewer when the assembly guide
 // tab is active. centroid is in pre-offset model space (same convention as
-// LeaderMarker.anchor).
+// GroupNoteMarker.anchor).
 export interface AssemblyPanelLabel {
   groupId: number;
   panelId: string;
@@ -1817,7 +1808,6 @@ interface SceneProps {
   onContextMenu?: (detail: { clientX: number; clientY: number; groupId: number | null }) => void;
   appliedAxis?: "Y" | "Z";
   showCenterAxes?: boolean;
-  leaderMarkers?: LeaderMarker[];
   /** Components with user notes — tint + floating badge in the 3D view. */
   noteMarkers?: GroupNoteMarker[];
   isSolid?: boolean;
@@ -1895,7 +1885,6 @@ function Scene({
   onContextMenu,
   appliedAxis = "Y",
   showCenterAxes = true,
-  leaderMarkers = [],
   noteMarkers = [],
   isSolid = false,
   boxSelectActive = false,
@@ -2151,48 +2140,6 @@ function Scene({
     };
   }, [selectedGeometry, bounds.center]);
 
-  // When reviewing wall-wall encounters, tint the yielding wall (la que se acorta).
-  const secondaryEncounterGeometry = useMemo(() => {
-    const secondaryIds = leaderMarkers.filter((m) => !m.primary).map((m) => m.groupId);
-    if (secondaryIds.length === 0) return null;
-    const byId = new Map(groups.map((g) => [g.id, g]));
-    const faceIndices: number[] = [];
-    for (const gid of secondaryIds) {
-      const g = byId.get(gid);
-      if (!g) continue;
-      faceIndices.push(...g.faceIndices);
-    }
-    if (faceIndices.length === 0) return null;
-    return buildSelectedGeometry(faces, faceIndices);
-  }, [faces, groups, leaderMarkers]);
-
-  useEffect(() => {
-    return () => {
-      secondaryEncounterGeometry?.dispose();
-    };
-  }, [secondaryEncounterGeometry]);
-
-  const secondaryEncounterMaterial = useMemo(() => {
-    const m = new THREE.MeshStandardMaterial({
-      color: hexToNumber(palette.leaderSecondary),
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.22,
-      depthTest: true,
-      depthWrite: false,
-      roughness: 0.65,
-      metalness: 0.05,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    return m;
-  }, [palette.leaderSecondary]);
-
-  useEffect(() => {
-    return () => secondaryEncounterMaterial.dispose();
-  }, [secondaryEncounterMaterial]);
-
   // Centred target: average centroid of selected groups, or model centre.
   // Only produce a focus target when the user has actually selected something.
   // Returning null on deselect prevents the camera from snapping back to
@@ -2232,20 +2179,6 @@ function Scene({
     () => (isZUp ? [0, 0, 1] : [0, 1, 0]),
     [isZUp],
   );
-
-  // Leader line endpoints: from the component centroid up to the floating tag.
-  const leaders = useMemo(() => {
-    const len = bounds.diag * 0.18;
-    return leaderMarkers.map((m) => {
-      const start: [number, number, number] = [m.anchor.x, m.anchor.y, m.anchor.z];
-      const end: [number, number, number] = [
-        m.anchor.x + upVec[0] * len,
-        m.anchor.y + upVec[1] * len,
-        m.anchor.z + upVec[2] * len,
-      ];
-      return { ...m, start, end };
-    });
-  }, [leaderMarkers, bounds.diag, upVec]);
 
   const noteBadges = useMemo(() => {
     const len = bounds.diag * 0.07;
@@ -2500,14 +2433,6 @@ function Scene({
           </Html>
         )}
 
-        {secondaryEncounterGeometry && (
-          <mesh
-            geometry={secondaryEncounterGeometry}
-            material={secondaryEncounterMaterial}
-            renderOrder={2}
-          />
-        )}
-
         {markOpeningGroups.length > 0 && (
           <MarkOpeningOverlays
             groupLines={markOpeningGroups}
@@ -2579,54 +2504,6 @@ function Scene({
             hiddenGroupIds={hiddenGroupIds}
           />
         )}
-
-        {/* Leader lines + floating reference tags for the selected joint */}
-        {leaders.map((m) => (
-          <group key={m.groupId}>
-            <Line
-              points={[m.start, m.end]}
-              color={m.primary ? palette.leaderPrimary : palette.leaderSecondary}
-              lineWidth={2}
-              depthTest={false}
-              transparent
-              renderOrder={999}
-            />
-            <mesh position={m.start} renderOrder={999}>
-              <sphereGeometry args={[bounds.diag * 0.006, 12, 12]} />
-              <meshBasicMaterial
-                color={m.primary ? palette.leaderPrimary : palette.leaderSecondary}
-                depthTest={false}
-                transparent
-              />
-            </mesh>
-            <Html
-              position={m.end}
-              center
-              occlude={false}
-              zIndexRange={[100, 0]}
-              style={{ pointerEvents: "none" }}
-            >
-              <div
-                className="badge badge-sm font-mono font-bold shadow-md border"
-                style={
-                  m.primary
-                    ? {
-                        backgroundColor: palette.leaderPrimary,
-                        borderColor: palette.leaderPrimary,
-                        color: palette.isDark ? "#fff" : "#fff",
-                      }
-                    : {
-                        backgroundColor: palette.background,
-                        borderColor: palette.edge,
-                        color: palette.edge,
-                      }
-                }
-              >
-                {m.label}
-              </div>
-            </Html>
-          </group>
-        ))}
 
         {/* Note icon only — no wall tint */}
         {noteBadges.map((m) => (
@@ -3260,7 +3137,6 @@ export interface ModelViewerProps {
   onContextMenu?: (detail: { clientX: number; clientY: number; groupId: number | null }) => void;
   appliedAxis?: "Y" | "Z";
   showCenterAxes?: boolean;
-  leaderMarkers?: LeaderMarker[];
   /** Components with user notes — tint + floating badge in the 3D view. */
   noteMarkers?: GroupNoteMarker[];
   isSolid?: boolean;
@@ -3326,7 +3202,6 @@ export default function ModelViewer({
   onContextMenu,
   appliedAxis = "Y",
   showCenterAxes = true,
-  leaderMarkers = [],
   noteMarkers = [],
   isSolid = false,
   boxSelectActive = false,
@@ -3511,7 +3386,6 @@ export default function ModelViewer({
         onContextMenu={onContextMenu}
         appliedAxis={appliedAxis}
         showCenterAxes={showCenterAxes}
-        leaderMarkers={leaderMarkers}
         noteMarkers={noteMarkers}
         isSolid={isSolid}
         boxSelectActive={boxSelectActive}
