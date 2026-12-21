@@ -1,0 +1,307 @@
+// ============================================================================
+// Cómo se le cuenta el reporte a quien revisa (pantalla "Revisar y armar").
+//
+// Todo sale del reporte del backend (`verificacion`): acá no se mide ni se
+// decide si algo encaja. Se ordena lo que llegó para que la pantalla diga UNA
+// cosa arriba y que cada grupo de abajo no la contradiga.
+// ============================================================================
+
+import {
+  problemasSinNudo,
+  type AvisoDelModelo,
+  type HuecoVerificacion,
+  type NudoVerificacion,
+  type ProblemaVerificacion,
+  type Verificacion,
+} from "./verificacion";
+
+const nf = (n: number, dec = 1) => n.toLocaleString("es-AR", { maximumFractionDigits: dec });
+
+// ---------------------------------------------------------------------------
+// Un solo veredicto
+// ---------------------------------------------------------------------------
+
+/** `arma`: se puede cortar; `mirar`: arma, con cosas listadas para mirar; `no_arma`. */
+export type NivelVeredicto = "arma" | "mirar" | "no_arma";
+
+export interface VeredictoUnico {
+  nivel: NivelVeredicto;
+  /** La frase del encabezado. */
+  frase: string;
+  /** Lo listado que impide armar (lugares que no arman, errores del modelo que no arman). */
+  impiden: number;
+  /** Lo listado para mirar antes de cortar (no impide armar). */
+  paraMirar: number;
+}
+
+/** Un aviso del modelo impide armar si el backend lo deja en `no_arma` (el veredicto sale de ahí). */
+export function avisoImpide(a: Pick<AvisoDelModelo, "estado">): boolean {
+  return a.estado === "no_arma";
+}
+
+/**
+ * Huecos que no repiten un lugar ya listado (§2.6 y §2.2): un hueco entre dos
+ * piezas que ya figuran juntas en un nudo es la MISMA cosa contada dos veces.
+ */
+export function huecosSinRepetir(v: Verificacion): HuecoVerificacion[] {
+  const nudos = v.nudos.map((n) => new Set(n.grupos));
+  return v.huecos.filter(
+    (h) => h.grupos.length === 0 || !nudos.some((g) => h.grupos.every((x) => g.has(x))),
+  );
+}
+
+/** Lo que se lista como lugar que no arma: nudos y problemas sueltos en `no_arma`. */
+function lugaresNoArma(v: Verificacion): Array<NudoVerificacion | ProblemaVerificacion> {
+  return [...v.nudos, ...problemasSinNudo(v)].filter((x) => x.estado === "no_arma");
+}
+
+/**
+ * El encabezado de la revisión, en tres niveles, SALIENDO del veredicto del
+ * backend. Lo único que el front agrega es no decir "podés cortar" mientras
+ * haya algo listado para mirar (por ejemplo huecos, que no cambian el
+ * veredicto pero se listan con "revisalos antes de cortar").
+ */
+export function veredictoUnico(v: Verificacion): VeredictoUnico {
+  const noArman = lugaresNoArma(v);
+  const avisosNoArman = v.avisosDelModelo.filter(avisoImpide);
+  const impiden = noArman.length + avisosNoArman.length;
+  const paraMirar =
+    [...v.nudos, ...problemasSinNudo(v)].filter((x) => x.estado !== "no_arma").length +
+    v.avisosDelModelo.filter((a) => !avisoImpide(a)).length +
+    v.faltantes.length +
+    v.inventado.length +
+    v.sinMedir.length +
+    huecosSinRepetir(v).length +
+    v.edicionesDeBorde.filter((e) => e.estado !== "aplicada").length;
+
+  const cosas = (n: number) => (n === 1 ? "1 cosa" : `${n} cosas`);
+  if (v.veredicto === "no_arma") {
+    // "uniones" sólo si lo que no arma son lugares donde se encuentran piezas.
+    const soloUniones =
+      avisosNoArman.length === 0 &&
+      noArman.every((x) => "tipos" in x || ["luz", "choque", "superpuestas"].includes(x.tipo));
+    const n = Math.max(impiden, 1);
+    const que = soloUniones ? (n === 1 ? "1 unión" : `${n} uniones`) : cosas(n);
+    return {
+      nivel: "no_arma",
+      frase: impiden > 0 ? `Todavía no arma: ${que} para resolver` : "Todavía no arma",
+      impiden,
+      paraMirar,
+    };
+  }
+  if (v.veredicto === "revisar" || paraMirar > 0) {
+    return {
+      nivel: "mirar",
+      frase:
+        paraMirar > 0
+          ? `Arma, pero hay ${cosas(paraMirar)} para mirar antes de cortar`
+          : "Arma, pero hay algo para mirar antes de cortar",
+      impiden: 0,
+      paraMirar,
+    };
+  }
+  return { nivel: "arma", frase: "Arma: podés cortar", impiden: 0, paraMirar: 0 };
+}
+
+/** Qué dice el título de un grupo: si lo de adentro impide armar o es para mirar. */
+export type MarcaGrupo = "impide" | "mirar" | "info";
+
+export const TEXTO_MARCA: Record<MarcaGrupo, string> = {
+  impide: "Impide armar",
+  mirar: "Para mirar, no impide armar",
+  info: "No impide armar",
+};
+
+/** La marca de un grupo de lugares: impide si alguno no arma. */
+export function marcaDeLugares(xs: Array<{ estado: string }>): MarcaGrupo {
+  return xs.some((x) => x.estado === "no_arma") ? "impide" : "mirar";
+}
+
+// ---------------------------------------------------------------------------
+// Nombres y medidas
+// ---------------------------------------------------------------------------
+
+/**
+ * "A1 · Muro_Oeste": la etiqueta de la plancha y, si el backend lo manda, el
+ * nombre del objeto del modelo. Sin nombre, la etiqueta sola.
+ */
+export function nombreDePieza(v: Verificacion | null | undefined, etiqueta: string): string {
+  const objetos = v?.piezas.get(etiqueta)?.objetos ?? [];
+  if (objetos.length === 0) return etiqueta;
+  const resto = objetos.length > 1 ? ` y ${objetos.length - 1} más` : "";
+  return `${etiqueta} · ${objetos[0]}${resto}`;
+}
+
+/** Medida en la maqueta, a partir de metros de edificio: "18,5 cm" o "9,7 mm". */
+export function medidaEnMaqueta(metrosEdificio: number, escala: number): string {
+  const mm = (metrosEdificio * 1000) / Math.max(escala, 1);
+  return mm >= 100 ? `${nf(mm / 10)} cm` : `${nf(mm)} mm`;
+}
+
+/** "18,5 × 5,4 cm" en la maqueta (misma unidad en las dos). */
+export function tamañoEnMaqueta(anchoM: number, altoM: number, escala: number): string {
+  const a = (anchoM * 1000) / Math.max(escala, 1);
+  const b = (altoM * 1000) / Math.max(escala, 1);
+  return Math.max(a, b) >= 100 ? `${nf(a / 10)} × ${nf(b / 10)} cm` : `${nf(a)} × ${nf(b)} mm`;
+}
+
+/** "925 × 270 cm" del edificio. */
+export function tamañoEnEdificio(anchoM: number, altoM: number): string {
+  return `${nf(anchoM * 100, 0)} × ${nf(altoM * 100, 0)} cm`;
+}
+
+/** "a 1:100 la placa de 3 mm equivale a 30 cm de edificio". */
+export function placaEnEdificio(escala: number, espesorMm: number): string {
+  return `la placa de ${nf(espesorMm)} mm equivale a ${nf((espesorMm * escala) / 10)} cm de edificio`;
+}
+
+// ---------------------------------------------------------------------------
+// Textos largos: una frase corta y el resto detrás de "ver detalle"
+// ---------------------------------------------------------------------------
+
+/**
+ * Parte un aviso en una frase corta y el detalle. No depende del texto exacto:
+ * corta en el primer fin de oración (". "), o si la primera oración es muy
+ * larga, antes de la primera lista (";" o ":"). Lo cortado con "…" por el
+ * backend va entero al detalle.
+ */
+export function fraseCorta(texto: string, largo = 140): { corta: string; detalle: string | null } {
+  const t = texto.trim();
+  if (t.length <= largo) return { corta: t, detalle: null };
+  const fin = t.search(/[.!?](\s|$)/);
+  let corte = fin >= 0 && fin + 1 <= largo * 1.6 ? fin + 1 : -1;
+  if (corte < 0) {
+    const lista = t.slice(0, largo * 1.6).search(/[;:](\s)/);
+    corte = lista > 30 ? lista + 1 : largo;
+  }
+  const corta = t.slice(0, corte).trim().replace(/[;:,]$/, ".");
+  const detalle = t.slice(corte).trim();
+  return { corta: corte < t.length && !/[.!?]$/.test(corta) ? `${corta}…` : corta, detalle: detalle || null };
+}
+
+// ---------------------------------------------------------------------------
+// Lista de correcciones para el programa de 3D
+// ---------------------------------------------------------------------------
+
+/** La medida de un aviso, en cm de edificio o en grados. */
+function medidaDeAviso(a: AvisoDelModelo): string | null {
+  const partes: string[] = [];
+  if (a.medidaM != null && a.medidaM > 0) partes.push(`${nf(a.medidaM * 100)} cm`);
+  if (a.medidaGrados != null && a.medidaGrados > 0) partes.push(`${nf(a.medidaGrados, 2)}°`);
+  if (a.sobresaleM != null && a.sobresaleM > 0) partes.push(`sobresale ${nf(a.sobresaleM * 100)} cm`);
+  return partes.length > 0 ? partes.join(" · ") : null;
+}
+
+/** Un lugar (nudo o problema) con sus piezas y nombres, para la lista. */
+function lugarEnTexto(v: Verificacion, x: { titulo: string; piezas: string[]; peorMm: number; peorCmEdificio: number }) {
+  const piezas = x.piezas.map((p) => nombreDePieza(v, p)).join(", ");
+  const medida =
+    x.peorCmEdificio > 0
+      ? `${nf(x.peorCmEdificio)} cm de edificio (${nf(x.peorMm)} mm en la maqueta)`
+      : null;
+  return `${x.titulo}${medida ? ` — ${medida}` : ""}${piezas ? `. Piezas: ${piezas}` : ""}`;
+}
+
+/** Hay algo que corregir en el modelo 3D: para mostrar o no el botón de la lista. */
+export function hayCorrecciones(v: Verificacion | null | undefined): boolean {
+  if (!v) return false;
+  return (
+    v.avisosDelModelo.length > 0 ||
+    [...v.nudos, ...problemasSinNudo(v)].some((x) => x.quien === "modelo") ||
+    huecosSinRepetir(v).length > 0 ||
+    v.faltantes.length > 0
+  );
+}
+
+/**
+ * La lista de lo que hay que corregir en el programa de 3D, en texto plano
+ * (para descargar como .txt): objeto, problema, medida y lugar.
+ */
+export function listaDeCorrecciones(v: Verificacion, archivo = ""): string {
+  const L: string[] = [];
+  L.push(`Correcciones para hacer en el modelo 3D${archivo ? ` — ${archivo}` : ""}`);
+  L.push(
+    `Maqueta a escala 1:${nf(v.escala, 0)} (${placaEnEdificio(v.escala, v.espesorPlacaMm || 3)}).`,
+  );
+  L.push("Las medidas son del edificio (las del modelo 3D), salvo que diga \"en la maqueta\".");
+  L.push("");
+
+  const lugares = [...v.nudos, ...problemasSinNudo(v)];
+  const explicados = new Set<string>();
+  let k = 0;
+
+  if (v.avisosDelModelo.length > 0) {
+    L.push("ERRORES DEL MODELO 3D");
+    for (const a of v.avisosDelModelo) {
+      k += 1;
+      L.push(`${k}. ${a.titulo}${avisoImpide(a) ? "  [IMPIDE ARMAR]" : ""}`);
+      if (a.objetos.length > 0) L.push(`   Objeto(s) del modelo: ${a.objetos.join(", ")}`);
+      const medida = medidaDeAviso(a);
+      if (medida) L.push(`   Medida: ${medida}`);
+      if (a.texto && a.texto !== a.titulo) L.push(`   Qué pasa: ${a.texto}`);
+      // Lo que ese defecto explica en la maqueta, para ubicarlo.
+      const afectados = lugares.filter((x) =>
+        "tipos" in x ? a.nudos.includes(x.id) || x.avisoDelModelo === a.id : a.problemas.includes(x.id) || x.avisoDelModelo === a.id,
+      );
+      for (const x of afectados) {
+        explicados.add(`${"tipos" in x ? "n" : "p"}:${x.id}`);
+        L.push(`   En la maqueta: ${lugarEnTexto(v, x)}`);
+      }
+      L.push("");
+    }
+  }
+
+  const delModelo = lugares.filter(
+    (x) => x.quien === "modelo" && !explicados.has(`${"tipos" in x ? "n" : "p"}:${x.id}`),
+  );
+  if (delModelo.length > 0) {
+    L.push("UNIONES PARA CORREGIR EN EL MODELO");
+    for (const x of delModelo) {
+      k += 1;
+      L.push(`${k}. ${lugarEnTexto(v, x)}`);
+      if (x.quienTexto) L.push(`   Qué pasa: ${x.quienTexto}`);
+    }
+    L.push("");
+  }
+
+  const huecos = huecosSinRepetir(v).filter((h) => h.avisoDelModelo == null);
+  if (huecos.length > 0) {
+    L.push("HUECOS QUE QUEDAN EN LA MAQUETA (si no son a propósito)");
+    for (const h of huecos) {
+      k += 1;
+      L.push(`${k}. ${h.texto}`);
+      const piezas = h.piezas.map((p) => nombreDePieza(v, p)).join(", ");
+      if (piezas) L.push(`   Piezas: ${piezas}`);
+    }
+    L.push("");
+  }
+
+  if (v.faltantes.length > 0) {
+    L.push("PARTES DEL MODELO QUE NO QUEDAN EN NINGUNA PIEZA");
+    for (const f of v.faltantes) {
+      k += 1;
+      L.push(`${k}. ${f.texto || f.etiqueta}${f.areaM2Edificio > 0 ? ` (${nf(f.areaM2Edificio)} m²)` : ""}`);
+      if (f.causa) L.push(`   Causa: ${f.causa}`);
+    }
+    L.push("");
+  }
+
+  const motor = lugares.filter((x) => x.quien === "motor" && x.estado === "no_arma");
+  if (motor.length > 0) {
+    L.push(
+      `Además hay ${motor.length === 1 ? "1 unión" : `${motor.length} uniones`} que el programa no pudo resolver: ahí el modelo está bien y no hay que corregirlo.`,
+    );
+    L.push("");
+  }
+  if (k === 0) L.push("No hay nada para corregir en el modelo 3D.");
+  return comaDecimal(L.join("\n"));
+}
+
+/**
+ * E3: los textos del backend traen punto decimal ("1.3 mm") y el front muestra
+ * coma ("1,3 mm"): en la pantalla, todos con coma. Sólo toca números (dígito,
+ * punto, dígito); el valor no cambia.
+ */
+export function comaDecimal(texto: string): string {
+  return texto.replace(/(\d)\.(\d)/g, "$1,$2");
+}

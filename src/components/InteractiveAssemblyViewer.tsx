@@ -1,5 +1,6 @@
 "use client";
 
+import { comaDecimal } from "@/core/revision-resumen";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Grid, Line, OrbitControls } from "@react-three/drei";
@@ -830,6 +831,12 @@ export default function InteractiveAssemblyViewer({
   className = "",
 }: InteractiveAssemblyViewerProps) {
   const [currentStep, setCurrentStep] = useState(0);
+  /**
+   * B14 / E7: se abre con la maqueta TERMINADA (lo primero es ver si arma,
+   * ENTREGA_FRONT §7), pero sin decir "paso 18 de 18": el paso a paso empieza
+   * en el 1 con un botón, y una barra lleva a cualquier paso.
+   */
+  const [pasoAPaso, setPasoAPaso] = useState(false);
   const [showSupportMarks, setShowSupportMarks] = useState(false);
 
   const stepsKey = useMemo(
@@ -841,7 +848,8 @@ export default function InteractiveAssemblyViewer({
   // Se arranca con la maqueta completa: en el modo Armado lo primero que se
   // ve es si arma (ENTREGA_FRONT §7). El paso a paso sigue con Anterior.
   useEffect(() => {
-    setCurrentStep(Math.max(steps.length - 1, 0));
+    // Un reporte nuevo (tras una acción) no saca a nadie de su paso.
+    setCurrentStep((s) => Math.min(s, Math.max(steps.length - 1, 0)));
     // `steps` cambia con su clave.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepsKey, piecesKey]);
@@ -862,7 +870,8 @@ export default function InteractiveAssemblyViewer({
 
   // Con un problema seleccionado se ve la maqueta entera: sus piezas pueden ser
   // de pasos que todavía no se revelaron.
-  const pasoMostrado = problemaActivo ? Math.max(steps.length - 1, 0) : currentStep;
+  const ultimoPaso = Math.max(steps.length - 1, 0);
+  const pasoMostrado = problemaActivo || !pasoAPaso ? ultimoPaso : currentStep;
   const visiblePieces = useMemo(() => {
     const hastaElPaso = renderPieces.filter((p) => p.stepIndex <= pasoMostrado);
     // Un nudo se mira con SÓLO sus piezas, en su lugar: el resto tapa.
@@ -950,7 +959,7 @@ export default function InteractiveAssemblyViewer({
   // que cubrir el modelo aunque no esté centrado ahí.
   const sombra = diag + Math.hypot(center.x, center.y, center.z);
 
-  const step = steps[currentStep];
+  const step = steps[pasoAPaso ? currentStep : ultimoPaso];
   const focus = step?.camera_focus;
   const orbitTarget = useMemo((): [number, number, number] => {
     if (!focus) return [0, 0, 0];
@@ -965,7 +974,7 @@ export default function InteractiveAssemblyViewer({
 
   const atStart = currentStep === 0;
   const atEnd = currentStep >= steps.length - 1;
-  const placedCount = renderPieces.filter((p) => p.stepIndex <= currentStep).length;
+  const placedCount = renderPieces.filter((p) => p.stepIndex <= pasoMostrado).length;
 
   if (steps.length === 0 || renderPieces.length === 0) {
     return (
@@ -1084,13 +1093,25 @@ export default function InteractiveAssemblyViewer({
                           : "Problema · maqueta completa"}
               </p>
               <h2 className="text-sm font-bold text-base-content leading-tight">
-                {problemaActivo.titulo}
+                {comaDecimal(problemaActivo.titulo)}
               </h2>
               {problemaActivo.piezas.length > 0 && (
                 <p className="text-xs text-base-content/60 mt-0.5 leading-snug">
                   Piezas: {problemaActivo.piezas.join(", ")}
                 </p>
               )}
+            </>
+          ) : !pasoAPaso ? (
+            <>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-primary/70 mb-0.5">
+                Maqueta terminada
+              </p>
+              <h2 className="text-sm sm:text-base font-bold text-base-content leading-tight">
+                {renderPieces.length} piezas · {steps.length} pasos de armado
+              </h2>
+              <p className="text-xs text-base-content/70 mt-0.5 leading-snug">
+                Para armarla de a una, tocá “Empezar el armado”.
+              </p>
             </>
           ) : (
           <>
@@ -1119,7 +1140,23 @@ export default function InteractiveAssemblyViewer({
       </div>
 
       <div className="absolute bottom-0 inset-x-0 z-10 flex justify-center p-4 sm:p-6 pointer-events-none">
-        <div className="flex items-center gap-2 sm:gap-3 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-3 py-2 sm:px-4 sm:py-3 pointer-events-auto">
+        {!pasoAPaso ? (
+          <div className="flex items-center gap-2 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-3 py-2 sm:px-4 sm:py-3 pointer-events-auto">
+            <button
+              type="button"
+              className="btn btn-sm btn-primary gap-1"
+              onClick={() => {
+                setCurrentStep(0);
+                setPasoAPaso(true);
+              }}
+            >
+              Empezar el armado: paso 1
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+        <div className="flex flex-col items-stretch gap-1.5 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-3 py-2 sm:px-4 sm:py-3 pointer-events-auto w-full max-w-md">
+          <div className="flex items-center gap-2 sm:gap-3">
           <button
             type="button"
             className="btn btn-sm btn-ghost gap-1 min-w-[6.5rem]"
@@ -1130,7 +1167,7 @@ export default function InteractiveAssemblyViewer({
             Anterior
           </button>
 
-          <span className="px-2 text-xs sm:text-sm font-mono font-semibold text-base-content/70 tabular-nums whitespace-nowrap">
+          <span className="flex-1 text-center px-2 text-xs sm:text-sm font-mono font-semibold text-base-content/80 tabular-nums whitespace-nowrap">
             {currentStep + 1} / {steps.length}
           </span>
 
@@ -1143,7 +1180,28 @@ export default function InteractiveAssemblyViewer({
             Siguiente
             <ChevronRight className="w-4 h-4" />
           </button>
+          </div>
+          {/* E7: ir a cualquier paso sin apretar "Anterior" cien veces. */}
+          <div className="flex items-center gap-2">
+            <input
+              type="range"
+              min={1}
+              max={Math.max(steps.length, 1)}
+              value={currentStep + 1}
+              aria-label="Ir al paso"
+              className="range range-xs range-primary flex-1"
+              onChange={(e) => setCurrentStep(Math.min(Math.max(Number(e.target.value) - 1, 0), steps.length - 1))}
+            />
+            <button
+              type="button"
+              className="btn btn-xs btn-ghost text-base-content/75"
+              onClick={() => setPasoAPaso(false)}
+            >
+              Ver terminada
+            </button>
+          </div>
         </div>
+        )}
       </div>
     </div>
   );

@@ -17,8 +17,9 @@ describe("panel de verificación: lo que no es una unión", () => {
     const onSeleccionar = vi.fn();
     render(<VerificacionPanel verificacion={v} onSeleccionar={onSeleccionar} />);
 
-    expect(screen.getByText(/29 de 32 piezas verificadas · 3 sin verificar/)).toBeTruthy();
-    expect(screen.getByText(/Las uniones encajan, pero 8 partes del modelo/)).toBeTruthy();
+    // A3 / E1: una frase arriba y, aparte, qué se comparó con el modelo.
+    expect(screen.getByText(/^Arma, pero hay \d+ cosas para mirar antes de cortar$/)).toBeTruthy();
+    expect(screen.getByText(/faltan 8 partes del modelo/)).toBeTruthy();
     expect(screen.getAllByText(/no tiene ninguna unión con otra pieza/)).toHaveLength(3);
 
     expect(screen.getByText(/Partes del modelo que no quedaron en ninguna pieza/)).toBeTruthy();

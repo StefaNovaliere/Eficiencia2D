@@ -58,7 +58,9 @@ import {
   type AplicarAccion,
   type ResumenVerificacion,
 } from "@/core/verificacion";
-import VerificacionPanel from "@/components/VerificacionPanel";
+import VerificacionPanel, { TextoConDetalle } from "@/components/VerificacionPanel";
+import { placaEnEdificio, tamañoEnEdificio, tamañoEnMaqueta } from "@/core/revision-resumen";
+import { formatPrintScaleRatio } from "@/core/print-scale";
 import SelectorModo from "@/components/SelectorModo";
 import type { EdicionDeBorde } from "@/core/ediciones-borde";
 
@@ -188,10 +190,12 @@ function InteractivePanelCard({
   panel,
   isSelected,
   onSelect,
+  escala,
 }: {
   panel: AssemblyPanel;
   isSelected: boolean;
   onSelect: (id: string) => void;
+  escala: number;
 }) {
   return (
     <button
@@ -211,9 +215,14 @@ function InteractivePanelCard({
         </span>
         <span className="badge badge-xs badge-ghost">{categoryLabel(panel.category)}</span>
       </div>
-      <p className="text-xs text-base-content/50 font-mono">
-        {fmt(panel.width_m)} × {fmt(panel.height_m)} cm &nbsp;|&nbsp;{" "}
-        {panel.area_m2.toFixed(2)} m²
+      {/* B9: primero cuánto mide en la maqueta (lo que se corta), después en el edificio. */}
+      <p className="text-xs text-base-content/80">
+        <span className="font-mono">{tamañoEnMaqueta(panel.width_m, panel.height_m, escala)}</span>{" "}
+        <span className="text-base-content/60">en la maqueta</span>
+      </p>
+      <p className="text-[11px] text-base-content/55">
+        <span className="font-mono">{tamañoEnEdificio(panel.width_m, panel.height_m)}</span> de edificio ·{" "}
+        {panel.area_m2.toLocaleString("es-AR", { maximumFractionDigits: 2 })} m²
       </p>
     </button>
   );
@@ -228,12 +237,14 @@ function ElevationSection({
   panelMap,
   selectedId,
   onSelect,
+  escala,
 }: {
   label: string;
   panelIds: string[];
   panelMap: Map<string, AssemblyPanel>;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  escala: number;
 }) {
   const [open, setOpen] = useState(true);
   const panels = panelIds.map((id) => panelMap.get(id)).filter(Boolean) as AssemblyPanel[];
@@ -275,6 +286,7 @@ function ElevationSection({
                 panel={p}
                 isSelected={selectedId === p.id}
                 onSelect={onSelect}
+                escala={escala}
               />
             </div>
             {/* Print-only */}
@@ -320,10 +332,12 @@ function DimensionsTable({
   panels,
   selectedId,
   onSelect,
+  escala,
 }: {
   panels: AssemblyPanel[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  escala: number;
 }) {
   return (
     <div className="overflow-auto">
@@ -332,8 +346,8 @@ function DimensionsTable({
           <tr className="text-base-content/50 text-xs uppercase tracking-wide">
             <th>ID</th>
             <th>Tipo</th>
-            <th>Ancho (cm)</th>
-            <th>Alto (cm)</th>
+            <th>En la maqueta</th>
+            <th>Edificio (cm)</th>
             <th>Área (m²)</th>
           </tr>
         </thead>
@@ -348,8 +362,8 @@ function DimensionsTable({
             >
               <td className="font-mono font-bold text-primary">{p.id}</td>
               <td className="text-xs text-base-content/60">{categoryLabel(p.category)}</td>
-              <td className="font-mono text-sm">{fmt(p.width_m)}</td>
-              <td className="font-mono text-sm">{fmt(p.height_m)}</td>
+              <td className="font-mono text-sm">{tamañoEnMaqueta(p.width_m, p.height_m, escala)}</td>
+              <td className="font-mono text-sm text-base-content/60">{tamañoEnEdificio(p.width_m, p.height_m)}</td>
               <td className="font-mono text-sm">{p.area_m2.toFixed(3)}</td>
             </tr>
           ))}
@@ -623,7 +637,23 @@ export default function AssemblyWindow({
       : aberturasCerradas && aberturasCerradas.total > 0
         ? aberturasCerradas.texto || `${aberturasCerradas.total} abertura(s) salen cerradas.`
         : null;
-  const avisos = avisosTodos.filter((w) => w !== avisoAberturas);
+  /**
+   * B7: las que salen cerradas porque la persona lo pidió no son un problema:
+   * se confirman en neutro. En naranja, sólo las que quedan cerradas sin pedirlo.
+   */
+  const pedidasCerrar = aberturasCerradas?.porCausa?.se_pidio_cerrar ?? 0;
+  const cerradasSinPedir = aberturasCerradas ? Math.max(aberturasCerradas.total - pedidasCerrar, 0) : null;
+  const avisoAberturasNaranja =
+    avisoAberturas && (cerradasSinPedir === null || cerradasSinPedir > 0) ? avisoAberturas : null;
+  /** B4: cuántos elementos van en acetato, contado igual que en el reporte (`no_se_cortan`, tipo `acetato`). */
+  const acetatoReporte = verificacion?.noSeCortan.find((x) => x.tipo === "acetato");
+  const cantidadAcetato = acetatoReporte ? acetatoReporte.cantidad : null;
+  const [aberturasPlegado, setAberturasPlegado] = useState(false);
+  // B4/B2: el aviso de texto de los vanos repite lo que dicen el cartel de
+  // aberturas y "Objetos que no se cortan": con el dato, no se lista otra vez.
+  const avisos = avisosTodos.filter(
+    (w) => w !== avisoAberturas && !(acetatoReporte && /acetato/i.test(w)),
+  );
   /** §7.1: los grupos que van en acetato, de la lista del backend (no del texto del aviso). */
   const acetato = useMemo(() => nestingData?.acetato ?? [], [nestingData?.acetato]);
   /** La malla del modelo de unos grupos (los que no tienen pieza de MDF). */
@@ -717,6 +747,10 @@ export default function AssemblyWindow({
     /** El nudo tocado, para decir "no cambió nada" si sigue igual. */
     grupos: number[];
     estado: string | null;
+    /** La medida del lugar tocado: "no cambió nada" sólo si tampoco cambió esto. */
+    peorMm?: number | null;
+    /** La escala con la que se aplicó: si el reporte nuevo viene en otra, se explica. */
+    escala?: number | null;
     /** El reporte vigente al aplicar: hasta que no llegue OTRO no hay "después". */
     reporte: object | null | undefined;
     /** Deshacer: recalcula igual, pero no hay un antes y después que contar. */
@@ -733,7 +767,11 @@ export default function AssemblyWindow({
     resueltos: number;
     nuevos: number;
     sinCambios: boolean;
+    /** El mismo lugar sigue, con otra medida (A5: "no cambió nada" con la luz duplicada). */
+    medida?: { antes: number; despues: number } | null;
   } | null>(null);
+  /** B8: la línea que explica un reporte recalculado a otra escala. */
+  const [avisoEscala, setAvisoEscala] = useState<string | null>(null);
 
   // Llegó el reporte nuevo: antes y después (§3).
   useEffect(() => {
@@ -741,12 +779,35 @@ export default function AssemblyWindow({
     const ahora = verificacion.resumen;
     const igual = mismoNudo(verificacion, enCurso.grupos);
     if (enCurso.resumen && !enCurso.sinComparar) {
+      const antesMm = enCurso.peorMm ?? null;
+      const cambioMedida =
+        igual !== null && antesMm != null && Math.abs(igual.peorMm - antesMm) >= 0.05;
       setComparacion({
         etiqueta: enCurso.etiqueta,
         resueltos: Math.max(enCurso.resumen.nudos - ahora.nudos, 0),
         nuevos: Math.max(ahora.unionesNoArma - enCurso.resumen.unionesNoArma, 0),
         sinCambios: igual !== null && igual.estado === enCurso.estado,
+        medida: cambioMedida ? { antes: antesMm, despues: igual.peorMm } : null,
       });
+    }
+    if (enCurso.escala != null && verificacion.escala !== enCurso.escala) {
+      const antes = enCurso.resumen?.unionesNoArma ?? null;
+      const cambio =
+        antes == null || antes === ahora.unionesNoArma
+          ? ""
+          : `: antes ${antes === 1 ? "1 unión no armaba" : `${antes} uniones no armaban`}, ahora ${
+              ahora.unionesNoArma === 0
+                ? "ninguna"
+                : ahora.unionesNoArma === 1
+                  ? "1"
+                  : `${ahora.unionesNoArma}`
+            }`;
+      setAvisoEscala(
+        `Recalculado a ${formatPrintScaleRatio(verificacion.escala)}: ${placaEnEdificio(
+          verificacion.escala,
+          verificacion.espesorPlacaMm || 3,
+        )}${cambio}.`,
+      );
     }
     setEnCurso(null);
   }, [verificacion, enCurso]);
@@ -795,8 +856,11 @@ export default function AssemblyWindow({
         resumen: verificacion?.resumen ?? null,
         grupos: nudo?.grupos ?? [],
         estado: nudo?.estado ?? null,
+        peorMm: nudo?.peorMm ?? null,
+        escala: verificacion?.escala ?? null,
         reporte: verificacion,
       });
+      setAvisoEscala(null);
       try {
         await onAplicarAccion(accion.aplicar as AplicarAccion);
       } catch (e) {
@@ -822,9 +886,11 @@ export default function AssemblyWindow({
       resumen: verificacion?.resumen ?? null,
       grupos: [],
       estado: null,
+      escala: verificacion?.escala ?? null,
       reporte: verificacion,
       sinComparar: true,
     });
+    setAvisoEscala(null);
     try {
       // Sin nada que deshacer no va a llegar ningún reporte: no se espera.
       if (!(await onDeshacerAccion())) setEnCurso(null);
@@ -1127,7 +1193,13 @@ export default function AssemblyWindow({
         </div>
 
         {/* ── Guide panel (right side / print full-width) ──────────────── */}
-        <aside className="assembly-content w-full md:w-[420px] lg:w-[480px] flex flex-col bg-base-50 print:w-full print:max-w-full shrink-0 border-l border-base-300/30 print:border-none">
+        {/*
+          A6: UNA sola barra de desplazamiento para toda la columna. Antes la
+          lista de lugares tenía la suya (55 % de la pantalla) y lo que venía
+          debajo (el cartel de aberturas) quedaba pegado al borde, como si
+          tapara los botones de la ficha abierta.
+        */}
+        <aside className="assembly-content w-full md:w-[420px] lg:w-[480px] flex flex-col bg-base-50 print:w-full print:max-w-full shrink-0 border-l border-base-300/30 print:border-none overflow-y-auto custom-scrollbar print:overflow-visible">
 
           {/*
             Chequeo de ensamble del backend. Con avisos, las piezas en conflicto
@@ -1139,7 +1211,18 @@ export default function AssemblyWindow({
             <div className="assembly-no-print shrink-0 flex items-start gap-2 px-3 py-2 border-b border-base-300/30 bg-info/5">
               <span className="flex-1 text-[11px] leading-snug">
                 <b className="font-medium">{comparacion.etiqueta}:</b>{" "}
-                {comparacion.sinCambios && comparacion.resueltos === 0 && comparacion.nuevos === 0 ? (
+                {comparacion.medida ? (
+                  // A5: el lugar sigue, pero con otra medida: se dice cuánto y para qué lado.
+                  <span className={comparacion.medida.despues > comparacion.medida.antes ? "text-error" : ""}>
+                    ese lugar sigue sin encajar y{" "}
+                    {comparacion.medida.despues > comparacion.medida.antes ? "empeoró" : "mejoró"}: pasó de{" "}
+                    {comparacion.medida.antes.toLocaleString("es-AR", { maximumFractionDigits: 1 })} a{" "}
+                    {comparacion.medida.despues.toLocaleString("es-AR", { maximumFractionDigits: 1 })} mm.
+                    {comparacion.medida.despues > comparacion.medida.antes && " Conviene deshacerlo."}
+                    {comparacion.nuevos > 0 &&
+                      ` Además ${comparacion.nuevos === 1 ? "apareció 1 unión nueva que no arma" : `aparecieron ${comparacion.nuevos} uniones nuevas que no arman`}.`}
+                  </span>
+                ) : comparacion.sinCambios && comparacion.resueltos === 0 && comparacion.nuevos === 0 ? (
                   "no cambió nada con esa acción."
                 ) : (
                   <>
@@ -1211,8 +1294,38 @@ export default function AssemblyWindow({
                 }
                 enCurso={enCurso ? { clave: enCurso.clave, indice: enCurso.indice } : null}
                 efectos={efectos ?? null}
-                onQuitarCorreccion={onQuitarCorreccion}
-                onQuitarEdicion={onQuitarEdicion}
+                // B17: deshacer desde la lista también deja sin efecto el cartel del resultado.
+                onQuitarCorreccion={
+                  onQuitarCorreccion &&
+                  ((par) => {
+                    setComparacion(null);
+                    onQuitarCorreccion(par);
+                  })
+                }
+                onQuitarEdicion={
+                  onQuitarEdicion &&
+                  ((e) => {
+                    setComparacion(null);
+                    onQuitarEdicion(e);
+                  })
+                }
+                scrollPropio={false}
+                archivo={projectName}
+                avisoEscala={avisoEscala}
+                onCambiarEscala={
+                  onAplicarAccion
+                    ? (d) =>
+                        void aplicarAccion(
+                          {
+                            tipo: "cambiar_escala",
+                            etiqueta: `Escala ${formatPrintScaleRatio(d)}`,
+                            aplicar: { scale_denom: d },
+                          },
+                          "escala",
+                          0,
+                        )
+                    : undefined
+                }
               />
             </div>
           )}
@@ -1329,29 +1442,53 @@ export default function AssemblyWindow({
           {(avisoAberturas || acetato.length > 0 || !vanosAbiertos) && (
             <div
               className={`assembly-no-print shrink-0 flex items-start gap-2 border-b border-base-300/30 px-3 py-2 ${
-                avisoAberturas ? "bg-warning/10" : "bg-info/10"
+                avisoAberturasNaranja ? "bg-warning/10" : "bg-info/10"
               }`}
             >
-              {avisoAberturas ? (
+              {avisoAberturasNaranja ? (
                 <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0 mt-0.5" />
               ) : (
                 <Layers className="w-3.5 h-3.5 text-info shrink-0 mt-0.5" />
               )}
               <div className="flex-1 space-y-1.5">
-                {/* §6.20: abiertas por defecto; lo que hay en el vano va en acetato. */}
-                {vanosAbiertos && (
-                  <p className="text-[11px] leading-snug text-base-content/80">
-                    <b className="font-semibold text-info">Aberturas abiertas.</b>{" "}
-                    {acetato.length > 0
-                      ? `${acetato.length === 1 ? "1 elemento" : `${acetato.length} elementos`} de los vanos (vidrios, carpinterías, hojas de puerta) se cortan aparte, en acetato.`
-                      : "Lo que el modelo trae dentro de los vanos se corta aparte, en acetato."}{" "}
-                    No son piezas de MDF: en el visor se ven transparentes, en celeste.
+                {/* §6.20 y B7: en una o dos líneas, qué es y que es opcional. */}
+                {vanosAbiertos && !aberturasPlegado && (
+                  <p className="text-[11px] leading-snug text-base-content/85">
+                    <b className="font-semibold text-info">Aberturas abiertas.</b> Las ventanas y puertas
+                    salen como hueco. Lo que tu modelo tiene adentro
+                    {cantidadAcetato != null && cantidadAcetato > 0
+                      ? ` (${cantidadAcetato === 1 ? "1 elemento" : `${cantidadAcetato} elementos`}: vidrios, hojas)`
+                      : " (vidrios, hojas)"}{" "}
+                    va en un archivo aparte por si querés cortarlo en acetato: es opcional.
                   </p>
                 )}
-                {avisoAberturas && (
-                  <p className="text-[11px] leading-snug text-base-content/80">
-                    <b className="font-semibold text-warning">Aberturas que salen cerradas.</b>{" "}
-                    {avisoAberturas}
+                {vanosAbiertos && aberturasPlegado && (
+                  <p className="text-[11px] leading-snug text-base-content/75">
+                    <b className="font-semibold text-info">Aberturas abiertas</b> · vidrios en archivo aparte
+                    (opcional)
+                  </p>
+                )}
+                {!vanosAbiertos && pedidasCerrar > 0 && (
+                  <p className="text-[11px] leading-snug text-base-content/85">
+                    <b className="font-semibold text-info">Aberturas cerradas, como elegiste.</b>{" "}
+                    {pedidasCerrar === 1 ? "1 abertura sale" : `${pedidasCerrar} aberturas salen`} en MDF con su
+                    muro.
+                  </p>
+                )}
+                {!vanosAbiertos && aberturasCerradas === null && (
+                  <p className="text-[11px] leading-snug text-base-content/85">
+                    <b className="font-semibold text-info">Aberturas cerradas, como elegiste.</b> Lo que hay en
+                    los vanos sale en MDF con su muro.
+                  </p>
+                )}
+                {avisoAberturasNaranja && (
+                  <p className="text-[11px] leading-snug text-base-content/85">
+                    <b className="font-semibold text-warning">
+                      {cerradasSinPedir != null
+                        ? `${cerradasSinPedir === 1 ? "1 abertura sale cerrada" : `${cerradasSinPedir} aberturas salen cerradas`} sin que lo pidieras.`
+                        : "Aberturas que salen cerradas."}
+                    </b>{" "}
+                    <TextoConDetalle texto={avisoAberturasNaranja} />
                   </p>
                 )}
                 {onAplicarAccion && (
@@ -1379,7 +1516,7 @@ export default function AssemblyWindow({
                         )
                       }
                     />
-                    Cerrar las aberturas
+                    Cerrar las aberturas (los vidrios salen en MDF con su muro)
                     {enCurso?.clave === CLAVE_VANOS && (
                       <span className="inline-flex items-center gap-1 text-base-content/55">
                         <span className="loading loading-spinner loading-xs" />
@@ -1389,6 +1526,17 @@ export default function AssemblyWindow({
                   </label>
                 )}
               </div>
+              {vanosAbiertos && !avisoAberturasNaranja && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs btn-square"
+                  aria-label={aberturasPlegado ? "Mostrar la explicación" : "Achicar el cartel"}
+                  title={aberturasPlegado ? "Mostrar la explicación" : "Achicar el cartel"}
+                  onClick={() => setAberturasPlegado((v) => !v)}
+                >
+                  {aberturasPlegado ? <ChevronDown className="w-3 h-3" /> : <X className="w-3 h-3" />}
+                </button>
+              )}
             </div>
           )}
 
@@ -1438,18 +1586,22 @@ export default function AssemblyWindow({
             // Plegado: con la verificación los avisos de generación son largos
             // (fusiones automáticas, piezas finas) y empujaban la lista de
             // lugares para mirar fuera de la vista.
-            <details className="shrink-0 border-b border-base-300/30 bg-warning/5 px-3 py-2 group">
+            <details className="shrink-0 border-b border-base-300/30 bg-base-200/30 px-3 py-2 group">
               <summary className="flex items-center gap-2 cursor-pointer list-none">
-                <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0" />
-                <span className="text-xs font-semibold text-warning">
-                  {avisos.length === 1 ? "Aviso del modelo" : `Avisos del modelo (${avisos.length})`}
+                <HelpCircle className="w-3.5 h-3.5 text-base-content/60 shrink-0" />
+                {/* B2: no son errores del modelo (ésos están arriba): es cómo se lo interpretó. */}
+                <span className="text-xs font-semibold text-base-content/80">
+                  Cómo se interpretó tu modelo ({avisos.length})
                 </span>
-                <ChevronRight className="w-3 h-3 text-warning/70 ml-auto transition-transform group-open:rotate-90" />
+                <span className="rounded bg-base-300/40 px-1 text-[9px] font-semibold text-base-content/60">
+                  No impide armar
+                </span>
+                <ChevronRight className="w-3 h-3 text-base-content/50 ml-auto transition-transform group-open:rotate-90" />
               </summary>
               <ul className="space-y-1 pt-1">
                 {avisos.map((w, i) => (
-                  <li key={i} className="text-[11px] leading-snug text-base-content/65">
-                    {w}
+                  <li key={i} className="text-[11px] leading-snug text-base-content/75">
+                    <TextoConDetalle texto={w} />
                   </li>
                 ))}
               </ul>
@@ -1499,7 +1651,7 @@ export default function AssemblyWindow({
           )}
 
           {/* Content */}
-          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-3 py-3 space-y-2 print:overflow-visible print:space-y-3">
+          <div className="px-3 py-3 space-y-2 print:space-y-3">
 
             {/* Loading / error inside sidebar */}
             {loading && !displayData && (
@@ -1537,6 +1689,7 @@ export default function AssemblyWindow({
                   panelMap={panelMap}
                   selectedId={selectedPanelId}
                   onSelect={(id) => handleSelectPanel(selectedPanelId === id ? null : id)}
+                  escala={scale}
                 />
               ))
             }
@@ -1547,6 +1700,7 @@ export default function AssemblyWindow({
                   panels={displayData.panels ?? []}
                   selectedId={selectedPanelId}
                   onSelect={(id) => handleSelectPanel(selectedPanelId === id ? null : id)}
+                  escala={scale}
                 />
               </div>
             )}
