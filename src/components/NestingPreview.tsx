@@ -1482,7 +1482,7 @@ export default function NestingPreview({
       </div>
 
       {afuera.length > 0 && (
-        <div className="alert alert-warning rounded-none border-x-0 shrink-0 flex-wrap items-start gap-x-3 gap-y-1 py-2" role="alert">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning bg-warning px-3 py-2 text-warning-content" role="alert">
           <div className="text-sm flex-1 min-w-[16rem]">
             <p>
               <strong>
@@ -1494,7 +1494,7 @@ export default function NestingPreview({
               {afueraPisos.length > 0 && afueraParedes.length === 0 && " (pisos)"}
               {afueraParedes.length > 0 && afueraPisos.length === 0 && " (paredes)"}.
               {masGrande && <> La más grande mide {formatSheetSizeCm(masGrande.widthM, masGrande.heightM)}.</>}{" "}
-              <span className="text-base-content/80">
+              <span className="opacity-90">
                 {planchaSugerida
                   ? <>Agrandá la plancha a <b>{textoTamano(planchaSugerida)}</b>: ahí entran todas.</>
                   : isCardboard
@@ -1560,6 +1560,7 @@ export default function NestingPreview({
               aviso={avisoEnPanel ? null : aviso}
               onEscape={onEscape}
               ocupado={isRecomputing}
+              noUbicadas={afuera.map((p) => p.id)}
             />
           ) : (
             <div className="flex h-full items-center justify-center p-6 text-sm text-base-content/60">

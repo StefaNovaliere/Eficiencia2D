@@ -105,6 +105,8 @@ export interface VisorPlanchasProps {
   aviso?: ReactNode;
   onEscape?: () => void;
   ocupado?: boolean;
+  /** Piezas que no entran en la plancha (el buscador lo dice en vez de "no está"). */
+  noUbicadas?: string[];
 }
 
 /** Lo que hace el gesto en curso. */
@@ -149,6 +151,7 @@ export default function VisorPlanchas({
   aviso,
   onEscape,
   ocupado = false,
+  noUbicadas = [],
 }: VisorPlanchasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -231,14 +234,15 @@ export default function VisorPlanchas({
   // Buscar una pieza por su nombre: se la encuadra y se la resalta.
   const [busqueda, setBusqueda] = useState("");
   const [encontrada, setEncontrada] = useState<string | null>(null);
-  const [noEsta, setNoEsta] = useState(false);
+  const [noEsta, setNoEsta] = useState<string | false>(false);
   const nombres = useMemo(() => sheets.flatMap((sh) => sh.panels.map((p) => p.panel.id)), [sheets]);
   const buscar = (texto: string) => {
     const q = texto.trim().toLowerCase();
     if (!q) return;
     const id = nombres.find((x) => x.toLowerCase() === q);
     const c = id ? cajaDePieza(sheets, grilla, { pieza: id }) : null;
-    setNoEsta(!c);
+    const afuera = noUbicadas.find((x) => x.toLowerCase() === q);
+    setNoEsta(c ? false : afuera ? `${afuera} no entra en la plancha` : "No está");
     setEncontrada(c ? id! : null);
     if (!c) return;
     const { dims: d, margenes: m, ajuste: aj } = estado.current;
@@ -822,7 +826,7 @@ export default function VisorPlanchas({
                 <option key={x} value={x} />
               ))}
             </datalist>
-            {noEsta && <span className="text-error">No está</span>}
+            {noEsta && <span className="text-error">{noEsta}</span>}
           </form>
           {n > 1 && <span className="mx-0.5 hidden h-4 w-px bg-base-300 sm:block" />}
           {n > 1 && (
