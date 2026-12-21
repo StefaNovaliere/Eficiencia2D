@@ -275,6 +275,8 @@ export function explicacionVeredicto(v: Verificacion): string {
       : `Hay ${partidas} piezas que sus propias ranuras cortan en pedazos.`;
   }
   if (resumen.unionesRevisar > 0 || resumen.nudos > 0) return "Arma, pero hay uniones para mirar.";
+  if (v.sinMedir.length > 0 && resumen.avisosDelModelo + resumen.faltantes + resumen.inventado + resumen.piezasSinVerificar === 0)
+    return "Las uniones encajan, pero hay partes del reporte que no pudimos medir.";
   const motivos: string[] = [];
   const otros =
     resumen.faltantes + resumen.inventado + resumen.piezasSinVerificar;
@@ -348,6 +350,9 @@ export default function VerificacionPanel({
   const avisosModelo = soloNoArma
     ? verificacion.avisosDelModelo.filter((a) => a.gravedad === "impide" || a.estado === "no_arma")
     : verificacion.avisosDelModelo;
+  // §2.11: de una parte sin medir no se dice "0": se dice "sin medir".
+  const sinMedirPartes = new Set(verificacion.sinMedir.map((x) => x.parte));
+  const cuenta = (parte: string, n: number) => (sinMedirPartes.has(parte) ? `${n}, sin medir` : n);
   const estadoTitular: EstadoVerificacion = veredicto === "listo" ? "ok" : veredicto;
   const esV2 = verificacion.version >= 2;
   const escalasMasFinas = PRINT_SCALE_OPTIONS.filter((d) => d < verificacion.escala)
@@ -660,10 +665,26 @@ export default function VerificacionPanel({
       </div>
 
       <div className="max-h-[55vh] overflow-y-auto custom-scrollbar pb-2">
+        {verificacion.sinMedir.length > 0 && (
+          // §2.11: arriba de todo y en amarillo. El veredicto ya no es "listo".
+          <section className="px-2 pt-1" aria-label="Sin medir">
+            <ul className="space-y-1">
+              {verificacion.sinMedir.map((x, i) => (
+                <li
+                  key={`${x.parte}:${i}`}
+                  className="flex items-start gap-2 rounded-md bg-warning/15 px-2.5 py-1.5 text-[11px] leading-snug text-base-content/85"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-warning" />
+                  <span>{x.texto || `No pudimos medir ${x.parte}: revisalo antes de cortar.`}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {avisosModelo.length > 0 && (
           <section className="px-2 pt-1" aria-label="Errores del modelo 3D">
             <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-              El modelo 3D trae estos errores <span className="font-normal">({avisosModelo.length})</span>
+              El modelo 3D trae estos errores <span className="font-normal">({cuenta("avisos_del_modelo", avisosModelo.length)})</span>
             </h4>
             {verificacion.avisosDelModeloTexto && (
               <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/60">
@@ -801,7 +822,7 @@ export default function VerificacionPanel({
               <section className="px-2 pt-2">
                 <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50">
                   Partes del modelo que no quedaron en ninguna pieza{" "}
-                  <span className="font-normal">({verificacion.faltantes.length})</span>
+                  <span className="font-normal">({cuenta("faltantes", verificacion.faltantes.length)})</span>
                 </h4>
                 <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/50">
                   Las piezas encajan, pero a la maqueta le falta esto del modelo. Avisanos si no es
@@ -832,7 +853,7 @@ export default function VerificacionPanel({
               <section className="px-2 pt-2">
                 <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50">
                   Piezas que agregan material que el modelo no tiene{" "}
-                  <span className="font-normal">({verificacion.inventado.length})</span>
+                  <span className="font-normal">({cuenta("inventado", verificacion.inventado.length)})</span>
                 </h4>
                 <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/50">
                   Tapan un hueco o sobresalen del modelo. Revisalas antes de cortar.
@@ -877,7 +898,7 @@ export default function VerificacionPanel({
                     }`}
                   />
                   Huecos que quedan en la maqueta{" "}
-                  <span className="font-normal">({verificacion.huecos.length})</span>
+                  <span className="font-normal">({cuenta("huecos", verificacion.huecos.length)})</span>
                 </button>
                 {(verHuecos || seleccion?.startsWith("h:")) && (
                   <>
@@ -935,7 +956,7 @@ export default function VerificacionPanel({
                     }`}
                   />
                   Objetos del modelo que no se cortan{" "}
-                  <span className="font-normal">({verificacion.noSeCortan.length})</span>
+                  <span className="font-normal">({cuenta("no_se_cortan", verificacion.noSeCortan.length)})</span>
                 </button>
                 {(verNoSeCortan || seleccion?.startsWith("s:")) && (
                   <>

@@ -6,7 +6,7 @@ es dueño de la geometría: el front muestra, decide y manda el estado.
 
 ## Comandos
 
-- Tests: `npx vitest run` (603 al 17/12).
+- Tests: `npx vitest run` (607 al 21/12).
 - Tipos: `npx tsc --noEmit -p .` (no hay ESLint configurado).
 - Build: `npx next build`.
 
@@ -46,7 +46,7 @@ es dueño de la geometría: el front muestra, decide y manda el estado.
 - Páginas: `src/app/review` (revisión + instructivo, `?assembly=1&nudo=<grupos>`),
   `src/app/nesting`, `src/app/payment`.
 
-## Estado al 17/12
+## Estado al 21/12
 
 Hecho y en `main`: ENTREGA_FRONT §6.1–§6.14 (PR 272 a 277).
 
@@ -55,8 +55,10 @@ En la rama `claude/great-keller-ov6ech`, SIN mergear (falta el OK del dueño):
   nudos/huecos/etc., lugares recorribles, veredicto explicado.
 - §6.16 columnas/parantes en no_se_cortan (se recorren con la cámara) y §6.17 uniones
   `en_angulo` (entran como terminación).
+- §6.18 `sin_medir`: textos arriba en amarillo, nunca "listo", la parte dice "sin medir".
+- §6.19 no pide cambios (escaleras por piso, otro texto de `pieza_fina`, menos `abierto`).
 
 Pendiente conocido (ENTREGA_FRONT §7, sin empezar): unificar visor 3D e instructivo en una
 sola pantalla con modos Modelo / Armado, empezando por un store único de decisiones.
-Del backend no hay más pedidos al front después de §6.17 (último commit revisado del
-backend: a0c50a1, sin cambios para el front).
+Del backend no hay más pedidos al front después de §6.19 (último commit revisado del
+backend: fd497c9).

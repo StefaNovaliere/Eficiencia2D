@@ -360,6 +360,8 @@ export interface ResumenVerificacion {
   /** §2.10: avisos del modelo, y cuántos impiden armar. */
   avisosDelModelo: number;
   avisosDelModeloImpiden: number;
+  /** §2.11: partes del reporte sin medir. */
+  sinMedir: number;
 }
 
 /**
@@ -499,7 +501,17 @@ export interface AvisoDelModelo {
   faltantes: number[];
 }
 
+/** §2.11: una parte del reporte que el servidor no pudo calcular. */
+export interface SinMedir {
+  /** `inventado`, `faltantes`, `no_se_cortan`, `huecos`, `avisos_del_modelo`, `partidas`… */
+  parte: string;
+  /** Listo para mostrar. */
+  texto: string;
+}
+
 export interface Verificacion {
+  /** §2.11: lo que no se pudo medir. Su lista puede faltar o venir incompleta: no es "0". */
+  sinMedir: SinMedir[];
   /** §2.10: defectos del modelo 3D, antes y aparte del armado. */
   avisosDelModelo: AvisoDelModelo[];
   /** El titular del bloque ("El modelo 3D trae 2 cosas para mirar."). `null` si no hay. */
@@ -949,6 +961,9 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
   }));
 
   const correccionesDeBorde = parseCorreccionesInformadas(o.correcciones_de_borde);
+  const sinMedir: SinMedir[] = lista(o.sin_medir)
+    .map((x) => ({ parte: str(x.parte), texto: str(x.texto) }))
+    .filter((x) => x.parte || x.texto);
   const avisosDelModelo: AvisoDelModelo[] = lista(o.avisos_del_modelo).map((a, i) => ({
     id: num(a.id, i),
     tipo: str(a.tipo),
@@ -1028,7 +1043,9 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     escala: num(o.escala),
     espesorPlacaMm: num(o.espesor_placa_mm),
     toleranciasMm: { ok: num(tol?.ok, 0.2), revisar: num(tol?.revisar, 0.75) },
-    veredicto: veredicto(o.veredicto),
+    // §2.11: con algo sin medir nunca se dice "listo", aunque llegue así.
+    veredicto: sinMedir.length > 0 && veredicto(o.veredicto) === "listo" ? "revisar" : veredicto(o.veredicto),
+    sinMedir,
     resumen: {
       piezas: num(r.piezas),
       piezasOk: num(r.piezas_ok),
@@ -1070,6 +1087,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
         correccionesDeBorde.filter((c) => c.aplicada).length,
       ),
       avisosDelModelo: num(r.avisos_del_modelo, avisosDelModelo.length),
+      sinMedir: num(r.sin_medir, sinMedir.length),
       avisosDelModeloImpiden: num(
         r.avisos_del_modelo_impiden,
         avisosDelModelo.filter((a) => a.gravedad === "impide").length,
