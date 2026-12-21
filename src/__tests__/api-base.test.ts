@@ -137,3 +137,38 @@ describe("resolveApiBaseUrl", () => {
     expect(await resolveApiBaseUrl()).toBe(DEFAULT_LOCAL);
   });
 });
+
+describe("con NEXT_PUBLIC_LOCAL_API_URL definido", () => {
+  const LOCAL = "http://localhost:8195";
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv("NEXT_PUBLIC_API_URL", REMOTE);
+    vi.stubEnv("NEXT_PUBLIC_LOCAL_API_URL", LOCAL);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("no hace control de salud y va siempre al local", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(healthOk());
+    vi.stubGlobal("fetch", fetchMock);
+    const { fetchWithApiFallback } = await import("@/services/api-base");
+    await fetchWithApiFallback("/api/upload", { method: "POST" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe(`${LOCAL}/api/upload`);
+  });
+
+  it("si el local no contesta NO cae a producción: da el error claro", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", fetchMock);
+    const { fetchWithApiFallback } = await import("@/services/api-base");
+    await expect(fetchWithApiFallback("/api/upload")).rejects.toThrow(
+      /No se pudo conectar al servidor/,
+    );
+    for (const [url] of fetchMock.mock.calls) {
+      expect(String(url).startsWith(REMOTE)).toBe(false);
+    }
+  });
+});
