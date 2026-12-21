@@ -173,6 +173,8 @@ export interface ProblemaVerificacion {
   /** `ranura_sin_cortar` / `contorno_sin_cortar`: el elemento y lo que el usuario eligió. */
   elemento: string | null;
   operacion: string | null;
+  /** §2.10: el aviso del modelo que explica este problema. */
+  avisoDelModelo: number | null;
 }
 
 /** Una placa en el dibujo 2D de un nudo. Coordenadas `[a, b]` en metros de edificio. */
@@ -236,6 +238,8 @@ export interface NudoVerificacion {
   acciones: AccionProblema[];
   /** `null` en casos raros: mostrar sólo el 3D. */
   detalle: DetalleNudo | null;
+  /** §2.10: el aviso del modelo que explica este nudo (su `id`). */
+  avisoDelModelo: number | null;
 }
 
 export interface UnionVerificacion {
@@ -353,6 +357,11 @@ export interface ResumenVerificacion {
   contornosSinCortar: number;
   /** §7.4: correcciones de borde que se aplicaron. */
   correccionesDeBorde: number;
+  /** §2.10: avisos del modelo, y cuántos impiden armar. */
+  avisosDelModelo: number;
+  avisosDelModeloImpiden: number;
+  /** §2.11: partes del reporte sin medir. */
+  sinMedir: number;
 }
 
 /**
@@ -361,6 +370,8 @@ export interface ResumenVerificacion {
  * error del modelo. No tiene acciones: se arregla en el modelo.
  */
 export interface HuecoVerificacion {
+  /** §2.10: el aviso del modelo que explica este hueco. */
+  avisoDelModelo: number | null;
   id: number;
   piezas: string[];
   /** Ids de grupo de las dos piezas: identifican el hueco entre reportes. */
@@ -409,6 +420,9 @@ export interface FaltanteVerificacion {
   /** `franja_sin_cortar`: medidas de la franja, en metros de edificio. `null` en los demás. */
   anchoM: number | null;
   largoM: number | null;
+  /** §2.10: el aviso del modelo que lo explica, y la causa lista para mostrar. */
+  avisoDelModelo: number | null;
+  causa: string | null;
 }
 
 /**
@@ -429,6 +443,8 @@ export interface InventadoVerificacion {
   texto: string;
   /** `correccion_de_borde`: lo agrega una corrección del usuario (§7.4). `null` = el motor. */
   origen: string | null;
+  avisoDelModelo: number | null;
+  causa: string | null;
 }
 
 /**
@@ -446,9 +462,60 @@ export interface NoSeCortaVerificacion {
   punto: Vec3 | null;
   /** Listo para mostrar. */
   texto: string;
+  /** §2.8, `columnas` / `parantes`: cuántos, y dónde está cada uno (para recorrerlos). */
+  cantidad: number;
+  puntos: Vec3[];
+  seccionM: number[] | null;
+  altoM: number | null;
+}
+
+/**
+ * Un defecto del .obj (§2.10): se avisa, no se reinterpreta. Sin acciones: se
+ * corrige en el modelo. Un `tipo` desconocido se muestra igual.
+ */
+export interface AvisoDelModelo {
+  id: number;
+  /** `no_apoya`, `no_llega`, `abierto`, `sin_espesor`, `caras_invertidas`, `duplicado`, `superpuestos`, `embebido`, `suelto`, `inclinado`, `girado`, `corrido`… */
+  tipo: string;
+  gravedad: "impide" | "aviso";
+  estado: EstadoVerificacion;
+  /** Nombres de los objetos del .obj (vacío si el modelo no trae nombres). */
+  objetos: string[];
+  /** Se resaltan todos. */
+  grupos: number[];
+  piezas: string[];
+  punto: Vec3 | null;
+  /** Si el mismo defecto se repite en cuerpos iguales: dónde. */
+  lugares: Vec3[];
+  medidaM: number | null;
+  medidaGrados: number | null;
+  volumenM3: number | null;
+  sobresaleM: number | null;
+  titulo: string;
+  texto: string;
+  /** Lo que este defecto explica (ids). */
+  nudos: number[];
+  problemas: number[];
+  huecos: number[];
+  inventado: number[];
+  faltantes: number[];
+}
+
+/** §2.11: una parte del reporte que el servidor no pudo calcular. */
+export interface SinMedir {
+  /** `inventado`, `faltantes`, `no_se_cortan`, `huecos`, `avisos_del_modelo`, `partidas`… */
+  parte: string;
+  /** Listo para mostrar. */
+  texto: string;
 }
 
 export interface Verificacion {
+  /** §2.11: lo que no se pudo medir. Su lista puede faltar o venir incompleta: no es "0". */
+  sinMedir: SinMedir[];
+  /** §2.10: defectos del modelo 3D, antes y aparte del armado. */
+  avisosDelModelo: AvisoDelModelo[];
+  /** El titular del bloque ("El modelo 3D trae 2 cosas para mirar."). `null` si no hay. */
+  avisosDelModeloTexto: string | null;
   /** §7.4: una entrada por corrección de borde del estado. */
   correccionesDeBorde: CorreccionInformada[];
   version: number;
@@ -494,6 +561,12 @@ function num(v: unknown, fallback = 0): number {
 
 function str(v: unknown, fallback = ""): string {
   return typeof v === "string" ? v : v == null ? fallback : String(v);
+}
+
+/** Un id de aviso del modelo, o `null`. */
+function idAviso(v: unknown): number | null {
+  const n = Number(v);
+  return v == null || !Number.isInteger(n) ? null : n;
 }
 
 function vec(v: unknown): Vec3 | null {
@@ -720,6 +793,7 @@ function problema(p: Rec, i: number): ProblemaVerificacion {
     grupos: numeros(p.grupos),
     elemento: p.elemento == null ? null : str(p.elemento),
     operacion: p.operacion == null ? null : str(p.operacion),
+    avisoDelModelo: idAviso(p.aviso_del_modelo),
   };
 }
 
@@ -835,6 +909,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     problemas: numeros(n.problemas),
     acciones: acciones(n.acciones),
     detalle: detalle(n.detalle),
+    avisoDelModelo: idAviso(n.aviso_del_modelo),
   }));
 
   const huecos: HuecoVerificacion[] = lista(o.huecos).map((h, i) => ({
@@ -847,6 +922,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     punto: vec(h.punto),
     texto: str(h.texto),
     pregunta: str(h.pregunta),
+    avisoDelModelo: idAviso(h.aviso_del_modelo),
   }));
 
   const faltantes: FaltanteVerificacion[] = lista(o.faltantes).map((f, i) => {
@@ -866,6 +942,8 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       piezas: Array.isArray(f.piezas) ? f.piezas.map((x) => str(x)).filter(Boolean) : [],
       anchoM: f.ancho_m == null ? null : num(f.ancho_m, NaN),
       largoM: f.largo_m == null ? null : num(f.largo_m, NaN),
+      avisoDelModelo: idAviso(f.aviso_del_modelo),
+      causa: f.causa == null ? null : str(f.causa),
     };
   });
 
@@ -878,9 +956,36 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     punto: vec(x.punto),
     texto: str(x.texto),
     origen: x.origen == null ? null : str(x.origen),
+    avisoDelModelo: idAviso(x.aviso_del_modelo),
+    causa: x.causa == null ? null : str(x.causa),
   }));
 
   const correccionesDeBorde = parseCorreccionesInformadas(o.correcciones_de_borde);
+  const sinMedir: SinMedir[] = lista(o.sin_medir)
+    .map((x) => ({ parte: str(x.parte), texto: str(x.texto) }))
+    .filter((x) => x.parte || x.texto);
+  const avisosDelModelo: AvisoDelModelo[] = lista(o.avisos_del_modelo).map((a, i) => ({
+    id: num(a.id, i),
+    tipo: str(a.tipo),
+    gravedad: a.gravedad === "impide" ? "impide" : "aviso",
+    estado: a.estado == null ? (a.gravedad === "impide" ? "no_arma" : "revisar") : estado(a.estado),
+    objetos: Array.isArray(a.objetos) ? a.objetos.map((x) => str(x)) : [],
+    grupos: numeros(a.grupos),
+    piezas: Array.isArray(a.piezas) ? a.piezas.map((x) => str(x)) : [],
+    punto: vec(a.punto),
+    lugares: (Array.isArray(a.lugares) ? a.lugares : []).map(vec).filter((p): p is Vec3 => p !== null),
+    medidaM: a.medida_m == null ? null : num(a.medida_m, NaN),
+    medidaGrados: a.medida_grados == null ? null : num(a.medida_grados, NaN),
+    volumenM3: a.volumen_m3 == null ? null : num(a.volumen_m3, NaN),
+    sobresaleM: a.sobresale_m == null ? null : num(a.sobresale_m, NaN),
+    titulo: str(a.titulo),
+    texto: str(a.texto),
+    nudos: numeros(a.nudos),
+    problemas: numeros(a.problemas),
+    huecos: numeros(a.huecos),
+    inventado: numeros(a.inventado),
+    faltantes: numeros(a.faltantes),
+  }));
   const noSeCortan: NoSeCortaVerificacion[] = lista(o.no_se_cortan).map((x, i) => ({
     id: num(x.id, i),
     tipo: str(x.tipo),
@@ -890,6 +995,14 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     hastaM: num(x.hasta_m),
     punto: vec(x.punto),
     texto: str(x.texto),
+    cantidad: num(x.cantidad),
+    puntos: (Array.isArray(x.puntos) ? x.puntos : []).map(vec).filter((p): p is Vec3 => p !== null),
+    seccionM: Array.isArray(x.seccion_m)
+      ? x.seccion_m.map(Number).filter(Number.isFinite)
+      : x.seccion_m == null
+        ? null
+        : [num(x.seccion_m)],
+    altoM: x.alto_m == null ? null : num(x.alto_m, NaN),
   }));
 
   const uniones = new Map<number, UnionVerificacion>();
@@ -930,7 +1043,9 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     escala: num(o.escala),
     espesorPlacaMm: num(o.espesor_placa_mm),
     toleranciasMm: { ok: num(tol?.ok, 0.2), revisar: num(tol?.revisar, 0.75) },
-    veredicto: veredicto(o.veredicto),
+    // §2.11: con algo sin medir nunca se dice "listo", aunque llegue así.
+    veredicto: sinMedir.length > 0 && veredicto(o.veredicto) === "listo" ? "revisar" : veredicto(o.veredicto),
+    sinMedir,
     resumen: {
       piezas: num(r.piezas),
       piezasOk: num(r.piezas_ok),
@@ -971,6 +1086,12 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
         r.correcciones_de_borde,
         correccionesDeBorde.filter((c) => c.aplicada).length,
       ),
+      avisosDelModelo: num(r.avisos_del_modelo, avisosDelModelo.length),
+      sinMedir: num(r.sin_medir, sinMedir.length),
+      avisosDelModeloImpiden: num(
+        r.avisos_del_modelo_impiden,
+        avisosDelModelo.filter((a) => a.gravedad === "impide").length,
+      ),
     },
     piezas,
     problemas,
@@ -982,6 +1103,8 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     faltantes,
     noSeCortan,
     correccionesDeBorde,
+    avisosDelModelo,
+    avisosDelModeloTexto: o.avisos_del_modelo_texto == null ? null : str(o.avisos_del_modelo_texto),
     inventado,
   };
 }
@@ -1065,15 +1188,27 @@ export interface FocoVerificacion {
    */
   gruposModelo: number[];
   /** Cómo resaltar `gruposModelo`. */
-  tono: "faltante" | "curva" | "no_se_corta" | null;
+  tono: "faltante" | "curva" | "no_se_corta" | "aviso_modelo" | null;
 }
 
 export const claveNudo = (id: number) => `n:${id}`;
 export const claveProblema = (id: number) => `p:${id}`;
 export const claveHueco = (id: number) => `h:${id}`;
 export const claveFaltante = (id: number) => `f:${id}`;
-export const claveNoSeCorta = (id: number) => `s:${id}`;
+/** Con `cual`, uno de sus `puntos` (una columna de la lista, §2.8). */
+export const claveNoSeCorta = (id: number, cual?: number) => (cual == null ? `s:${id}` : `s:${id}:${cual}`);
 export const claveInventado = (id: number) => `i:${id}`;
+/** §2.10: un aviso del modelo; con `lugar`, uno de los lugares donde se repite. */
+export const claveAvisoModelo = (id: number, lugar?: number) =>
+  lugar == null ? `m:${id}` : `m:${id}:${lugar}`;
+
+/** `m:3` → {id: 3, lugar: null}; `m:3:1` → {id: 3, lugar: 1}. */
+export function partesClaveAviso(clave: string): { id: number; lugar: number | null } | null {
+  if (!clave.startsWith("m:")) return null;
+  const [id, lugar] = clave.slice(2).split(":").map(Number);
+  if (!Number.isInteger(id)) return null;
+  return { id, lugar: Number.isInteger(lugar) ? lugar : null };
+}
 
 /** Título corto de un hueco para la lista y el visor: "A12 · B1: hueco de 28 cm". */
 export function tituloHueco(h: HuecoVerificacion): string {
@@ -1085,6 +1220,23 @@ export function focoDe(v: Verificacion | null | undefined, clave: string | null)
   if (!v || !clave) return null;
   const id = Number(clave.slice(2));
   const sinModelo: Pick<FocoVerificacion, "gruposModelo" | "tono"> = { gruposModelo: [], tono: null };
+  const deAviso = partesClaveAviso(clave);
+  if (deAviso) {
+    // §2.10: la cámara en el punto (o en el lugar elegido) y TODOS sus grupos.
+    const a = v.avisosDelModelo.find((x) => x.id === deAviso.id);
+    if (!a) return null;
+    const lugar = deAviso.lugar != null ? a.lugares[deAviso.lugar] : undefined;
+    return {
+      clave,
+      titulo: a.titulo,
+      piezas: a.piezas,
+      punto: lugar ?? a.punto,
+      uniones: [],
+      soloEstas: false,
+      gruposModelo: a.grupos,
+      tono: "aviso_modelo",
+    };
+  }
   if (clave.startsWith("h:")) {
     // Un hueco se mira como un nudo: sólo sus dos piezas, en su lugar (§2.6).
     const h = v.huecos.find((x) => x.id === id);
@@ -1148,13 +1300,14 @@ export function focoDe(v: Verificacion | null | undefined, clave: string | null)
       : null;
   }
   if (clave.startsWith("s:")) {
-    const s = v.noSeCortan.find((x) => x.id === id);
+    const [sid, cual] = clave.slice(2).split(":").map(Number);
+    const s = v.noSeCortan.find((x) => x.id === sid);
     return s
       ? {
           clave,
           titulo: s.texto,
           piezas: [],
-          punto: s.punto,
+          punto: (Number.isInteger(cual) ? s.puntos[cual] : undefined) ?? s.punto,
           uniones: [],
           soloEstas: false,
           gruposModelo: s.grupos,
@@ -1203,11 +1356,16 @@ export function mismoNudo(v: Verificacion, grupos: number[]): NudoVerificacion |
 /** Grupos de lo seleccionado (un nudo, un hueco, un faltante, una escalera), para volver a encontrarlo en otro reporte. */
 export function gruposDeClave(v: Verificacion | null | undefined, clave: string | null): number[] | null {
   if (!v || !clave) return null;
+  const deAviso = partesClaveAviso(clave);
+  if (deAviso) return v.avisosDelModelo.find((a) => a.id === deAviso.id)?.grupos ?? null;
   const id = Number(clave.slice(2));
   if (clave.startsWith("n:")) return v.nudos.find((n) => n.id === id)?.grupos ?? null;
   if (clave.startsWith("h:")) return v.huecos.find((h) => h.id === id)?.grupos ?? null;
   if (clave.startsWith("f:")) return v.faltantes.find((f) => f.id === id)?.grupos ?? null;
-  if (clave.startsWith("s:")) return v.noSeCortan.find((s) => s.id === id)?.grupos ?? null;
+  if (clave.startsWith("s:")) {
+    const sid = Number(clave.slice(2).split(":")[0]);
+    return v.noSeCortan.find((s) => s.id === sid)?.grupos ?? null;
+  }
   if (clave.startsWith("i:")) {
     const g = v.inventado.find((x) => x.id === id)?.grupo;
     return g != null && Number.isFinite(g) ? [g] : null;
@@ -1227,6 +1385,10 @@ export function mismaSeleccion(v: Verificacion, tipo: string, grupos: number[]):
     return n ? claveNudo(n.id) : null;
   }
   const k = claveGrupos(grupos);
+  if (tipo === "m") {
+    const a = v.avisosDelModelo.find((x) => claveGrupos(x.grupos) === k);
+    return a ? claveAvisoModelo(a.id) : null;
+  }
   if (tipo === "h") {
     const h = v.huecos.find((x) => claveGrupos(x.grupos) === k);
     return h ? claveHueco(h.id) : null;
