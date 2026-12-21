@@ -13,8 +13,19 @@ import { RotateCcw, Smartphone } from "lucide-react";
  * NO es un bloqueo: quien insista puede seguir en vertical. Es una sugerencia
  * con una salida clara, no una pared.
  */
+/** C1: la elección "seguir en vertical" vale para toda la sesión (no se pregunta en cada pantalla). */
+export const CLAVE_SEGUIR_VERTICAL = "e2d.seguirEnVertical";
+
+function yaEligioVertical(): boolean {
+  try {
+    return typeof window !== "undefined" && window.sessionStorage.getItem(CLAVE_SEGUIR_VERTICAL) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export default function RotateDevicePrompt({ onDismiss }: { onDismiss?: () => void }) {
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState(yaEligioVertical);
 
   if (dismissed) return null;
 
@@ -49,8 +60,13 @@ export default function RotateDevicePrompt({ onDismiss }: { onDismiss?: () => vo
 
       <button
         type="button"
-        className="btn btn-ghost btn-sm rounded-xl border border-base-300/50 text-base-content/60"
+        className="btn btn-primary rounded-xl px-6"
         onClick={() => {
+          try {
+            window.sessionStorage.setItem(CLAVE_SEGUIR_VERTICAL, "1");
+          } catch {
+            /* sin almacenamiento: se pregunta de nuevo, nada más */
+          }
           setDismissed(true);
           onDismiss?.();
         }}

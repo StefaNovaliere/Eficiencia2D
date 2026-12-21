@@ -1109,10 +1109,12 @@ export default function AssemblyWindow({
       </div>
 
       {/* ── Body ──────────────────────────────────────────────────────── */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      {/* C2: en pantallas angostas el visor va ARRIBA y la lista abajo (antes la
+          lista ocupaba todo el ancho y el visor quedaba en cero). */}
+      <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
 
         {/* 3D Viewer panel — hidden on print */}
-        <div className="assembly-3d-panel assembly-no-print flex-1 relative border-r border-base-300/30 min-w-0">
+        <div className="assembly-3d-panel assembly-no-print relative min-w-0 h-[42vh] shrink-0 border-b md:h-auto md:shrink md:flex-1 md:border-b-0 md:border-r border-base-300/30">
           {/*
             Con datos ya cargados, re-verificar no tapa nada: puede tardar ~20 s
             en un modelo grande, y desmontar el visor perdía la cámara y la
@@ -1192,7 +1194,7 @@ export default function AssemblyWindow({
           debajo (el cartel de aberturas) quedaba pegado al borde, como si
           tapara los botones de la ficha abierta.
         */}
-        <aside className="assembly-content w-full md:w-[420px] lg:w-[480px] flex flex-col bg-base-50 print:w-full print:max-w-full shrink-0 border-l border-base-300/30 print:border-none overflow-y-auto custom-scrollbar print:overflow-visible">
+        <aside className="assembly-content w-full md:w-[420px] lg:w-[480px] flex flex-col bg-base-50 print:w-full print:max-w-full flex-1 min-h-0 md:flex-none md:shrink-0 md:border-l border-base-300/30 print:border-none overflow-y-auto custom-scrollbar print:overflow-visible">
 
           {/*
             Chequeo de ensamble del backend. Con avisos, las piezas en conflicto
