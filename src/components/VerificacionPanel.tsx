@@ -1229,7 +1229,7 @@ export default function VerificacionPanel({
                   type="button"
                   aria-expanded={verHuecos || seleccion?.startsWith("h:")}
                   onClick={() => setVerHuecos((v) => !v)}
-                  className="w-full flex items-center gap-1 px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50"
+                  className="w-full flex flex-wrap items-center gap-1 px-1 pt-1 pb-0.5 text-left text-[10px] font-semibold uppercase tracking-wider text-base-content/65"
                 >
                   <ChevronRight
                     className={`w-3 h-3 transition-transform ${
@@ -1290,7 +1290,7 @@ export default function VerificacionPanel({
                   type="button"
                   aria-expanded={verNoSeCortan || seleccion?.startsWith("s:")}
                   onClick={() => setVerNoSeCortan((v) => !v)}
-                  className="w-full flex items-center gap-1 px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50"
+                  className="w-full flex flex-wrap items-center gap-1 px-1 pt-1 pb-0.5 text-left text-[10px] font-semibold uppercase tracking-wider text-base-content/65"
                 >
                   <ChevronRight
                     className={`w-3 h-3 transition-transform ${

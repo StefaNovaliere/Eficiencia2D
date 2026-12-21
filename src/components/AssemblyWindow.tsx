@@ -381,6 +381,7 @@ function DimensionsTable({
 /** Claves de los botones de fuera de la lista, para marcar cuál recalcula. */
 const CLAVE_VANOS = "vanos";
 const CLAVE_CARAS = "cara:";
+const CLAVE_ESCALA = "escala";
 
 // ---------------------------------------------------------------------------
 // Main AssemblyWindow component
@@ -783,7 +784,12 @@ export default function AssemblyWindow({
     if (!enCurso || !verificacion || verificacion === enCurso.reporte) return;
     const ahora = verificacion.resumen;
     const igual = mismoNudo(verificacion, enCurso.grupos);
-    if (enCurso.resumen && !enCurso.sinComparar) {
+    const resueltos = enCurso.resumen ? Math.max(enCurso.resumen.nudos - ahora.nudos, 0) : 0;
+    const nuevos = enCurso.resumen ? Math.max(ahora.unionesNoArma - enCurso.resumen.unionesNoArma, 0) : 0;
+    // Cambiar la escala desde el selector ya lo explica su propia línea (B8):
+    // el cartel del antes/después sólo si cambió algo.
+    const soloEscala = enCurso.clave === CLAVE_ESCALA && resueltos === 0 && nuevos === 0;
+    if (enCurso.resumen && !enCurso.sinComparar && !soloEscala) {
       setComparacion({
         etiqueta: enCurso.etiqueta,
         resueltos: Math.max(enCurso.resumen.nudos - ahora.nudos, 0),
@@ -1316,7 +1322,7 @@ export default function AssemblyWindow({
                             etiqueta: `Escala ${formatPrintScaleRatio(d)}`,
                             aplicar: { scale_denom: d },
                           },
-                          "escala",
+                          CLAVE_ESCALA,
                           0,
                         )
                     : undefined
