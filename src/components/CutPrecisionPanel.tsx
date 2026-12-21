@@ -13,6 +13,10 @@ interface CutPrecisionPanelProps {
   disabled?: boolean;
   liveFromDrag?: boolean;
   onChange: (next: CutPrecisionSpec) => void;
+  /** Hay un corte en vista previa: su descripción, y los botones para aplicarlo. */
+  pendingLabel?: string | null;
+  onApply?: () => void;
+  onDiscard?: () => void;
 }
 
 function MeterField({
@@ -68,6 +72,9 @@ export default function CutPrecisionPanel({
   disabled = false,
   liveFromDrag = false,
   onChange,
+  pendingLabel = null,
+  onApply,
+  onDiscard,
 }: CutPrecisionPanelProps) {
   const patch = (partial: Partial<CutPrecisionSpec>) => {
     onChange({ ...spec, ...partial });
@@ -81,12 +88,19 @@ export default function CutPrecisionPanel({
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11px] font-semibold uppercase tracking-widest text-primary/80">
-          Medidas precisas
+          {pendingLabel ? "Corte en vista previa" : "Medidas del corte"}
         </p>
         {liveFromDrag && (
           <span className="badge badge-warning badge-outline badge-xs shrink-0">En vivo</span>
         )}
       </div>
+
+      {!pendingLabel && !liveFromDrag && (
+        <p className="text-[11px] leading-snug text-base-content/60">
+          Hacé clic en una pared (o arrastrá) para ver el corte. No se corta nada hasta
+          que toques «Aplicar el corte».
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-2">
         <MeterField
@@ -156,6 +170,19 @@ export default function CutPrecisionPanel({
           onCommit={(offsetVerticalM) => patch({ offsetVerticalM })}
         />
       </div>
+      {pendingLabel && (
+        <div className="space-y-2 border-t border-base-300/50 pt-2">
+          <p className="text-xs text-warning font-medium">{pendingLabel}: todavía no se cortó.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-sm btn-primary h-9 min-h-9" onClick={onApply}>
+              Aplicar el corte
+            </button>
+            <button type="button" className="btn btn-sm btn-ghost h-9 min-h-9" onClick={onDiscard}>
+              Descartar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

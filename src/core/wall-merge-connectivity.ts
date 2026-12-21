@@ -226,7 +226,7 @@ export function evaluateWallMergeSelection(
     if (!areGroupsCoplanar(ref, walls[i])) {
       return {
         ok: false,
-        reason: "Solo se pueden fusionar paredes coplanares y unidas.",
+        reason: "Elegí paredes del mismo plano (la misma cara del edificio) que se toquen.",
         cluster: [],
       };
     }
@@ -249,7 +249,7 @@ export function evaluateWallMergeSelection(
     return {
       ok: false,
       reason:
-        "Hay paredes en el mismo plano pero separadas: solo se pueden fusionar si están unidas.",
+        "Esas paredes están en el mismo plano pero separadas (hay un hueco entre ellas): sólo se unen si se tocan.",
       cluster: [],
     };
   }

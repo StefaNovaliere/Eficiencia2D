@@ -1158,21 +1158,11 @@ const MARK_OPENING_MATERIAL = new THREE.LineBasicMaterial({
   depthWrite: false,
 });
 
-function buildMarkOpeningGeometry(segments: MarkOpeningGroupLines["segments"]): THREE.BufferGeometry {
-  const positions = new Float32Array(segments.length * 6);
-  let i = 0;
-  for (const s of segments) {
-    positions[i++] = s.a.x;
-    positions[i++] = s.a.y;
-    positions[i++] = s.a.z;
-    positions[i++] = s.b.x;
-    positions[i++] = s.b.y;
-    positions[i++] = s.b.z;
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  return geo;
-}
+/**
+ * Ancho en PANTALLA (px) de las marcas rojas: no depende del zoom. Con una línea
+ * WebGL común (1 px) la marca recién dibujada era una raya casi invisible.
+ */
+export const MARK_LINE_SCREEN_WIDTH_PX = 3;
 
 function MarkOpeningGroupOverlay({
   data,
@@ -1181,19 +1171,23 @@ function MarkOpeningGroupOverlay({
   data: MarkOpeningGroupLines;
   anchor: THREE.Vector3;
 }) {
-  const lineRef = useRef<THREE.LineSegments>(null);
+  const lineRef = useRef<THREE.Object3D>(null);
   const viewDir = useRef(new THREE.Vector3());
   const { camera } = useThree();
   const normal = useMemo(
     () => new THREE.Vector3(data.normal.x, data.normal.y, data.normal.z),
     [data.normal.x, data.normal.y, data.normal.z],
   );
-  const geometry = useMemo(
-    () => buildMarkOpeningGeometry(data.segments),
+  const points = useMemo(
+    () =>
+      data.segments.flatMap(
+        (sg) => [
+          [sg.a.x, sg.a.y, sg.a.z],
+          [sg.b.x, sg.b.y, sg.b.z],
+        ] as [number, number, number][],
+      ),
     [data.segments],
   );
-
-  useEffect(() => () => geometry.dispose(), [geometry]);
 
   useFrame(() => {
     if (!lineRef.current) return;
@@ -1201,8 +1195,16 @@ function MarkOpeningGroupOverlay({
     lineRef.current.visible = viewDir.current.dot(normal) > 0.02;
   });
 
+  if (points.length < 2) return null;
   return (
-    <lineSegments ref={lineRef} geometry={geometry} material={MARK_OPENING_MATERIAL} renderOrder={2} />
+    <Line
+      ref={lineRef as React.Ref<never>}
+      points={points}
+      segments
+      color={MARK_OPENING_MATERIAL.color}
+      lineWidth={MARK_LINE_SCREEN_WIDTH_PX}
+      renderOrder={2}
+    />
   );
 }
 
@@ -1246,6 +1248,9 @@ function MarkOpeningOverlays({
 }
 
 /** Preview esquemático (ámbar) de nervios/columnas en coords de mundo. */
+/** El overlay ya está dentro del grupo centrado: no se corre otra vez. */
+const SIN_CORRIMIENTO: Vec3 = { x: 0, y: 0, z: 0 };
+
 function ReinforcementsOverlay({
   positions,
   centerOffset,
@@ -1255,6 +1260,9 @@ function ReinforcementsOverlay({
 }) {
   const geom = useMemo(() => {
     if (positions.length < 9) return null;
+    // Las posiciones están en coordenadas del MODELO y este overlay se dibuja
+    // dentro del <group> que ya centra la escena: restar el centro otra vez
+    // corría las columnas y los nervios lejos de la pieza elegida (H7).
     const arr = new Float32Array(positions.length);
     for (let i = 0; i < positions.length; i += 3) {
       arr[i] = positions[i] - centerOffset.x;
@@ -2353,7 +2361,7 @@ function Scene({
         )}
 
         {reinforcementPositions.length > 0 && (
-          <ReinforcementsOverlay positions={reinforcementPositions} centerOffset={bounds.center} />
+          <ReinforcementsOverlay positions={reinforcementPositions} centerOffset={SIN_CORRIMIENTO} />
         )}
 
         {cutPreviewSegments.length > 0 && (

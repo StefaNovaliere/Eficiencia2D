@@ -100,7 +100,12 @@ import BottomToolbar, { ActiveToolBadge } from "@/components/toolbar/BottomToolb
 import { useUIStore } from "@/stores/uiStore";
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
 import FlexControls from "@/components/FlexControls";
-import { maxNormalSpreadDeg } from "@/core/flex-bending";
+import { maxNormalSpreadDeg, removeFlexForGroup, upsertFlexSpec, type FlexSpec } from "@/core/flex-bending";
+import { flexParaVisor, piezasConCurvado } from "@/core/flex-aplicar";
+import { contarAberturas, mensajeMarcarAberturas } from "@/core/aberturas-grupo";
+import { colocarColumna } from "@/core/columna-colocar";
+import ColumnaEditor from "@/components/ColumnaEditor";
+import { TEXTO_NO_SE_DIVIDE, avisoReclasificar, avisoSeleccionArea, instruccionHerramienta } from "@/core/avisos-herramientas";
 import type {
   CutDragState,
   UserCut,
@@ -117,6 +122,7 @@ import {
 import GroupNotesPanel from "@/components/GroupNotesPanel";
 import RotateDevicePrompt from "@/components/RotateDevicePrompt";
 import { useViewportKind } from "@/hooks/useViewportKind";
+import ToolHint, { useEsTactil } from "@/components/toolbar/ToolHint";
 import { sidebarSizing } from "@/core/mobile-layout";
 import {
   buildDisplayGroupsFromCuts,
@@ -649,6 +655,7 @@ export default function ReviewScreen({
    * el teléfono en vez de degradar el layout.
    */
   const { compact, promptRotate } = useViewportKind();
+  const esTactil = useEsTactil();
   const sidebar = useMemo(() => sidebarSizing(compact), [compact]);
   /** Sólo al PASAR a compacto: no pisa el toggle manual del usuario después. */
   const wasCompactRef = useRef(false);
@@ -713,6 +720,10 @@ export default function ReviewScreen({
   const [movingCutId, setMovingCutId] = useState<string | null>(null);
   const [selectedCutId, setSelectedCutId] = useState<string | null>(null);
   const [measureToolMode, setMeasureToolMode] = useState(false);
+  /** Medir: hay un primer punto marcado esperando el segundo (para la ayuda). */
+  const [measureFirstPoint, setMeasureFirstPoint] = useState(false);
+  /** Cortes: hay un corte en vista previa esperando "Aplicar" (para la ayuda). */
+  const [cutPending, setCutPending] = useState(false);
   const [measureShapeKind, setMeasureShapeKind] =
     useState<MeasureShapeKind>("line");
   const [measureDraft, setMeasureDraft] = useState<MeasureDragState | null>(
@@ -928,6 +939,30 @@ export default function ReviewScreen({
     restoreHistorySnapshot(redo());
   }, [redo, restoreHistorySnapshot]);
 
+  // ── Curvado (kerf / auxético): vista previa + Aplicar, con deshacer ──
+  // El borrador sólo se dibuja; recién "Aplicar" lo guarda en el proyecto.
+  const [flexDraft, setFlexDraft] = useState<FlexSpec | null>(null);
+  const flexEnVisor = useMemo(() => flexParaVisor(savedFlex, flexDraft), [savedFlex, flexDraft]);
+  const gruposConCurvado = useMemo(() => piezasConCurvado(savedFlex), [savedFlex]);
+  // Al cambiar de pieza, la vista previa de otra pieza se descarta (no queda dibujada).
+  useEffect(() => {
+    setFlexDraft((d) => (d && !selectedGroupIds.has(d.groupId) ? null : d));
+  }, [selectedGroupIds]);
+  const handleApplyFlex = useCallback(
+    (spec: FlexSpec) => {
+      pushHistory();
+      setSavedFlex(upsertFlexSpec(savedFlex, spec));
+    },
+    [pushHistory, setSavedFlex, savedFlex],
+  );
+  const handleRemoveFlex = useCallback(
+    (groupId: number) => {
+      pushHistory();
+      setSavedFlex(removeFlexForGroup(savedFlex, groupId));
+    },
+    [pushHistory, setSavedFlex, savedFlex],
+  );
+
   useEffect(() => {
     if (!onEditingStateChange) return;
     onEditingStateChange({
@@ -973,6 +1008,7 @@ export default function ReviewScreen({
         setAngleMeasureMode('off');
         setAngleDraft(null);
         setBoxSelectMode(false);
+        setRibToolMode(false);
         setDragRect(null);
         setSelectedGroupIds(new Set());
         setSelectedJointIndex(null);
@@ -1083,35 +1119,56 @@ export default function ReviewScreen({
   const handleAddColumn = useCallback(() => {
     if (selectedGroupIds.size < 1) return;
     const firstId = Array.from(selectedGroupIds)[0];
-    const g = phase1.groups.find((gr) => gr.id === firstId);
+    const g =
+      displayGroups.find((gr) => gr.id === firstId) ??
+      phase1.groups.find((gr) => gr.id === firstId);
     if (!g) return;
-
-    // Base = donde está el componente seleccionado; la columna se para ahí.
-    const baseY = g.minY ?? g.centroid.y;
-    // Altura: si el componente es una pared alta, su propia altura; si es un piso,
-    // el hueco hasta el próximo piso de arriba (o un default sensato).
-    let height = g.maxY != null && g.minY != null ? g.maxY - g.minY : 0;
-    if (height < 0.1) {
-      const nextFloorY = phase1.groups
-        .filter((gr) => gr.category === "floor" && gr.centroid.y > baseY + 0.05)
-        .map((gr) => gr.centroid.y)
-        .sort((a, b) => a - b)[0];
-      height =
-        nextFloorY != null
-          ? nextFloorY - baseY
-          : Math.max((modelYRange.maxY - modelYRange.minY) * 0.3, 0.5);
-    }
-
+    // Sobre la pieza elegida (antes salía a media altura y a veces lejos).
+    const lugar = colocarColumna(
+      phase1.faces,
+      g,
+      phase1.groups.filter((gr) => gr.category === "floor"),
+      modelYRange.maxY - modelYRange.minY,
+    );
+    if (!lugar) return;
+    pushHistory();
     setSavedColumns([
       ...savedColumns,
       {
         id: createColumnId(),
-        position: { x: g.centroid.x, y: baseY, z: g.centroid.z },
-        heightM: height,
+        position: lugar.position,
+        heightM: lugar.heightM,
         sizeM: DEFAULT_COLUMN_SIZE_M,
       },
     ]);
-  }, [selectedGroupIds, phase1.groups, modelYRange, savedColumns, setSavedColumns]);
+    setAvisoAtajo(
+      "Columna agregada en el centro de la pieza. Ajustá su lugar y su alto en Refuerzos.",
+    );
+  }, [selectedGroupIds, displayGroups, phase1.groups, phase1.faces, modelYRange, savedColumns, setSavedColumns, pushHistory]);
+
+  /** Cambia una columna (lugar, alto, sección) con deshacer. */
+  const handleEditColumn = useCallback(
+    (id: string, cambio: Partial<{ dx: number; dz: number; heightM: number; sizeM: number }>) => {
+      pushHistory();
+      setSavedColumns(
+        savedColumns.map((c) =>
+          c.id !== id
+            ? c
+            : {
+                ...c,
+                position: {
+                  x: c.position.x + (cambio.dx ?? 0),
+                  y: c.position.y,
+                  z: c.position.z + (cambio.dz ?? 0),
+                },
+                heightM: cambio.heightM != null ? Math.max(0.05, cambio.heightM) : c.heightM,
+                sizeM: cambio.sizeM != null ? Math.max(0.02, cambio.sizeM) : c.sizeM,
+              },
+        ),
+      );
+    },
+    [pushHistory, savedColumns, setSavedColumns],
+  );
 
   // ── Puente con el Command Palette (⌘K) ──────────────────────────────────────
   // Publicamos la selección para gatear comandos, y reaccionamos a la herramienta
@@ -1536,10 +1593,10 @@ export default function ReviewScreen({
     if (selectedGroups.length < 2) return null;
     if (canMergeSelected) return null;
     if (selectedWallGroups.length < 2)
-      return "Solo se pueden fusionar paredes.";
+      return "Sólo se pueden unir paredes (no pisos ni piezas descartadas).";
     return (
       wallMergeEval.reason ??
-      "Solo se pueden fusionar paredes coplanares y unidas."
+      "Elegí paredes del mismo plano que se toquen."
     );
   }, [
     selectedGroups.length,
@@ -1704,6 +1761,46 @@ export default function ReviewScreen({
     });
   }, [pushHistory]);
 
+  /** Por qué "Unir" no puede actuar con la selección de ahora. */
+  const textoNoSeUne =
+    selectedGroupIds.size < 2
+      ? "Unir: elegí dos o más paredes del mismo plano que se toquen (Ctrl+clic en el visor o tildalas en Capas)."
+      : `Unir: ${mergeBlockedReason ?? "estas piezas no se pueden unir."}`;
+
+  /**
+   * "Marcar aberturas": las ventanas y puertas de las piezas elegidas pasan a
+   * grabarse en rojo en vez de cortarse (o vuelven a cortarse si ya lo estaban).
+   * Siempre dice qué hizo, o por qué no hizo nada (antes se ejecutaba en silencio).
+   */
+  const handleMarcarAberturas = useCallback(
+    (ids: number[]) => {
+      const piezas = ids
+        .map((id) => displayGroups.find((g) => g.id === id) ?? phase1.groups.find((g) => g.id === id))
+        .filter((g): g is GeometryGroup => g != null)
+        .map((g) => ({
+          id: g.id,
+          nombre: panelIdByGroup.get(g.id) ?? g.label ?? `Pieza ${g.id}`,
+          aberturas: contarAberturas(phase1.faces, g, phase1.appliedAxis),
+          yaMarcada: markGroupIds.has(g.id),
+        }));
+      const { texto, cambia } = mensajeMarcarAberturas(piezas);
+      setAvisoAtajo(texto);
+      if (!cambia) return;
+      const conAberturas = piezas.filter((p) => p.aberturas > 0);
+      const desmarcar = conAberturas.every((p) => p.yaMarcada);
+      pushHistory();
+      setMarkGroupIds((prev) => {
+        const next = new Set(prev);
+        for (const p of conAberturas) {
+          if (desmarcar) next.delete(p.id);
+          else next.add(p.id);
+        }
+        return next;
+      });
+    },
+    [displayGroups, phase1.groups, phase1.faces, phase1.appliedAxis, panelIdByGroup, markGroupIds, pushHistory],
+  );
+
   // Adaptador de intents del Command Palette → handlers existentes. (Se ubica tras
   // definirlos todos.) Todo lo que se puede hacer sobre el visor pasa por acá.
   useEffect(() => {
@@ -1739,30 +1836,47 @@ export default function ReviewScreen({
         handleRedo();
         break;
       case "cat.floor":
-        if (first != null) handleChangeCategory(first, "floor");
+        if (first != null) {
+          handleChangeCategory(first, "floor");
+          setAvisoAtajo(avisoReclasificar(ids.length, "pasa{n} a Piso"));
+        }
         break;
       case "cat.wall":
-        if (first != null) handleChangeCategory(first, "wall");
+        if (first != null) {
+          handleChangeCategory(first, "wall");
+          setAvisoAtajo(avisoReclasificar(ids.length, "pasa{n} a Pared"));
+        }
         break;
       case "cat.discard":
-        if (first != null) handleChangeCategory(first, "discard");
+        if (first != null) {
+          handleChangeCategory(first, "discard");
+          setAvisoAtajo(avisoReclasificar(ids.length, "se descarta{n} (no se corta{n})"));
+        }
         break;
       case "merge":
-        handleMergeSelected();
+        if (canMergeSelected) {
+          const n = mergeClusters[0]?.length ?? 0;
+          handleMergeSelected();
+          setAvisoAtajo(`Se unieron ${n} paredes en una sola pieza. Ctrl+Z lo deshace.`);
+        } else {
+          setAvisoAtajo(textoNoSeUne);
+        }
         break;
       case "split":
-        handleDivideMerged();
+        if (canSplitMerged) handleDivideMerged();
+        else setAvisoAtajo(TEXTO_NO_SE_DIVIDE);
         break;
       case "note":
         handleStartNote();
         break;
       case "markOpenings":
         setSidebarTab("seleccion");
-        for (const id of ids) handleToggleMark(id);
+        handleMarcarAberturas(ids);
         break;
       case "kerf":
         // El panel de curvado (FlexControls) vive en la pestaña de acciones.
         setSidebarTab("seleccion");
+        setInspectorSection("curvado");
         break;
       case "rib":
         setSidebarTab("seleccion");
@@ -1780,6 +1894,7 @@ export default function ReviewScreen({
         break;
       case "column":
         setSidebarTab("seleccion");
+        setInspectorSection("refuerzos");
         handleAddColumn();
         break;
       case "tour":
@@ -2664,12 +2779,23 @@ export default function ReviewScreen({
         hiddenGroupIds,
       );
 
-      if (selected && selected.size > 0) {
-        setSelectedGroupIds(selected);
+      // Las piezas descartadas (astillas, vidrios chicos) se dejan afuera si en el
+      // recuadro hay alguna que se corta: si no, se elegían 13 "piezas" con 6 astillas.
+      const todas = [...(selected ?? [])];
+      const esDescarte = (id: number) => {
+        const g = displayGroups.find((gr) => gr.id === id);
+        return g != null && getEffectiveCategory(g, overrides) === "discard";
+      };
+      const utiles = todas.filter((id) => !esDescarte(id));
+      const elegidas = utiles.length > 0 ? utiles : todas;
+      const afuera = todas.length - elegidas.length;
+      setAvisoAtajo(avisoSeleccionArea(elegidas.length, afuera));
+      if (elegidas.length > 0) {
+        setSelectedGroupIds(new Set(elegidas));
         setSelectedJointIndex(null);
       }
     },
-    [dragRect, hiddenGroupIds],
+    [dragRect, hiddenGroupIds, displayGroups, overrides],
   );
 
   // Keyboard shortcut: F to merge selected groups
@@ -2802,11 +2928,7 @@ export default function ReviewScreen({
           handleMergeSelected();
         } else {
           // Antes F no hacía nada y no decía nada, y parecía un atajo roto.
-          setAvisoAtajo(
-            selectedGroupIds.size < 2
-              ? "Fusionar (F): seleccioná dos o más paredes con Ctrl+clic."
-              : `Fusionar (F): ${mergeBlockedReason ?? "estas piezas no se pueden fusionar."}`,
-          );
+          setAvisoAtajo(textoNoSeUne);
         }
         return;
       }
@@ -2895,7 +3017,12 @@ export default function ReviewScreen({
           )}
 
           {/* Inspector: contexto de la selección (una sección a la vez) */}
-          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col">
+          <div
+            className={`flex-1 overflow-y-auto custom-scrollbar flex flex-col ${
+              // Con una pieza elegida, su panel no queda aplastado por Medidas y Capas.
+              selectedGroupIds.size > 0 ? "min-h-[45%]" : "min-h-0"
+            }`}
+          >
             {selectedGroupIds.size === 0 && (
               <div className="flex flex-col items-center justify-center flex-1 text-center px-6 gap-2 text-base-content/50 py-12">
                 <ScanSearch size={26} className="text-base-content/25" />
@@ -2945,8 +3072,10 @@ export default function ReviewScreen({
                 */}
                 <div className="mt-2 flex items-start gap-2 rounded-lg bg-base-200/60 px-2.5 py-1.5">
                   <p className="flex-1 text-[11px] leading-snug text-base-content/70">
-                    Acá se ajusta a mano cómo se corta este componente. No hace falta tocar nada para
-                    cortar: si lo abriste sin querer, cerralo.
+                    {selectedGroupIds.size > 1
+                      ? "Acá se ajusta a mano cómo se cortan estas piezas."
+                      : "Acá se ajusta a mano cómo se corta este componente."}{" "}
+                    No hace falta tocar nada para cortar: si lo abriste sin querer, cerralo.
                   </p>
                   <button
                     type="button"
@@ -2984,7 +3113,11 @@ export default function ReviewScreen({
                 }
                 componentLabels={componentLabelsForNotes}
                 cutLabels={cutLabelsForNotes}
-                onChange={setGroupNotes}
+                onChange={(next) => {
+                  // Agregar, editar y borrar notas entra en deshacer (Ctrl+Z).
+                  pushHistory();
+                  setGroupNotes(next);
+                }}
                 onSelectComponent={(cid) => {
                   handleSelectGroup(cid);
                   setSidebarTab("seleccion");
@@ -3005,6 +3138,12 @@ export default function ReviewScreen({
               <InspectorSection
                 icon={<Spline size={14} />}
                 title="Curvado"
+                badge={
+                  selectedGroupIds.size === 1 &&
+                  gruposConCurvado.has(Array.from(selectedGroupIds)[0])
+                    ? "aplicado"
+                    : undefined
+                }
                 open={inspectorSection === "curvado"}
                 onToggle={() => toggleInspector("curvado")}
               >
@@ -3029,6 +3168,11 @@ export default function ReviewScreen({
                   label={lbl}
                   coplanarWarning={coplanarWarning}
                   curvature={phase1.curvature?.[gid]}
+                  applied={savedFlex}
+                  draft={flexDraft}
+                  onDraftChange={setFlexDraft}
+                  onApply={handleApplyFlex}
+                  onRemove={handleRemoveFlex}
                 />
               );
             })()}
@@ -3145,20 +3289,27 @@ export default function ReviewScreen({
                     </li>
                     );
                   })}
-                  {savedColumns.map((c) => (
-                    <li
-                      key={c.id}
-                      className="flex items-center justify-between text-[11px] text-base-content/70"
-                    >
-                      <span>Columna</span>
-                      <button
-                        type="button"
-                        className="text-base-content/40 hover:text-error px-1"
-                        onClick={() => setSavedColumns(removeColumn(savedColumns, c.id))}
-                        aria-label="Quitar columna"
-                      >
-                        ✕
-                      </button>
+                  {savedColumns.map((c, i) => (
+                    <li key={c.id} className="text-[11px] text-base-content/70 space-y-1 pb-1">
+                      <div className="flex items-center justify-between">
+                        <span>Columna {i + 1}</span>
+                        <button
+                          type="button"
+                          className="text-base-content/40 hover:text-error px-1"
+                          onClick={() => {
+                            pushHistory();
+                            setSavedColumns(removeColumn(savedColumns, c.id));
+                          }}
+                          aria-label="Quitar columna"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                      <ColumnaEditor
+                        column={c}
+                        onMove={(dx, dz) => handleEditColumn(c.id, { dx, dz })}
+                        onSet={(cambio) => handleEditColumn(c.id, cambio)}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -3946,6 +4097,8 @@ export default function ReviewScreen({
             categoryOverrides={overrides}
             visibleCategories={visibleCategories}
             noteCountByGroupId={noteCounts}
+            curvedGroupIds={gruposConCurvado}
+            limitHeight={selectedGroupIds.size > 0}
             listActive
             initialCollapsed
             onSelectGroup={handleSelectGroup}
@@ -3996,7 +4149,7 @@ export default function ReviewScreen({
             columns: savedColumns,
             plateJoints: effectivePlateJoints,
           }}
-          flexSpecs={savedFlex}
+          flexSpecs={flexEnVisor}
           cameraCommand={cameraCommand}
           xray={xrayMode}
           acetatoGroupIds={acetatoGroupIds}
@@ -4027,6 +4180,7 @@ export default function ReviewScreen({
           onMovingCutId={setMovingCutId}
           onCommitCut={handleCommitCut}
           onCommitMove={handleCommitMove}
+          onPendingChange={setCutPending}
         />
 
         <MeasureToolOverlay
@@ -4036,6 +4190,7 @@ export default function ReviewScreen({
           viewerRef={viewerRef}
           onDraftChange={setMeasureDraft}
           onCommitMeasure={handleCommitMeasure}
+          onFirstPointChange={setMeasureFirstPoint}
         />
 
         <MarkLineToolOverlay
@@ -4073,6 +4228,24 @@ export default function ReviewScreen({
               Recalculando en el servidor…
             </p>
           </div>
+        )}
+
+        {modo === "modelo" && (
+          <ToolHint
+            text={instruccionHerramienta(currentActiveTool, {
+              tactil: esTactil,
+              medirForma: measureShapeKind,
+              medirPrimerPunto: measureFirstPoint,
+              marcaForma: markLineMode,
+              corteForma: cutShapeKind,
+              cortePendiente: cutPending,
+              anguloModo: angleMeasureMode === "panels" ? "panels" : "line",
+            })}
+            onExit={() => {
+              handleSelectTool("cursor");
+              setRibToolMode(false);
+            }}
+          />
         )}
 
         {/* Box-select overlay — captures pointer events when active */}
@@ -4153,7 +4326,7 @@ export default function ReviewScreen({
                       : "hover:bg-base-200/80"
                   }`}
                   onClick={() => {
-                    handleToggleMark(selectedGroup.id);
+                    handleMarcarAberturas([selectedGroup.id]);
                     setContextMenu(null);
                   }}
                 >
@@ -4361,19 +4534,11 @@ export default function ReviewScreen({
               setAngleMeasureMode(m);
             }}
             canMerge={canMergeSelected}
-            onMerge={handleMergeSelected}
-            mergeTitle={
-              canMergeSelected
-                ? `${mergeLabel} (F)`
-                : (mergeBlockedReason ?? "Seleccioná 2 o más paredes para unir (F)")
-            }
+            onMerge={canMergeSelected ? handleMergeSelected : () => setAvisoAtajo(textoNoSeUne)}
+            mergeTitle={canMergeSelected ? `${mergeLabel} (F)` : `${textoNoSeUne} (F)`}
             canSplit={canSplitMerged}
-            onSplit={handleDivideMerged}
-            splitTitle={
-              canSplitMerged
-                ? `${divideAllLabel} (D)`
-                : "Seleccioná un componente fusionado para dividir (D)"
-            }
+            onSplit={canSplitMerged ? handleDivideMerged : () => setAvisoAtajo(TEXTO_NO_SE_DIVIDE)}
+            splitTitle={canSplitMerged ? `${divideAllLabel} (D)` : `${TEXTO_NO_SE_DIVIDE} (D)`}
           />
         )}
 
@@ -4407,7 +4572,7 @@ export default function ReviewScreen({
       {avisoAtajo && (
         <div
           role="status"
-          className="fixed inset-x-0 bottom-24 z-[350] flex justify-center px-4 pointer-events-none"
+          className="fixed inset-x-0 bottom-40 z-[350] flex justify-center px-4 pointer-events-none"
         >
           <div className="rounded-xl border border-warning/30 bg-base-100/95 px-4 py-2 text-sm text-base-content/85 shadow-2xl backdrop-blur-md">
             {avisoAtajo}
