@@ -6,7 +6,7 @@ es dueño de la geometría: el front muestra, decide y manda el estado.
 
 ## Comandos
 
-- Tests: `npx vitest run` (773 al 21/12).
+- Tests: `npx vitest run` (816 al 21/12).
 - Tipos: `npx tsc --noEmit -p .` (no hay ESLint configurado).
 - Build: `npx next build`.
 
@@ -104,7 +104,17 @@ Lista en el repo del backend: `prueba_herramientas/LISTA_DE_ARREGLOS.md`. Hecho,
 - Armado: lógica de lugar elegido vs. paso a paso en `src/core/armado-vista.ts`; pieza
   elegida = foco `pz:`; terminaciones tocables (`t:`); techo después de los muros de su
   nivel (`assembly-guide-build.ts`); `HojaDeImpresion`.
-Pendiente: carteles sobre el rótulo de la primera plancha; partir avisos por
-"\nDetalle: " y `etiqueta_visible` (backend ENTREGA_FRONT §6.22); panel de una pared en
-celular; cámara ortogonal; sacar o no "Volver a verificar"; retomar proyecto con
-localStorage; el curvado en el reporte cuando el backend lo mande.
+- Pasada corta: "Ver todo" de planchas mide los controles flotantes (`data-flotante`) y no
+  tapa rótulos; avisos partidos por "\nDetalle: "; `nombreVisible(g)` (`etiqueta_visible`)
+  y `piezas[].objetos`; "Ver en 3D" enfoca (`lugarDeGrupos`); panel de un componente como
+  hoja inferior en celular (`HojaInferior.tsx`); listo para `verificacion.curvados`,
+  `elementos[].clase` y `config.margen_m` del backend.
+- Programa de origen (patrón Strategy): `src/core/programa-origen.ts` (una estrategia por
+  programa: exporta o no .obj, pasos, navegación, extensiones propias, límites) +
+  `PreguntaProgramaOrigen.tsx`. Para agregar un programa: escribir su estrategia con
+  `definirPrograma` y sumarla a `PROGRAMAS` y `OPCIONES_DE_LA_PREGUNTA`. El origen define
+  la navegación del visor sólo si no se eligió un modo a mano. Textos: del repo del
+  backend, `GUIA_exportar_obj.md`. Nunca se sube al backend algo que no sea .obj.
+Pendiente: cámara ortogonal; sacar o no "Volver a verificar"; retomar proyecto con
+localStorage; modo de navegación "SketchUp"; ver en pantalla los datos nuevos del backend
+(curvados, clase, margen) cuando estén en su `main`.
