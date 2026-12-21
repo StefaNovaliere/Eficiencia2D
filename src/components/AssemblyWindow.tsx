@@ -78,6 +78,7 @@ import SelectorModo from "@/components/SelectorModo";
 import EsperaProceso from "@/components/EsperaProceso";
 import { FRASES_INSTRUCTIVO, SEGUNDOS_DEMORA_LARGA } from "@/core/espera";
 import type { EdicionDeBorde } from "@/core/ediciones-borde";
+import { useColoresDeArmado } from "@/context/ThemeContext";
 
 /** Espesor del material físico de la maqueta. MDF 3 mm por defecto (futuro:
  *  selector MDF/cartón por proyecto). Se escala por la escala de impresión. */
@@ -566,6 +567,27 @@ export interface AssemblyWindowProps {
   nudoInicial?: number[] | null;
 }
 
+/** Qué quiere decir cada color del visor con "Color: estado". */
+function ReferenciaDeColores() {
+  const c = useColoresDeArmado();
+  const filas = [
+    [c.ok, "encaja"],
+    [c.revisar, "para mirar"],
+    [c.no_arma, "no arma"],
+    [c.sin_verificar, "sin comprobar"],
+  ];
+  return (
+    <ul className="assembly-no-print flex flex-wrap gap-x-4 gap-y-1 px-3 py-2 border-b border-base-300/30 text-xs bg-base-100" aria-label="Qué quiere decir cada color">
+      {filas.map(([color, texto]) => (
+        <li key={texto} className="flex items-center gap-1.5">
+          <span className="h-3 w-3 rounded-[2px]" style={{ backgroundColor: color }} />
+          {texto}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function AssemblyWindow({
   data,
   loading,
@@ -841,7 +863,7 @@ export default function AssemblyWindow({
   const carasAlineadas = Object.entries(caras).map(([g, cara]) => ({ grupo: Number(g), cara }));
   /** Clave de lo abierto en la lista: `n:<id>` un nudo, `p:<id>` un problema. */
   const [seleccion, setSeleccion] = useState<string | null>(null);
-  const [colorPorEstado, setColorPorEstado] = useState(true);
+  const [colorPorEstado, setColorPorEstado] = useState(false);
   const problemaActivo = useMemo(() => focoDe(verificacion, seleccion), [verificacion, seleccion]);
   /**
    * Un faltante o una escalera (§2.7, §2.8) no tienen pieza: se muestra la
@@ -1957,7 +1979,8 @@ export default function AssemblyWindow({
                   type="button"
                   className="btn btn-xs btn-ghost gap-1 ml-auto"
                   onClick={() => setColorPorEstado((v) => !v)}
-                  title="Pintar las piezas por el estado de la verificación o ver el MDF"
+                  aria-pressed={colorPorEstado}
+                  title={colorPorEstado ? "Volver a ver la madera; los problemas siguen marcados" : "Pintar cada pieza según si encaja"}
                 >
                   <Palette className="w-3 h-3" />
                   {colorPorEstado ? "Color: estado" : "Color: MDF"}
@@ -1975,6 +1998,7 @@ export default function AssemblyWindow({
               )}
             </div>
           )}
+          {displayData && verificacion && colorPorEstado && <ReferenciaDeColores />}
 
           {/* Content */}
           <div className="px-3 py-3 space-y-2 print:space-y-3">

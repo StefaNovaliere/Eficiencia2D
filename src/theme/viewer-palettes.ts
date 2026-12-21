@@ -376,11 +376,6 @@ export interface ColoresDeArmado {
   no_arma: string;
   /** Nadie comprobó que encaje: nunca puede confundirse con `ok`. */
   sin_verificar: string;
-  /**
-   * Con qué se pinta todo cuando el reporte entero no se pudo calcular. `null` = color de
-   * la placa. En el tapete lo que encaja ES color placa, así que ahí tiene que ir en gris.
-   */
-  sinReporte: string | null;
   /** La pieza del paso actual (no puede parecerse a ningún estado) y su contorno. */
   destacada: string;
   contorno: string;
@@ -394,27 +389,37 @@ const ARMADO_COMUN: ColoresDeArmado = {
   revisar: "#eab308",
   no_arma: "#ef4444",
   sin_verificar: "#8b7fb8",
-  sinReporte: null,
   destacada: "#fbbf24",
   contorno: "#fb923c",
 };
 
-/**
- * En el tapete lo que encaja va en color MDF (el verde se pierde sobre el verde). El MDF es
- * más oscuro que el de la placa para que el amarillo y el magenta se despeguen.
- */
 const ARMADO_TAPETE: ColoresDeArmado = {
   fondo: "#12352e",
   grilla: "#1f4a40",
   grillaSeccion: "#356457",
-  ok: "#b08d5c",
+  ok: "#2fc977",
   revisar: "#ffe100",
   no_arma: "#ff2fc4",
-  sin_verificar: "#8fa39b",
-  sinReporte: "#8fa39b",
+  sin_verificar: "#a7a9b4",
   destacada: "#19e3ff",
   contorno: "#c9f9ff",
 };
+
+/**
+ * Color de una pieza en el visor de armado. `null` = la madera de la placa.
+ *
+ * La madera significa "encaja": con el color en MDF sólo lo que encaja queda en
+ * madera; lo que no arma, lo que hay que mirar y lo que nadie comprobó se ven
+ * siempre. Con el color por estado, lo que encaja va en verde.
+ */
+export function colorDePieza(
+  c: ColoresDeArmado,
+  estado: "ok" | "revisar" | "no_arma" | "sin_verificar" | null,
+  porEstado: boolean,
+): string | null {
+  const e = estado ?? "sin_verificar";
+  return e === "ok" && !porEstado ? null : (c[e] ?? c.sin_verificar);
+}
 
 export function getColoresDeArmado(theme: ThemeId | null): ColoresDeArmado {
   return theme === "neon" ? ARMADO_TAPETE : ARMADO_COMUN;

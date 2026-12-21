@@ -39,6 +39,7 @@ import {
 } from "@/core/assembly-sequence";
 import { INTENCION_EMPEZAR_ARMADO, useUIStore } from "@/stores/uiStore";
 import { getColoresDeArmado, useColoresDeArmado } from "@/context/ThemeContext";
+import { colorDePieza } from "@/theme/viewer-palettes";
 import type { ColoresDeArmado } from "@/theme/viewer-palettes";
 import { buildSlab, buildInwardSlab, faceNormalFromPositions } from "@/core/assembly-slab";
 
@@ -1061,7 +1062,7 @@ export interface InteractiveAssemblyViewerProps {
    * una pieza elegida (`pz:`), que se resalta sobre la maqueta atenuada.
    */
   problemaActivo?: FocoVerificacion | null;
-  /** Pintar por estado (lo que encaja, lo que hay que revisar y lo que no arma) o dejar el color del MDF. */
+  /** Pintar también lo que encaja (verde) o dejarlo en madera. Los problemas se ven siempre. */
   colorPorEstado?: boolean;
   /** Tocar una zona de problema abre su lugar (`uniones[].nudo`). */
   onAbrirNudo?: (nudo: number) => void;
@@ -1115,7 +1116,7 @@ export default function InteractiveAssemblyViewer({
   warnings,
   verificacion,
   problemaActivo = null,
-  colorPorEstado = true,
+  colorPorEstado = false,
   onAbrirNudo,
   onSalirDelLugar,
   onElegirPieza,
@@ -1262,15 +1263,13 @@ export default function InteractiveAssemblyViewer({
       return {
         color: (id) => {
           // Reporte sin calcular: nadie comprobó nada, y no puede verse como lo que encaja.
-          if (!verificacion) return colorPorEstado ? colores.sinReporte : null;
+          if (!verificacion) return colorDePieza(colores, null, colorPorEstado);
           // Atenuada = fuera del problema: neutra, para que el color sea sólo
           // el de las piezas que importan.
           if (atenuada(id)) return null;
-          if (!colorPorEstado && !enProblema?.has(id)) return null;
           // Con zonas, la pieza va con su estado propio y el problema se pinta
           // en su lugar (§10); sin zonas, la pieza entera como antes.
-          const e = estadoBaseDePieza(verificacion, id, porZonas);
-          return e ? colorDeEstado(colores, e) : null;
+          return colorDePieza(colores, estadoBaseDePieza(verificacion, id, porZonas), colorPorEstado);
         },
         atenuada,
       };
@@ -1296,18 +1295,17 @@ export default function InteractiveAssemblyViewer({
 
   /**
    * Zonas de problema sobre las piezas que se ven (§10). Con un problema
-   * abierto, sólo las suyas: es lo que hay que mirar. Con el color en MDF y
-   * nada abierto, ninguna: el MDF es para ver la maqueta como va a quedar.
+   * abierto, sólo las suyas: es lo que hay que mirar. También con el color en
+   * MDF: la madera quiere decir "encaja" y no puede tapar un problema.
    */
   const piezasVisiblesKey = useMemo(() => visiblePieces.map((p) => p.id).join("|"), [visiblePieces]);
   const zonas = useMemo(() => {
     if (!verificacion || !porZonas) return [];
-    if (!problemaActivo && !colorPorEstado) return [];
     return zonasParaPintar(verificacion, {
       piezas: new Set(piezasVisiblesKey.split("|")),
       uniones: problemaActivo ? new Set(problemaActivo.uniones) : undefined,
     });
-  }, [verificacion, porZonas, problemaActivo, colorPorEstado, piezasVisiblesKey]);
+  }, [verificacion, porZonas, problemaActivo, piezasVisiblesKey]);
 
   // Centro y tamaño de la maqueta ENTERA, fijos para todos los pasos: si
   // dependieran de lo visible, la escena se correría en cada "Siguiente".
