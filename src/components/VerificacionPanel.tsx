@@ -27,6 +27,7 @@ import {
   claveHueco,
   claveInventado,
   claveAvisoModelo,
+  claveTerminacion,
   partesClaveAviso,
   claveNoSeCorta,
   claveNudo,
@@ -453,6 +454,11 @@ export default function VerificacionPanel({
   const [verHuecos, setVerHuecos] = useState(false);
   // §2.8: plegada al final; se abre sola si lo seleccionado es una de ellas.
   const [verNoSeCortan, setVerNoSeCortan] = useState(false);
+  /** Los avisos de terminación quedan abiertos aunque se suelte el elegido. */
+  const [verTerminaciones, setVerTerminaciones] = useState(false);
+  useEffect(() => {
+    if (seleccion?.startsWith("t:")) setVerTerminaciones(true);
+  }, [seleccion]);
   if (verificacion === null) {
     return (
       <div className="flex items-start gap-2 px-3 py-2 border-b border-base-300/30 bg-base-200/40">
@@ -918,7 +924,7 @@ export default function VerificacionPanel({
               Escala
               {onCambiarEscala ? (
                 <select
-                  className="select select-bordered select-xs h-6 min-h-6 bg-base-100 text-[11px]"
+                  className="select select-bordered select-xs h-6 min-h-6 max-sm:h-10 max-sm:min-h-10 max-sm:text-sm bg-base-100 text-[11px]"
                   aria-label="Escala de la maqueta"
                   value={verificacion.escala}
                   disabled={aplicando}
@@ -1269,17 +1275,44 @@ export default function VerificacionPanel({
             )}
 
             {!soloNoArma && verificacion.terminaciones.length > 0 && (
-              <details className="px-3 pt-2 group">
+              <details
+                className="px-3 pt-2 group"
+                open={verTerminaciones}
+                onToggle={(e) => setVerTerminaciones((e.currentTarget as HTMLDetailsElement).open)}
+              >
                 <summary className="flex items-center gap-1 cursor-pointer list-none text-[11px] text-base-content/55">
                   <ChevronRight className="w-3 h-3 transition-transform group-open:rotate-90" />
                   Avisos de terminación: no impiden armar ({verificacion.terminaciones.length})
                 </summary>
                 <ul className="mt-1 space-y-0.5 pl-4">
-                  {verificacion.terminaciones.map((t) => (
-                    <li key={t.id} className="text-[11px] leading-snug text-base-content/55">
-                      {t.titulo}
-                    </li>
-                  ))}
+                  {verificacion.terminaciones.map((t) => {
+                    // A3: con punto o piezas se puede ir al lugar; sin ninguno, sólo texto.
+                    const clave = claveTerminacion(t.id);
+                    const activo = seleccion === clave;
+                    const ubicable = t.punto != null || t.piezas.length > 0;
+                    return (
+                      <li key={t.id}>
+                        {ubicable && onSeleccionar ? (
+                          <button
+                            type="button"
+                            onClick={() => onSeleccionar(activo ? null : clave)}
+                            aria-pressed={activo}
+                            className={`w-full text-left rounded-md px-1.5 py-1 text-[11px] leading-snug transition-colors ${
+                              activo
+                                ? "bg-base-100 ring-1 ring-primary/30 text-base-content/90"
+                                : "text-base-content/60 hover:bg-base-100/70"
+                            }`}
+                          >
+                            {comaDecimal(t.titulo)}
+                          </button>
+                        ) : (
+                          <span className="block px-1.5 py-1 text-[11px] leading-snug text-base-content/55">
+                            {comaDecimal(t.titulo)}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </details>
             )}

@@ -1285,6 +1285,28 @@ export const claveFaltante = (id: number) => `f:${id}`;
 /** Con `cual`, uno de sus `puntos` (una columna de la lista, §2.8). */
 export const claveNoSeCorta = (id: number, cual?: number) => (cual == null ? `s:${id}` : `s:${id}:${cual}`);
 export const claveInventado = (id: number) => `i:${id}`;
+/** Un aviso de terminación (§2.4): se mira como un nudo, sólo sus piezas. */
+export const claveTerminacion = (id: number) => `t:${id}`;
+/** Una pieza tocada en la lista o en el visor del armado (no es un lugar del reporte). */
+export const clavePieza = (etiqueta: string) => `pz:${etiqueta}`;
+
+/**
+ * El foco de una pieza sola: resaltada sobre la maqueta atenuada, como un
+ * problema. Sin punto: el visor la encuadra por su propio tamaño.
+ */
+export function focoDePieza(etiqueta: string | null | undefined, titulo?: string): FocoVerificacion | null {
+  if (!etiqueta) return null;
+  return {
+    clave: clavePieza(etiqueta),
+    titulo: titulo ?? `Pieza ${etiqueta}`,
+    piezas: [etiqueta],
+    punto: null,
+    uniones: [],
+    soloEstas: false,
+    gruposModelo: [],
+    tono: null,
+  };
+}
 /** §2.10: un aviso del modelo; con `lugar`, uno de los lugares donde se repite. */
 export const claveAvisoModelo = (id: number, lugar?: number) =>
   lugar == null ? `m:${id}` : `m:${id}:${lugar}`;
@@ -1386,6 +1408,23 @@ export function focoDe(v: Verificacion | null | undefined, clave: string | null)
         }
       : null;
   }
+  if (clave.startsWith("t:")) {
+    // §2.4: dos o tres piezas que se tocan de canto; arman igual. Se mira como
+    // un nudo: sus piezas solas, con el tramo de la unión.
+    const t = v.terminaciones.find((x) => x.id === id);
+    return t
+      ? {
+          clave,
+          titulo: t.titulo,
+          piezas: t.piezas,
+          punto: t.punto,
+          uniones: t.uniones,
+          soloEstas: t.piezas.length > 0,
+          ...sinModelo,
+        }
+      : null;
+  }
+  if (clave.startsWith("pz:")) return null;
   if (clave.startsWith("s:")) {
     const [sid, cual] = clave.slice(2).split(":").map(Number);
     const s = v.noSeCortan.find((x) => x.id === sid);
@@ -1453,6 +1492,10 @@ export function gruposDeClave(v: Verificacion | null | undefined, clave: string 
     const sid = Number(clave.slice(2).split(":")[0]);
     return v.noSeCortan.find((s) => s.id === sid)?.grupos ?? null;
   }
+  if (clave.startsWith("t:")) {
+    const g = v.terminaciones.find((x) => x.id === id)?.grupos ?? [];
+    return g.length > 0 ? g : null;
+  }
   if (clave.startsWith("i:")) {
     const g = v.inventado.find((x) => x.id === id)?.grupo;
     return g != null && Number.isFinite(g) ? [g] : null;
@@ -1491,6 +1534,10 @@ export function mismaSeleccion(v: Verificacion, tipo: string, grupos: number[]):
   if (tipo === "s") {
     const s = v.noSeCortan.find((x) => claveGrupos(x.grupos) === k);
     return s ? claveNoSeCorta(s.id) : null;
+  }
+  if (tipo === "t") {
+    const t = v.terminaciones.find((x) => claveGrupos(x.grupos) === k);
+    return t ? claveTerminacion(t.id) : null;
   }
   return null;
 }

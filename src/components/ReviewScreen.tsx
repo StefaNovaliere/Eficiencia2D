@@ -4593,7 +4593,7 @@ export default function ReviewScreen({
           categoryOverrides={overrides}
           wallWallDecisions={wallWallDecisions}
           onClose={() => setAssemblyWindowOpen(false)}
-          onReload={() => void loadAssemblyPreview(true)}
+          onReload={() => loadAssemblyPreview(true)}
           onAplicarAccion={handleAplicarAccion}
           onDeshacerAccion={handleDeshacerAccion}
           onQuitarCorreccion={(par) => {

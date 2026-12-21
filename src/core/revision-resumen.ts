@@ -338,3 +338,54 @@ export function cambioDeMedida(
   if (Math.abs(despues.peorMm - antesMm) < 0.05) return null;
   return { antes: antesMm, despues: despues.peorMm, empeoro: despues.peorMm > antesMm };
 }
+
+// ---------------------------------------------------------------------------
+// Hoja de impresión del instructivo (A8)
+// ---------------------------------------------------------------------------
+
+/** Un renglón de "lo que hay que revisar" en la hoja impresa. */
+export interface RenglonParaRevisar {
+  texto: string;
+  impide: boolean;
+}
+
+/**
+ * Lo que la hoja impresa lista para revisar, en el orden de la pantalla:
+ * errores del modelo, lugares que no arman o para mirar, huecos, partes que
+ * faltan y material agregado. Sale tal cual del reporte.
+ */
+export function paraRevisarEnTexto(v: Verificacion): RenglonParaRevisar[] {
+  const out: RenglonParaRevisar[] = [];
+  for (const a of v.avisosDelModelo) {
+    const medida = medidaDeAviso(a);
+    out.push({ texto: `${a.titulo}${medida ? ` (${medida})` : ""}`, impide: avisoImpide(a) });
+  }
+  for (const x of [...v.nudos, ...problemasSinNudo(v)]) {
+    if (x.estado === "ok") continue;
+    out.push({ texto: lugarEnTexto(v, x), impide: x.estado === "no_arma" });
+  }
+  for (const h of huecosSinRepetir(v)) out.push({ texto: h.texto, impide: false });
+  for (const f of v.faltantes) out.push({ texto: f.texto || f.etiqueta, impide: false });
+  for (const i of v.inventado) out.push({ texto: i.texto, impide: false });
+  return out.map((r) => ({ ...r, texto: comaDecimal(r.texto) }));
+}
+
+/**
+ * A6: qué dice "Volver a verificar" al terminar. Compara el resumen de antes y
+ * el de después; no mide nada.
+ */
+export function textoActualizado(
+  antes: { unionesNoArma: number; nudos: number } | null,
+  despues: { unionesNoArma: number; nudos: number } | null,
+): string {
+  if (!antes || !despues) return "Actualizado";
+  if (antes.unionesNoArma === despues.unionesNoArma && antes.nudos === despues.nudos) {
+    return "Actualizado · sin cambios";
+  }
+  if (antes.unionesNoArma !== despues.unionesNoArma) {
+    const u = (n: number) => (n === 1 ? "1 unión no arma" : `${n} uniones no arman`);
+    return `Actualizado · cambió: antes ${u(antes.unionesNoArma)}, ahora ${u(despues.unionesNoArma)}`;
+  }
+  const l = (n: number) => (n === 1 ? "1 lugar" : `${n} lugares`);
+  return `Actualizado · cambió: antes ${l(antes.nudos)} para mirar, ahora ${l(despues.nudos)}`;
+}

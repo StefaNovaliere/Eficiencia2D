@@ -215,8 +215,14 @@ export function buildAssemblyGuideFromTopology(
   };
 }
 
-function pieceStepTitle(category: FaceCategory, label: string, multiLevel: boolean, level: number): string {
-  const kind = category === "floor" ? "Piso" : "Muro";
+function pieceStepTitle(
+  category: FaceCategory,
+  label: string,
+  multiLevel: boolean,
+  level: number,
+  techo = false,
+): string {
+  const kind = category === "floor" ? "Piso" : techo ? "Techo" : "Muro";
   return multiLevel ? `Nivel ${level} · ${kind} ${label}` : `${kind} ${label}`;
 }
 
@@ -248,6 +254,7 @@ export function stepsFromAssemblySteps(
     category: FaceCategory;
     label: string;
     area: number;
+    techo: boolean;
   };
   const eligible: Eligible[] = [];
   for (const e of sorted) {
@@ -264,6 +271,7 @@ export function stepsFromAssemblySteps(
       category,
       label,
       area: areaByGroupId?.get(group.id) ?? group.totalArea,
+      techo: esTechoInclinado(category, group.representativeNormal),
     });
   }
 
@@ -271,10 +279,13 @@ export function stepsFromAssemblySteps(
   // componente más grande al más chico: así cada pared aparece antes que sus
   // aberturas (piezas chicas). El sort es estable → ante empate se mantiene el
   // orden original de `assembly_steps`.
-  const catRank = (c: FaceCategory) => (c === "floor" ? 0 : 1);
+  // A5: un faldón de techo (pieza inclinada) va DESPUÉS de los muros de su
+  // nivel, que lo sostienen. Antes, por ser la pieza más grande, se colocaba
+  // flotando en medio de los muros. El backend ya lo pone último.
+  const catRank = (e: Eligible) => (e.category === "floor" ? 0 : e.techo ? 2 : 1);
   eligible.sort(
     (a, b) =>
-      a.level - b.level || catRank(a.category) - catRank(b.category) || b.area - a.area,
+      a.level - b.level || catRank(a) - catRank(b) || b.area - a.area,
   );
 
   // Armado ENCADENADO: cada pared debe quedar en contacto con otra pared ya
@@ -284,7 +295,7 @@ export function stepsFromAssemblySteps(
   const ordered = chainWallsByContact(eligible, phase1);
 
   const steps: AssemblySequenceStep[] = ordered.map((p) => ({
-    title: pieceStepTitle(p.category, p.label, multiLevel, p.level),
+    title: pieceStepTitle(p.category, p.label, multiLevel, p.level, p.techo),
     description: `Colocá la pieza ${p.label}.`,
     panel_ids: [p.label],
   }));
@@ -309,7 +320,19 @@ type ChainItem = {
   category: FaceCategory;
   area: number;
   label: string;
+  /** Faldón de techo: va después de todos los muros de su nivel. */
+  techo?: boolean;
 };
+
+/**
+ * Una pieza que no es piso y está inclinada (ni vertical ni horizontal): un
+ * faldón de techo. Sólo se usa para el ORDEN del paso a paso.
+ */
+export function esTechoInclinado(category: FaceCategory, normal: { y: number } | null | undefined): boolean {
+  if (category === "floor" || !normal) return false;
+  const ny = Math.abs(normal.y);
+  return ny > 0.25 && ny < 0.97;
+}
 
 /**
  * Reordena las PAREDES para que el armado quede ENCADENADO: cada pared debe
@@ -361,13 +384,17 @@ function chainWallsByContact<T extends ChainItem>(eligible: T[], phase1: Phase1R
     // Paredes: greedy encadenado — la mayor de las que tocan lo ya colocado; si
     // ninguna toca, se siembra con la mayor restante (`remaining` es area-desc).
     const remaining = inLvl.filter((e) => e.category !== "floor");
+    const toca = (w: T) => {
+      const nb = adj.get(w.groupId);
+      if (!nb) return false;
+      for (const other of nb) if (placedGroups.has(other)) return true;
+      return false;
+    };
     while (remaining.length > 0) {
-      let idx = remaining.findIndex((w) => {
-        const nb = adj.get(w.groupId);
-        if (!nb) return false;
-        for (const other of nb) if (placedGroups.has(other)) return true;
-        return false;
-      });
+      // Primero los muros (encadenados); los faldones de techo, al final.
+      let idx = remaining.findIndex((w) => !w.techo && toca(w));
+      if (idx === -1) idx = remaining.findIndex((w) => !w.techo);
+      if (idx === -1) idx = remaining.findIndex((w) => toca(w));
       if (idx === -1) idx = 0;
       const [w] = remaining.splice(idx, 1);
       out.push(w);
