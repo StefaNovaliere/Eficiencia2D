@@ -6,7 +6,7 @@ es dueño de la geometría: el front muestra, decide y manda el estado.
 
 ## Comandos
 
-- Tests: `npx vitest run` (816 al 21/12).
+- Tests: `npx vitest run` (826 al 21/12).
 - Tipos: `npx tsc --noEmit -p .` (no hay ESLint configurado).
 - Build: `npx next build`.
 
