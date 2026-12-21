@@ -71,7 +71,7 @@ export const PASOS_DEL_RECORRIDO: TourStep[] = [
     pantalla: "armado",
     target: "armado-avisos",
     title: "Qué mirar y dónde",
-    body: "Cada aviso dice cuánto mide el problema y si impide armar. Probá tocar uno: el visor te lleva al lugar. Cuando hay un arreglo posible, aparece ahí mismo.",
+    body: "Esta casa sólo tiene detalles de terminación. Si en tu modelo algo no encaja, el aviso sale acá: dice cuánto mide y si impide armar. Lo tocás y el visor te lleva al lugar.",
     placement: "left",
     companions: ["armado-visor"],
     tarjetaJuntoAlAncla: true,
