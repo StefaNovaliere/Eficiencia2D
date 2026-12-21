@@ -71,7 +71,8 @@ import { getNestingCanvasColors, useTheme } from "@/context/ThemeContext";
 import type { PdfPageMode } from "@/context/ProjectContext";
 import VisorPlanchas, { COLOR_EDICION, type Herramienta, type SeccionDePlanchas } from "./VisorPlanchas";
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
-import { pagoDesactivado, textoPrecio } from "@/core/pago";
+import ProbetaCard from "@/components/ProbetaCard";
+import { textoCobertura, textoPrecio, usePago } from "@/core/pago";
 
 /** Un cambio de cortar / marcar / no sale para mandar al estado. */
 export interface CambioDeOperacionPedido {
@@ -956,7 +957,7 @@ export default function NestingPreview({
     afuera,
     [nesting.wallNesting, nesting.floorNesting].reduce((n, r) => n + r.sheets.reduce((k, sh) => k + sh.panels.length, 0), 0),
   );
-  const pago = !pagoDesactivado();
+  const pago = usePago((p) => p.activo);
   // E6: al prender o apagar "juntas", cuántas planchas salían antes (el nesting
   // anterior ya estaba calculado; no se pide otro cálculo).
   const [antesDeCombinar, setAntesDeCombinar] = useState<{ combinadas: boolean; total: number } | null>(null);
@@ -1912,6 +1913,7 @@ export default function NestingPreview({
                     · si es de pocos mm, preguntá en el taller si su láser lo resuelve
                   </p>
                 )}
+                <ProbetaCard compacta />
               </section>
             </div>
           </aside>
@@ -1961,6 +1963,7 @@ export function AvisoFinal({
   onAbrirNudo?: (grupos: number[]) => void;
   onSeguir: () => void;
 }) {
+  const precio = usePago();
   const p = pendientes;
   const noArma = p.veredicto === "no_arma";
   const verInstructivo = onAbrirInstructivo && (
@@ -1969,7 +1972,7 @@ export function AvisoFinal({
     </button>
   );
   const etiqueta = pago
-    ? `${noArma ? "Pagar y generar igual" : "Continuar al pago"} · ${textoPrecio()}`
+    ? `${noArma ? "Pagar y generar igual" : "Continuar al pago"} · ${textoPrecio(precio)}`
     : noArma
       ? "Generar igual"
       : "Generar los archivos";
@@ -1992,8 +1995,9 @@ export function AvisoFinal({
             {p.veredicto === "listo" && <li className="text-success">✓ La maqueta arma: todas las uniones encajan.</li>}
             {p.veredicto === "revisar" && (
               <li>
-                La maqueta arma, con{" "}
-                {p.unionesRevisar === 1 ? "1 unión para mirar" : `${p.unionesRevisar} uniones para mirar`}.
+                {p.unionesRevisar > 0
+                  ? `La maqueta arma, con ${p.unionesRevisar === 1 ? "1 unión para mirar" : `${p.unionesRevisar} uniones para mirar`}.`
+                  : "La maqueta arma, pero hay algo para mirar antes de cortar."}
                 {verInstructivo}
               </li>
             )}
@@ -2054,8 +2058,8 @@ export function AvisoFinal({
           <p className="rounded-lg bg-base-200 px-3 py-2 text-xs text-base-content/70">{resumen}</p>
           {pago && (
             <p className="text-sm">
-              Precio: <b>{textoPrecio()}</b>. Se paga en el paso siguiente, con Mercado Pago. Después de pagar
-              no vas a poder modificar estas planchas.
+              Precio: <b>{textoPrecio(precio)}</b>. Se paga en el paso siguiente, con Mercado Pago.{" "}
+              {textoCobertura(precio)}
             </p>
           )}
           <div className="flex flex-col sm:flex-row gap-2 w-full mt-1">

@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { BookOpen } from "lucide-react";
 import { useProjectContext } from "@/context/ProjectContext";
 import { useAuth } from "@/context/AuthContext";
-import { useSubscription } from "@/context/SubscriptionContext";
 import PaymentScreen from "@/components/PaymentScreen";
 import VerificacionPanel from "@/components/VerificacionPanel";
 import ProbetaCard from "@/components/ProbetaCard";
@@ -24,17 +23,22 @@ import {
   operacionesParaApi,
   type SplitOperation,
   EnsambleNoArmaError,
+  PagoRequeridoError,
 } from "@/services/api";
 import { extractAssemblyGuideFromZip } from "@/core/assembly-guide";
 import { correccionesParaApi } from "@/core/correcciones-borde";
 import { edicionesParaApi } from "@/core/ediciones-borde";
-import {
-  clearPlanCheckout,
-  loadPlanCheckout,
-  type PlanCheckoutPayload,
-} from "@/services/planCheckout";
 import { aceptarTerminos } from "@/services/users";
-import { pagoDesactivado } from "@/core/pago";
+import { usePago } from "@/core/pago";
+import {
+  confirmarPago,
+  estadoDelPago,
+  iniciarPago,
+  reutilizarPago,
+  usarCodigo,
+  type EstadoDelPago,
+  type ModeloAPagar,
+} from "@/services/pago";
 import ContenidoDescarga from "@/components/ContenidoDescarga";
 import MiniPlanchas from "@/components/MiniPlanchas";
 import Tapete from "@/components/Tapete";
@@ -80,13 +84,6 @@ function EsperaGenerando({ desde, children }: { desde: number; children?: ReactN
   );
 }
 
-/**
- * Pago DESACTIVADO (pruebas): con `NEXT_PUBLIC_PAGO_DESACTIVADO=1` en `.env.local`, el último
- * paso no pide sesión, términos ni pago: muestra la verificación y un botón que genera y
- * descarga directo. Sin la variable, todo sigue como siempre (pasarela de Mercado Pago).
- */
-const PAGO_DESACTIVADO = pagoDesactivado();
-
 /** Pantalla centrada sobre el tapete, entre el encabezado y la barra. */
 function Marco({ children }: { children: ReactNode }) {
   return (
@@ -130,148 +127,14 @@ function decisionsToRecord(decisions: Map<number, number>): Record<number, numbe
   return out;
 }
 
-function PlanPaymentView({ checkout }: { checkout: PlanCheckoutPayload }) {
-  const router = useRouter();
-  const { token } = useAuth();
-  const { planes, selectPlan, refresh } = useSubscription();
-  const [error, setError] = useState("");
-  const [activating, setActivating] = useState(false);
-
-  const periodoLabel = checkout.periodo === "año" ? "año" : "mes";
-  const plan =
-    planes.find((p) => p.plan_id === checkout.planNumericId || p.id === checkout.planId) ??
-    null;
-
-  const handleCancel = useCallback(() => {
-    clearPlanCheckout();
-    router.push("/planes");
-  }, [router]);
-
-  const activatePlan = useCallback(
-    async (options: { mpPaymentId?: string; bypassKey?: string }) => {
-      if (!token) {
-        setError("Tenés que iniciar sesión para activar el plan.");
-        return;
-      }
-
-      const planForApi =
-        plan ??
-        ({
-          id: checkout.planId,
-          plan_id: checkout.planNumericId,
-          slug: String(checkout.planId),
-          nombre: checkout.planNombre,
-          precio_mensual: checkout.amount,
-          moneda: checkout.moneda,
-          periodo: checkout.periodo,
-          descripcion: "",
-          features: [],
-        } as const);
-
-      setActivating(true);
-      setError("");
-      try {
-        const result = await selectPlan(planForApi, {
-          cuponCodigo: checkout.cuponCodigo,
-          mpPaymentId: options.mpPaymentId,
-          bypassKey: options.bypassKey,
-        });
-        if (result.kind === "checkout") {
-          window.location.href = result.url;
-          return;
-        }
-        clearPlanCheckout();
-        await refresh();
-        router.push("/planes?paid=1");
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "No se pudo activar el plan");
-      } finally {
-        setActivating(false);
-      }
-    },
-    [token, plan, selectPlan, checkout, refresh, router],
-  );
-
-  const handleBypassSuccess = useCallback(async () => {
-    const bypassKey = localStorage.getItem("e2d_bypass") ?? "";
-    await activatePlan({ bypassKey });
-  }, [activatePlan]);
-
-  const handlePaymentApproved = useCallback(
-    async (paymentId: string) => {
-      try {
-        const res = await fetch("/api/mp/verify", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ paymentId }),
-        });
-        const data = await res.json();
-        if (!data.verified) {
-          setError(
-            `Pago no verificado (estado: ${data.status ?? "desconocido"}). Intentá de nuevo.`,
-          );
-          return;
-        }
-        await activatePlan({ mpPaymentId: paymentId });
-      } catch {
-        setError("Error al verificar el pago.");
-      }
-    },
-    [activatePlan],
-  );
-
-  const handleAcceptTerms = useCallback(async () => {
-    if (!token) throw new Error("Tenés que iniciar sesión para continuar.");
-    await aceptarTerminos(token);
-  }, [token]);
-
-  if (activating) {
-    return (
-      <Marco>
-        <div className="card bg-base-100 border border-base-300 w-full max-w-md">
-          <div className="card-body items-center justify-center py-16 gap-4">
-            <span className="loading loading-spinner loading-lg text-primary" />
-            <p className="font-medium text-base-content/80">Activando tu plan…</p>
-          </div>
-        </div>
-      </Marco>
-    );
-  }
-
-  return (
-    <Marco>
-      {error && (
-        <div className="alert alert-error shadow-lg mb-6 max-w-md w-full">
-          <span>{error}</span>
-        </div>
-      )}
-      <PaymentScreen
-        amount={checkout.amount}
-        currency={checkout.moneda}
-        title={`Suscripción ${checkout.planNombre}`}
-        description={`Activá el plan ${checkout.planNombre}: ${checkout.moneda} ${checkout.amount.toLocaleString("es-AR")}/${periodoLabel}.`}
-        checkoutUrl={checkout.checkoutUrl}
-        preferenceTitle={`Eficiencia2D - Plan ${checkout.planNombre}`}
-        preferenceItemId={`plan-${checkout.planNumericId}`}
-        onPaymentApproved={(id) => void handlePaymentApproved(id)}
-        onPaymentError={setError}
-        onCancel={handleCancel}
-        onBypassSuccess={() => void handleBypassSuccess()}
-        onAcceptTerms={handleAcceptTerms}
-      />
-    </Marco>
-  );
-}
-
 function PaymentPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const fromPlan = searchParams.get("from") === "plan";
   // A9: desde el aviso final de planchas. `generar=1`: arrancar solo (sin pago).
   // `acepto=1`: el aviso ya le mostró que no arma y eligió seguir.
   const generarAlLlegar = searchParams.get("generar") === "1";
   const aceptoAlLlegar = searchParams.get("acepto") === "1";
-  const { token } = useAuth();
+  const { token, isLoadingAuth } = useAuth();
   const {
     file,
     fileId,
@@ -304,8 +167,6 @@ function PaymentPageContent() {
     nestingData,
   } = useProjectContext();
 
-  const [planCheckout, setPlanCheckout] = useState<PlanCheckoutPayload | null>(null);
-  const [planCheckoutReady, setPlanCheckoutReady] = useState(!fromPlan);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generandoDesde, setGenerandoDesde] = useState(0);
   const [error, setError] = useState("");
@@ -322,23 +183,34 @@ function PaymentPageContent() {
   /** La última verificación del nesting: con el mismo estado que se va a generar. */
   const verificacionPrevia = nestingData?.verificacion;
 
+  // El cobro: lo prende el backend, y es el backend el que dice si este modelo ya está pago.
+  const cobra = usePago((p) => p.activo);
+  /** Ya se sabe si se cobra y quién está conectado: antes no se arranca nada solo. */
+  const resuelto = usePago((p) => p.leida) && !isLoadingAuth;
+  const nombreModelo = file?.name ?? projectFileName ?? "model.obj";
+  const [estadoPago, setEstadoPago] = useState<EstadoDelPago | null>(null);
   useEffect(() => {
-    if (!fromPlan) return;
-    const stored = loadPlanCheckout();
-    if (!stored) {
-      router.replace("/planes");
-      return;
-    }
-    setPlanCheckout(stored);
-    setPlanCheckoutReady(true);
-  }, [fromPlan, router]);
+    setEstadoPago(null);
+    if (!cobra || !token || !fileId) return;
+    let vigente = true;
+    estadoDelPago({ file_id: fileId, original_filename: nombreModelo }, token)
+      .then((e) => vigente && setEstadoPago(e))
+      .catch((e: unknown) => {
+        if (!vigente) return;
+        setEstadoPago({ pagado: null, reutilizables: [] });
+        setError(e instanceof Error ? e.message : "No pudimos ver si este proyecto ya está pago.");
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [cobra, token, fileId, nombreModelo]);
+  const faltaPagar = cobra && !estadoPago?.pagado;
 
   useEffect(() => {
-    if (fromPlan) return;
     if (!isLoadingSession && !phase1Result) {
       router.replace("/home");
     }
-  }, [fromPlan, isLoadingSession, phase1Result, router]);
+  }, [isLoadingSession, phase1Result, router]);
 
   useEffect(() => {
     return () => {
@@ -439,6 +311,13 @@ function PaymentPageContent() {
         setIsGenerating(false);
         return;
       }
+      if (backendErr instanceof PagoRequeridoError) {
+        // Se prendió el cobro, o venció el pago, con esta pantalla abierta.
+        usePago.setState({ activo: true });
+        setEstadoPago({ pagado: null, reutilizables: [] });
+        setIsGenerating(false);
+        return;
+      }
       console.error(backendErr);
       setError(
         backendErr instanceof Error
@@ -479,27 +358,19 @@ function PaymentPageContent() {
     aceptoNoArma,
   ]);
 
-  const handlePaymentApproved = useCallback(async (paymentId: string) => {
-    try {
-      const res = await fetch("/api/mp/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paymentId }),
-      });
-      const data = await res.json();
-      if (data.verified) {
-        await proceedToGeneration();
-      } else {
-        setError(`Pago no verificado (estado: ${data.status ?? "desconocido"}). Intentá de nuevo.`);
-      }
-    } catch {
-      setError("Error al verificar el pago.");
-    }
-  }, [proceedToGeneration]);
-
-  const handlePaymentError = useCallback((msg: string) => setError(msg), []);
-  const handlePaymentCancel = useCallback(() => router.push("/review"), [router]);
-  const handleBypassSuccess = useCallback(() => proceedToGeneration(), [proceedToGeneration]);
+  /** Las acciones del pago van con este modelo y esta cuenta. */
+  const conCuenta = useCallback(
+    <T,>(accion: (modelo: ModeloAPagar, token: string) => Promise<T>): Promise<T> => {
+      if (!token || !fileId) return Promise.reject(new Error("Tenés que iniciar sesión para continuar."));
+      return accion({ file_id: fileId, original_filename: nombreModelo }, token);
+    },
+    [token, fileId, nombreModelo],
+  );
+  const handleListo = () => {
+    autoGenerado.current = true;
+    setEstadoPago({ pagado: { pagoId: "", nombre: nombreModelo, vence: null, cambiosQueQuedan: 0 }, reutilizables: [] });
+    void proceedToGeneration();
+  };
   const handleRevisarEnsamble = useCallback(() => router.push("/review?assembly=1"), [router]);
   const handleAcceptTerms = useCallback(async () => {
     if (!token) throw new Error("Tenés que iniciar sesión para continuar.");
@@ -509,13 +380,13 @@ function PaymentPageContent() {
   // A9: sin pago, el botón del aviso final ya es "Generar": se arranca solo.
   const autoGenerado = useRef(false);
   useEffect(() => {
-    if (!PAGO_DESACTIVADO || !generarAlLlegar || fromPlan || autoGenerado.current) return;
+    if (!resuelto || faltaPagar || !generarAlLlegar || autoGenerado.current) return;
     if (isLoadingSession || !phase1Result || !fileId) return;
     // No arma y no lo aceptó en el aviso: primero se le muestra (más abajo).
     if (verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma) return;
     autoGenerado.current = true;
     void proceedToGeneration();
-  }, [generarAlLlegar, fromPlan, isLoadingSession, phase1Result, fileId, verificacionPrevia, aceptoNoArma, proceedToGeneration]);
+  }, [resuelto, faltaPagar, generarAlLlegar, isLoadingSession, phase1Result, fileId, verificacionPrevia, aceptoNoArma, proceedToGeneration]);
 
   const stemDescarga =
     file?.name.replace(/\.[^.]+$/, "") ??
@@ -536,13 +407,13 @@ function PaymentPageContent() {
 
   // Qué se ve ahora; la barra de abajo sale de lo mismo.
   const generando =
-    isGenerating || (PAGO_DESACTIVADO && generarAlLlegar && !error && !(verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma));
+    isGenerating || (!faltaPagar && generarAlLlegar && !error && !(verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma));
   const vista: "otra" | "lista" | "por_generar" =
-    fromPlan || isLoadingSession || !phase1Result
+    isLoadingSession || !phase1Result
       ? "otra"
       : download
         ? "lista"
-        : bloqueo || generando || (verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma) || !PAGO_DESACTIVADO
+        : bloqueo || generando || (verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma) || faltaPagar
           ? "otra"
           : "por_generar";
   const bajarDeNuevo = () => {
@@ -553,7 +424,7 @@ function PaymentPageContent() {
     a.click();
   };
   useRegisterFlowNav(
-    fromPlan || isGenerating
+    isGenerating
       ? {}
       : {
           backLabel: "Volver",
@@ -569,18 +440,6 @@ function PaymentPageContent() {
               }),
         },
   );
-  // El pago de un plan usa esta misma ruta, pero no es un paso del recorrido.
-  useEffect(() => {
-    useUIStore.getState().setSinPasos(fromPlan);
-    return () => useUIStore.getState().setSinPasos(false);
-  }, [fromPlan]);
-
-  if (fromPlan) {
-    if (!planCheckoutReady) return null;
-    if (!planCheckout) return null;
-    return <PlanPaymentView checkout={planCheckout} />;
-  }
-
   if (isLoadingSession) return null;
   if (!phase1Result) return null;
 
@@ -675,7 +534,7 @@ function PaymentPageContent() {
   }
 
   // Llegó con "generar" y está por arrancar: la espera se ve desde el primer instante.
-  if (PAGO_DESACTIVADO && generarAlLlegar && !error && !(verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma)) {
+  if (!faltaPagar && generarAlLlegar && !error && !(verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma)) {
     return <EsperaGenerando desde={Date.now()}>{contenido()}</EsperaGenerando>;
   }
 
@@ -712,21 +571,32 @@ function PaymentPageContent() {
     );
   }
 
+  if (token && !estadoPago) {
+    return (
+      <Marco>
+        <span className="loading loading-spinner loading-lg text-primary" role="status" aria-label="Cargando" />
+      </Marco>
+    );
+  }
+
   return (
     <Marco>
-      {error && (
-        <div className="alert alert-error shadow-lg mb-6 max-w-md w-full">
-          <span>{error}</span>
-        </div>
-      )}
       <PaymentScreen
-        onPaymentApproved={handlePaymentApproved}
-        onPaymentError={handlePaymentError}
-        onCancel={handlePaymentCancel}
-        onBypassSuccess={handleBypassSuccess}
+        conSesion={!!token}
+        onIniciar={() => conCuenta(iniciarPago)}
+        onPago={(paymentId) => conCuenta((_, tk) => confirmarPago(paymentId, tk))}
+        reutilizables={estadoPago?.reutilizables ?? []}
+        onReutilizar={(pagoId) => conCuenta((m, tk) => reutilizarPago(pagoId, m, tk))}
+        onCodigo={(codigo) => conCuenta((m, tk) => usarCodigo(codigo, m, tk))}
+        onListo={handleListo}
+        onCancel={() => router.push(nestingData ? "/nesting" : "/review")}
         onAcceptTerms={handleAcceptTerms}
         antes={
-          aceptoAlLlegar ? (
+          error ? (
+            <p className="rounded-lg border-2 border-error px-3 py-2" role="alert">
+              {error}
+            </p>
+          ) : aceptoAlLlegar ? (
             <p className="rounded-lg bg-warning/15 px-3 py-2 text-xs">
               La maqueta no arma: lo viste en el aviso anterior y elegiste seguir.
             </p>

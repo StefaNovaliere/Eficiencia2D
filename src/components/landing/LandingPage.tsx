@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowRight } from "lucide-react";
+import { usePago } from "@/core/pago";
 import NeonThemeSwitch from "@/components/NeonThemeSwitch";
 import {
   scheduleLandingScrollRefresh,
@@ -26,6 +27,8 @@ const LandingCta = dynamic(() => import("./LandingCta"), { ssr: false });
 export default function LandingPage() {
   const containerRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
+  /** Con el cobro apagado no se habla de precios. */
+  const cobra = usePago((p) => p.activo);
 
   useLayoutEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
@@ -39,14 +42,14 @@ export default function LandingPage() {
     }, containerRef);
 
     let tailCleanup = () => {};
-    const cancelWait = whenLandingSectionsReady(["planes", "probar"], () => {
+    const cancelWait = whenLandingSectionsReady(cobra ? ["planes", "probar"] : ["probar"], () => {
       requestAnimationFrame(() => {
         const plans = document.getElementById("planes");
         const cta = document.getElementById("probar");
-        if (!plans || !cta) return;
+        if (!cta) return;
 
         tailCleanup = setupLandingTail({
-          snapSections: [plans, cta],
+          snapSections: plans ? [plans, cta] : [cta],
         });
         scheduleLandingScrollRefresh();
       });
@@ -60,7 +63,7 @@ export default function LandingPage() {
       cancelRefresh();
       ctx.revert();
     };
-  }, []);
+  }, [cobra]);
 
   return (
     <div ref={containerRef} className="landing-root relative overflow-x-clip bg-base-200 text-base-content">
@@ -76,9 +79,11 @@ export default function LandingPage() {
           <a href="#recorrido" className="hover:text-primary transition-colors">
             Recorrido
           </a>
-          <a href="#planes" className="hover:text-primary transition-colors">
-            Planes
-          </a>
+          {cobra && (
+            <a href="#planes" className="hover:text-primary transition-colors">
+              Precios
+            </a>
+          )}
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
           <NeonThemeSwitch />
@@ -94,7 +99,7 @@ export default function LandingPage() {
 
       <CasaExplode />
 
-      <LandingPlans />
+      {cobra && <LandingPlans />}
 
       <LandingCta />
     </div>  );

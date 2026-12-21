@@ -108,9 +108,6 @@ export interface UIState {
   pasoDelRecorrido: { pantalla: PantallaDelRecorrido; efecto: EfectoDelRecorrido | null } | null;
   setPasoDelRecorrido: (p: UIState["pasoDelRecorrido"]) => void;
 
-  /** La pantalla usa el encabezado del flujo pero no es un paso (pago de un plan). */
-  sinPasos: boolean;
-  setSinPasos: (sinPasos: boolean) => void;
 
   /** Barra inferior del flujo plegada (libera alto en planchas/instructivo). */
   flowBarCollapsed: boolean;
@@ -171,8 +168,6 @@ export const useUIStore = create<UIState>((set, get) => ({
   pasoDelRecorrido: null,
   setPasoDelRecorrido: (p) => set({ pasoDelRecorrido: p }),
 
-  sinPasos: false,
-  setSinPasos: (sinPasos) => set({ sinPasos }),
 
   flowBarCollapsed: readFlowBarCollapsed(),
   toggleFlowBar: () =>

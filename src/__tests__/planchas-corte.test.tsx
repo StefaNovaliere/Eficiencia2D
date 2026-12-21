@@ -198,7 +198,6 @@ describe("A9: un solo aviso final", () => {
   } as never;
 
   it("nombra lo pendiente con su enlace; sin pago no habla de pago", () => {
-    vi.stubEnv("NEXT_PUBLIC_PAGO_DESACTIVADO", "1");
     const onAbrir = vi.fn();
     const onSeguir = vi.fn();
     render(
@@ -223,6 +222,22 @@ describe("A9: un solo aviso final", () => {
     expect(onSeguir).toHaveBeenCalled();
   });
 
+  it("si lo pendiente no es una unión, no dice \"0 uniones\"", () => {
+    render(
+      <AvisoFinal
+        pendientes={pendientesParaGenerar({ veredicto: "revisar", resumen: { unionesNoArma: 0, unionesRevisar: 0 }, avisosDelModelo: [] } as never, [])}
+        resumen="Láser"
+        pago={false}
+        onVolver={vi.fn()}
+        onVerPiezasAfuera={vi.fn()}
+        onSeguir={vi.fn()}
+      />,
+    );
+    const texto = screen.getByRole("dialog").textContent ?? "";
+    expect(texto).toContain("pero hay algo para mirar");
+    expect(texto).not.toContain("0 uniones");
+  });
+
   it("con pago, el precio se ve antes del botón", () => {
     render(
       <AvisoFinal
@@ -239,7 +254,6 @@ describe("A9: un solo aviso final", () => {
   });
 
   it("el paso final se llama Descarga con el pago desactivado", () => {
-    vi.stubEnv("NEXT_PUBLIC_PAGO_DESACTIVADO", "1");
     render(<StepIndicator current="payment" />);
     expect(screen.getByText("Descarga")).toBeTruthy();
     expect(screen.queryByText("Pago")).toBeNull();

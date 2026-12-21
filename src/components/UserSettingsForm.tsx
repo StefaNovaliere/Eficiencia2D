@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { Bell, Check, ChevronDown, ChevronUp, Eye, EyeOff, Keyboard, Loader2, Palette, Rotate3d } from "lucide-react";
 import UserAccountSection from "@/components/UserAccountSection";
-import PlanSummary from "@/components/PlanSummary";
 import CameraNavigationSelect from "@/components/CameraNavigationSelect";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
@@ -96,8 +95,6 @@ export default function UserSettingsForm() {
   return (
     <div className="space-y-6">
       {isAuthenticated && <UserAccountSection />}
-
-      {isAuthenticated && <PlanSummary />}
 
       {isAuthenticated && settingsUnavailable && settingsError && (
         <div className="alert alert-warning rounded-xl text-sm">

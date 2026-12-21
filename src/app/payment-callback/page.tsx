@@ -1,12 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
-import { clearPlanCheckout } from "@/services/planCheckout";
 
 export default function PaymentCallback() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const isSubscription = params.get("sub") === "1";
     const status = params.get("collection_status") ?? params.get("status") ?? "";
     const data = {
       type: "mp_payment_result" as const,
@@ -21,15 +19,7 @@ export default function PaymentCallback() {
       return;
     }
 
-    // Suscripción (preapproval): vuelta a la app a pantalla completa.
-    if (isSubscription) {
-      clearPlanCheckout();
-      const paid = status === "approved" || status === "authorized" || !status;
-      window.location.replace(paid ? "/planes?paid=1" : "/planes?paid=0");
-      return;
-    }
-
-    // Pago único sin popup: volver al flujo de planos.
+    // Sin ventana aparte: vuelve al último paso, que consulta si ya está pago.
     window.location.replace("/payment");
   }, []);
 

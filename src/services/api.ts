@@ -1586,6 +1586,9 @@ export class EnsambleNoArmaError extends Error {
   }
 }
 
+/** El backend cobra y este modelo no está pago (CONTRATO §7.9). */
+export class PagoRequeridoError extends Error {}
+
 export async function generateProjectFiles(
   payload: GenerateRequestPayload,
   token?: string | null,
@@ -1610,6 +1613,10 @@ export async function generateProjectFiles(
         parseVerificacion(body.verificacion) ?? null,
       );
     }
+  }
+
+  if (res.status === 402) {
+    throw new PagoRequeridoError("Falta pagar esta maqueta para descargar los archivos.");
   }
 
   if (!res.ok) {

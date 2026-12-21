@@ -1,4 +1,4 @@
-export const TERMINOS_VERSION = "2026-07-21";
+export const TERMINOS_VERSION = "2026-12-21";
 
 /** Contenido de términos y condiciones (texto legal editable). */
 export const TERMINOS_SECTIONS: { title: string; body: string }[] = [
@@ -8,15 +8,15 @@ export const TERMINOS_SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: "2. Servicio",
-    body: "Eficiencia2D permite procesar modelos 3D y generar planos de corte. El alcance de cada plan (Gratis, Pro, Estudio u otros) se describe en la sección de planes y puede actualizarse con aviso previo.",
+    body: "Eficiencia2D permite procesar modelos 3D y generar planos de corte. Qué es gratis y qué incluye el pago de una maqueta se describe en la sección de precios y puede actualizarse con aviso previo.",
   },
   {
     title: "3. Cuenta",
     body: "Sos responsable de la confidencialidad de tu cuenta y de la veracidad de los datos que registres. Debés ser mayor de edad o contar con autorización de un adulto responsable.",
   },
   {
-    title: "4. Pagos y suscripciones",
-    body: "Los cobros se procesan a través de Mercado Pago u otros medios habilitados. Al pagar un plan o una descarga, autorizás el cargo del monto indicado. Las cancelaciones de plan se rigen por la política vigente (acceso hasta el fin del período ya abonado, cuando corresponda).",
+    title: "4. Pagos",
+    body: "Los cobros se procesan a través de Mercado Pago u otros medios habilitados. Al pagar una maqueta autorizás el cargo del monto indicado, por única vez. El pago cubre ese proyecto durante el plazo que se informa antes de pagar.",
   },
   {
     title: "5. Uso permitido",

@@ -15,12 +15,15 @@ export default function ProbetaCard({
   token,
   destacada = false,
   enBarra = false,
+  compacta = false,
 }: {
   token?: string | null;
   /** A8: en la descarga, más visible y recomendada antes del primer corte. */
   destacada?: boolean;
   /** La barra de abajo ya tiene el botón (en la computadora): acá no se repite. */
   enBarra?: boolean;
+  /** Una línea con su botón: en el inicio y en Planchas. */
+  compacta?: boolean;
 }) {
   const [probeta, setProbeta] = useState<ProbetaResponse | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -57,20 +60,29 @@ export default function ProbetaCard({
 
   return (
     <div
-      className={`rounded-xl border px-5 py-4 text-left text-sm ${
-        destacada ? "border-base-content/60" : "border-base-300/60 bg-base-100"
-      }`}
+      className={
+        compacta
+          ? "mt-4 border-t border-base-300 pt-4 text-left"
+          : `rounded-xl border px-5 py-4 text-left text-sm ${destacada ? "border-base-content/60" : "border-base-300/60 bg-base-100"}`
+      }
+      data-testid="probeta"
     >
       <div className="flex items-start gap-3">
         <Ruler className="w-4 h-4 text-primary shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
           <p className="text-base font-bold">
-            {destacada ? "Antes del primer corte: cortá la probeta" : "¿Primera vez con esta placa o esta máquina?"}
+            {destacada
+              ? "Antes del primer corte: cortá la probeta"
+              : compacta
+                ? "Probá tu placa y tu láser"
+                : "¿Primera vez con esta placa o esta máquina?"}
           </p>
           <p className="text-sm text-base-content/60 mt-0.5">
             {destacada
               ? "Es una plancha chica de 12,6 × 8,6 cm con tres piezas: sirve para ver qué ranura entra justa con tu placa y tu láser, y cuánto material quita el corte. Conviene cortarla antes que la maqueta, en la misma placa."
-              : "Cortá primero la probeta de calibración: 12,6 × 8,6 cm, tres piezas para ver qué ranura entra justa y cuánto material quita el láser."}
+              : compacta
+                ? "Una plancha chica, de 12,6 × 8,6 cm, para ver qué ranura entra justa. Es gratis y no hace falta cargar un modelo."
+                : "Cortá primero la probeta de calibración: 12,6 × 8,6 cm, tres piezas para ver qué ranura entra justa y cuánto material quita el láser."}
           </p>
           <button
             type="button"

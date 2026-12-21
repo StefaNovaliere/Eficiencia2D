@@ -83,10 +83,11 @@ entendieron y qué se hizo está en el repo del backend:
   encabezado, medidas en maqueta y en edificio, armado con "Empezar: paso 1" y barra.
 - Planchas: arranca en láser (`src/core/planchas-corte.ts`), piezas que no entran con
   nombre y botón de plancha más grande, aviso final único, lista de cambios con deshacer.
-- Descarga: `src/components/ContenidoDescarga.tsx`; con el pago desactivado no se habla
-  de pago (`src/core/pago.ts`).
+- Descarga: `src/components/ContenidoDescarga.tsx`; el cobro es por maqueta, lo
+  prende el backend (`PAGO_ACTIVADO`, CONTRATO §7.9) y está APAGADO hasta que lo diga el
+  dueño: apagado no se habla de pago (`src/core/pago.ts`, `src/services/pago.ts`).
 Pendiente: panel de una pared como hoja inferior en celular; "modo simple" por defecto
-(decisión del dueño); textos de la página de Planes (`MOCK_PLANES` son de relleno);
+(decisión del dueño); correo de contacto para estudios (`CONTACTO_ESTUDIOS`);
 `piezas[].objetos` cuando el backend lo mande (el front ya lo lee).
 
 ## Segunda ronda: herramientas y visores (21/12)

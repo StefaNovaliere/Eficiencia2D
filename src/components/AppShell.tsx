@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Settings } from "lucide-react";
@@ -9,6 +10,8 @@ import CabeceraFlujo from "@/components/shell/CabeceraFlujo";
 import FlowBottomBar from "@/components/shell/FlowBottomBar";
 import StepIndicator from "@/components/StepIndicator";
 import Recorrido from "@/components/tour/Recorrido";
+import { usePago } from "@/core/pago";
+import { cargarConfigDePago } from "@/services/pago";
 import { useCommandHotkey } from "@/components/command/useCommandHotkey";
 
 // Rutas inmersivas del flujo: son pantallas full-screen (`fixed inset-0`) con su
@@ -20,6 +23,7 @@ const STANDALONE_ROUTES = ["/"];
 
 function TopBar({ isAuthPage, esInicio }: { isAuthPage: boolean; esInicio: boolean }) {
   const { user, isLoadingAuth, isAuthenticated, isAdmin } = useAuth();
+  const cobra = usePago((p) => p.activo);
 
   return (
     <header className="e2d-topbar sticky top-0 z-40 h-14 md:h-[4.25rem] shrink-0 flex items-center justify-between gap-4 md:gap-12 px-4 md:px-7 border-b border-base-300 bg-base-100">
@@ -30,9 +34,9 @@ function TopBar({ isAuthPage, esInicio }: { isAuthPage: boolean; esInicio: boole
       {esInicio && <StepIndicator current="upload" className="max-w-4xl pt-1" />}
 
       <div className="flex shrink-0 items-center gap-1.5">
-        {!isAuthPage && !isLoadingAuth && !isAuthenticated && (
-          <Link href="/planes" className={`btn btn-ghost btn-sm ${esInicio ? "hidden lg:inline-flex" : ""}`} title="Ver planes">
-            Planes
+        {!isAuthPage && cobra && (
+          <Link href="/planes" className={`btn btn-ghost btn-sm ${esInicio ? "hidden lg:inline-flex" : ""}`} title="Ver precios">
+            Precios
           </Link>
         )}
 
@@ -84,6 +88,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Atajo global ⌘K + palette montada UNA vez para TODAS las rutas (incluido el
   // flujo full-screen, donde más falta hace).
   useCommandHotkey();
+  useEffect(() => void cargarConfigDePago(), []);
 
   const isFlow = FLOW_ROUTES.some((r) => pathname.startsWith(r));
   const isStandalone = STANDALONE_ROUTES.includes(pathname);

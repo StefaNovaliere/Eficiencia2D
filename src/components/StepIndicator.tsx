@@ -4,7 +4,7 @@
 // un tramo de neón por paso, encendido hasta el actual. Va UNA sola vez por
 // pantalla, en el encabezado. En pantallas angostas sólo se lee el paso actual.
 
-import { nombreUltimoPaso } from "@/core/pago";
+import { usePago } from "@/core/pago";
 
 export type FlowStep = "upload" | "review" | "nesting" | "payment";
 
@@ -12,14 +12,13 @@ export const STEPS: { key: FlowStep; label: string }[] = [
   { key: "upload", label: "Subir" },
   { key: "review", label: "Revisar y armar" },
   { key: "nesting", label: "Planchas" },
-  // Con el pago desactivado el último paso no cobra: no se llama "Pago"
-  // (el nombre se pone al dibujar, ver `etiqueta`).
-  { key: "payment", label: "Pago" },
+  { key: "payment", label: "Descarga" },
 ];
 
 export default function StepIndicator({ current, className = "" }: { current: FlowStep; className?: string }) {
   const actual = STEPS.findIndex((s) => s.key === current);
-  const etiqueta = (s: { key: FlowStep; label: string }) => (s.key === "payment" ? nombreUltimoPaso() : s.label);
+  const cobra = usePago((p) => p.activo);
+  const etiqueta = (s: { key: FlowStep; label: string }) => (s.key === "payment" && cobra ? "Pago y descarga" : s.label);
 
   return (
     <ol className={`flex w-full min-w-0 gap-1.5 md:gap-2 ${className}`} aria-label={`Paso ${actual + 1} de ${STEPS.length}`}>

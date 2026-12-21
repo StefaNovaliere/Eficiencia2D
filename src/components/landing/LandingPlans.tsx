@@ -4,16 +4,9 @@ import { memo, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ArrowRight, Check, Sparkles } from "lucide-react";
-import { MOCK_PLANES, type Plan } from "@/services/planes";
+import { ArrowRight } from "lucide-react";
+import Precios from "@/components/Precios";
 import { revealOnSectionLand, scheduleLandingScrollRefresh } from "./landingScroll";
-
-function formatPrecio(plan: Plan): string {
-  if (plan.precio_mensual <= 0) return "Gratis";
-  const monto = plan.precio_mensual.toLocaleString("es-AR");
-  const periodo = plan.periodo === "año" ? "año" : "mes";
-  return `${plan.moneda} ${monto}/${periodo}`;
-}
 
 function LandingPlans() {
   const sectionRef = useRef<HTMLElement>(null);
@@ -77,52 +70,24 @@ function LandingPlans() {
 
       <div className="landing-plans-inner">
         <div ref={headerRef} className="landing-plans-header">
-          <p className="landing-plans-kicker">07 · planes</p>
+          <p className="landing-plans-kicker">07 · precios</p>
           <h2 className="text-2xl md:text-4xl font-extrabold tracking-tight e2d-title-glow">
-            Elegí cómo querés trabajar
+            Pagás por maqueta, sin suscripción
           </h2>
           <p className="landing-plans-lead">
-            Empezá gratis y pasá a un plan pago cuando lo necesites. Sin apuro.
+            Revisar es gratis. Pagás sólo si querés los archivos para cortar.
           </p>
         </div>
 
-        <div ref={gridRef} className="landing-plans-grid">
-          {MOCK_PLANES.map((plan) => (
-            <article
-              key={plan.id}
-              className={`landing-plans-card${plan.destacado ? " landing-plans-card--featured" : ""}`}
-            >
-              {plan.destacado && (
-                <span className="landing-plans-badge">
-                  <Sparkles size={11} />
-                  Recomendado
-                </span>
-              )}
-
-              <h3 className="text-lg font-bold">{plan.nombre}</h3>
-              <p className="landing-plans-price">{formatPrecio(plan)}</p>
-              <p className="text-sm text-base-content/55 mt-1">{plan.descripcion}</p>
-
-              <ul className="landing-plans-features">
-                {plan.features.map((feature) => (
-                  <li key={feature}>
-                    <Check size={14} className="text-primary shrink-0" />
-                    <span>{feature}</span>
-                  </li>
-                ))}
-              </ul>
-            </article>
-          ))}
+        <div ref={gridRef}>
+          <Precios />
         </div>
 
         <div ref={ctaRef} className="landing-plans-cta">
-          <Link href="/planes" className="e2d-btn-neon inline-flex">
-            Conocer todos los planes
+          <Link href="/home" className="e2d-btn-neon inline-flex">
+            Probar con tu modelo
             <ArrowRight size={18} />
           </Link>
-          <p className="text-xs text-base-content/45 mt-3">
-            Cupones, suscripción y facturación en la página de planes.
-          </p>
         </div>
       </div>
     </section>

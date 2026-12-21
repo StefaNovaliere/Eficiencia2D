@@ -24,7 +24,6 @@ import { ProjectProvider } from "@/context/ProjectContext";
 import { SettingsProvider, SettingsThemeSync } from "@/context/SettingsContext";
 import { CameraNavigationProvider } from "@/context/CameraNavigationContext";
 import { UserProfileProvider } from "@/context/UserProfileContext";
-import { SubscriptionProvider } from "@/context/SubscriptionContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import GoogleOAuthClientProvider from "@/components/providers/GoogleOAuthClientProvider";
 import AppShell from "@/components/AppShell";
@@ -77,11 +76,9 @@ export default function RootLayout({
                 <ThemeProvider>
                   <SettingsThemeSync />
                   <CameraNavigationProvider>
-                    <SubscriptionProvider>
-                      <ProjectProvider>
-                        <AppShell>{children}</AppShell>
-                      </ProjectProvider>
-                    </SubscriptionProvider>
+                    <ProjectProvider>
+                      <AppShell>{children}</AppShell>
+                    </ProjectProvider>
                   </CameraNavigationProvider>
                 </ThemeProvider>
               </SettingsProvider>

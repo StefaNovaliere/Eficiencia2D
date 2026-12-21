@@ -1,7 +1,12 @@
+"use client";
+
 import UploadForm from "@/components/UploadForm";
+import ProbetaCard from "@/components/ProbetaCard";
 import Tapete from "@/components/Tapete";
+import { usePago } from "@/core/pago";
 
 export default function AppHomePage() {
+  const cobra = usePago((p) => p.activo);
   return (
     <main className="e2d-app-home flex flex-col pb-[var(--flow-bar-h,4.5rem)] lg:min-h-[calc(100dvh-4.25rem)] lg:flex-row">
       <Tapete className="lg:flex-1">
@@ -18,9 +23,11 @@ export default function AppHomePage() {
 
       <section className="flex w-full flex-col justify-center bg-base-100 px-5 py-7 md:px-12 lg:w-[45%] lg:max-w-[44rem]">
         <UploadForm />
+        <ProbetaCard compacta />
         <p className="mt-8 text-sm text-base-content/60">
-          No necesitás cuenta para generar tus planos. Creá una sólo si querés guardar tus proyectos y seguir
-          desde otro dispositivo.
+          {cobra
+            ? "No necesitás cuenta para revisar tu modelo. Hace falta para descargar los archivos de corte y para guardar tus proyectos."
+            : "No necesitás cuenta para generar tus planos. Creá una sólo si querés guardar tus proyectos y seguir desde otro dispositivo."}
         </p>
       </section>
     </main>
