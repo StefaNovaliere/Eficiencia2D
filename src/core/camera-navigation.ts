@@ -233,6 +233,20 @@ export function isCameraNavigationStyle(value: unknown): value is CameraNavigati
   );
 }
 
+/**
+ * Modo elegido A MANO en este dispositivo (el menú sólo escribe la clave al
+ * elegir). null = nunca eligió: puede mandar el programa de origen.
+ */
+export function getManualCameraNavigationStyle(): CameraNavigationStyle | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(CAMERA_NAVIGATION_STORAGE_KEY);
+    return isCameraNavigationStyle(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getStoredCameraNavigationStyle(): CameraNavigationStyle {
   if (typeof window === "undefined") return DEFAULT_CAMERA_NAVIGATION_STYLE;
   try {

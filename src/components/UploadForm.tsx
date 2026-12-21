@@ -12,6 +12,13 @@ import { openUserProject, type UserProject } from "@/services/projects";
 import { restoreProjectState, savedStateNeedsRecompute } from "@/services/project-state";
 import EsperaProceso from "./EsperaProceso";
 import { formatearPeso } from "@/core/espera";
+import { useCameraNavigation } from "@/context/CameraNavigationContext";
+import PreguntaProgramaOrigen, { AvisoOtroFormato } from "./PreguntaProgramaOrigen";
+import {
+  EXTENSIONES_ACEPTADAS,
+  esObj,
+  programaParaArchivo,
+} from "@/core/programa-origen";
 import {
   medidaSospechosa,
   medidasDelEdificio,
@@ -128,10 +135,24 @@ export default function UploadForm() {
   const [openingProjectId, setOpeningProjectId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [dragActive, setDragActive] = useState(false);
+  /** Archivo que no es .obj: no se toma ni se sube; se explica cómo exportarlo. */
+  const [otroFormato, setOtroFormato] = useState<string | null>(null);
+  const {
+    programaOrigen,
+    elegirProgramaOrigen,
+    navigationStyle,
+    navegacionPorOrigen,
+    navegacionElegidaAMano,
+  } = useCameraNavigation();
   const dropRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const accept = ".obj";
+  /**
+   * El campo deja elegir también los archivos de trabajo y otros formatos 3D
+   * para poder explicarle a quien los elige cómo exportar a .obj (con sólo
+   * ".obj", el selector los esconde y no pasa nada). Nunca se suben.
+   */
+  const accept = EXTENSIONES_ACEPTADAS.join(",");
   const hasActiveProject = !isLoadingSession && Boolean(phase1Result && fileId);
   const displayName =
     file?.name ?? projectFileName ?? phase1Result?.stem ?? "Proyecto sin nombre";
@@ -148,11 +169,20 @@ export default function UploadForm() {
 
   const handleSelectFile = useCallback(
     (f: File) => {
-      if (hasActiveProject) resetProject();
       setError("");
+      if (!esObj(f.name)) {
+        // No se toca el proyecto ni el archivo elegido: sólo se explica.
+        const programa = programaParaArchivo(f.name, programaOrigen);
+        if (programa.id !== programaOrigen?.id) elegirProgramaOrigen(programa.id);
+        setOtroFormato(f.name);
+        clearFileInput();
+        return;
+      }
+      setOtroFormato(null);
+      if (hasActiveProject) resetProject();
       setFile(f);
     },
-    [hasActiveProject, resetProject, setFile],
+    [hasActiveProject, resetProject, setFile, programaOrigen, elegirProgramaOrigen, clearFileInput],
   );
 
   const handleDrag = useCallback((e: React.DragEvent) => {
@@ -230,12 +260,9 @@ export default function UploadForm() {
 
   const handleSubmit = async () => {
     if (!file) return;
-
-    const ext = file.name.split(".").pop()?.toLowerCase();
-    if (ext === "mtl") {
-      setError(
-        "Los archivos .mtl solo contienen materiales, no geometría. Subí el archivo .obj correspondiente.",
-      );
+    // Nunca se sube al backend algo que no sea .obj.
+    if (!esObj(file.name)) {
+      setOtroFormato(file.name);
       return;
     }
 
@@ -536,8 +563,24 @@ export default function UploadForm() {
             )}
           </div>
 
+          {otroFormato && (
+            <AvisoOtroFormato
+              nombreArchivo={otroFormato}
+              programa={programaParaArchivo(otroFormato, programaOrigen)}
+              aviso={programaParaArchivo(otroFormato, programaOrigen).avisoDeFormato(otroFormato)}
+            />
+          )}
+
           {/* Escala de la MAQUETA (B1). La unidad del modelo no se pregunta: se deduce. */}
           <div className="mt-6 space-y-4">
+            <PreguntaProgramaOrigen
+              programa={programaOrigen}
+              onElegir={elegirProgramaOrigen}
+              navegacionVisor={navigationStyle}
+              navegacionPorOrigen={Boolean(navegacionPorOrigen)}
+              navegacionElegidaAMano={navegacionElegidaAMano}
+              ocultarGuia={Boolean(otroFormato)}
+            />
             <div>
               <p className="text-sm font-semibold text-base-content/85">¿A qué escala querés la maqueta?</p>
               <div className="mt-2">

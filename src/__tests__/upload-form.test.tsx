@@ -9,6 +9,9 @@ vi.mock("@/context/AuthContext", () => ({
   useAuth: () => ({ token: null, isAuthenticated: false, isLoadingAuth: false }),
 }));
 vi.mock("@/components/SavedProjectsPicker", () => ({ default: () => null }));
+vi.mock("@/context/SettingsContext", () => ({
+  useSettings: () => ({ settings: null, updateSettings: vi.fn() }),
+}));
 
 const uploadModelFile = vi.fn();
 vi.mock("@/services/api", async (importOriginal) => {
@@ -21,6 +24,7 @@ let ctx: Ctx;
 vi.mock("@/context/ProjectContext", () => ({ useProjectContext: () => ctx }));
 
 import UploadForm from "@/components/UploadForm";
+import { CameraNavigationProvider } from "@/context/CameraNavigationContext";
 
 const PHASE1 = {
   faces: [
@@ -55,11 +59,16 @@ function Harness({ initial }: { initial: Ctx }) {
     applyRestoredState: vi.fn(),
     ...initial,
   };
-  return <UploadForm />;
+  return (
+    <CameraNavigationProvider>
+      <UploadForm />
+    </CameraNavigationProvider>
+  );
 }
 
 beforeEach(() => {
   cleanup();
+  localStorage.clear();
   push.mockReset();
   uploadModelFile.mockReset();
 });

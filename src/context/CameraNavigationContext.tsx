@@ -15,17 +15,32 @@ import {
   applyCameraNavigationToControls,
   CAMERA_NAVIGATION_STORAGE_KEY,
   DEFAULT_CAMERA_NAVIGATION_STYLE,
-  getStoredCameraNavigationStyle,
+  getManualCameraNavigationStyle,
   isCameraNavigationStyle,
   type CameraNavigationStyle,
   type OrbitControlsLike,
 } from "@/core/camera-navigation";
+import {
+  guardarProgramaOrigen,
+  leerProgramaOrigen,
+  navegacionEfectiva,
+  programaPorId,
+  type ProgramaDeOrigen,
+  type ProgramaId,
+} from "@/core/programa-origen";
 
 interface CameraNavigationContextType {
   navigationStyle: CameraNavigationStyle;
   handleChange: (style: CameraNavigationStyle) => Promise<void>;
   applyToControls: (controls: OrbitControlsLike) => void;
   isSaving: boolean;
+  /** Programa del que viene el modelo (pregunta de la pantalla de subir). */
+  programaOrigen: ProgramaDeOrigen | null;
+  elegirProgramaOrigen: (id: ProgramaId | null) => void;
+  /** El modo vino del programa de origen (no lo eligió a mano): se dice a la vista. */
+  navegacionPorOrigen: ProgramaDeOrigen | null;
+  /** ¿Eligió un modo a mano? Entonces el programa de origen no lo cambia. */
+  navegacionElegidaAMano: boolean;
 }
 
 const CameraNavigationContext = createContext<
@@ -42,9 +57,9 @@ function readStyleFromSettings(
 export function CameraNavigationProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
   const { settings, updateSettings } = useSettings();
-  const [navigationStyle, setNavigationStyle] = useState<CameraNavigationStyle>(
-    DEFAULT_CAMERA_NAVIGATION_STYLE,
-  );
+  /** Modo elegido a mano (cuenta o este dispositivo); null = nunca eligió. */
+  const [manual, setManual] = useState<CameraNavigationStyle | null>(null);
+  const [origenId, setOrigenId] = useState<ProgramaId | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
@@ -53,9 +68,18 @@ export function CameraNavigationProvider({ children }: { children: ReactNode }) 
     const fromAccount = readStyleFromSettings(
       settings?.preferencias_interfaz as Record<string, unknown> | null | undefined,
     );
-    setNavigationStyle(fromAccount ?? getStoredCameraNavigationStyle());
+    setManual(fromAccount ?? getManualCameraNavigationStyle());
+    setOrigenId(leerProgramaOrigen());
     setHydrated(true);
   }, [settings?.preferencias_interfaz]);
+
+  const programaOrigen = programaPorId(origenId);
+  const { estilo: navigationStyle, porOrigen } = navegacionEfectiva(manual, programaOrigen);
+
+  const elegirProgramaOrigen = useCallback((id: ProgramaId | null) => {
+    setOrigenId(id);
+    guardarProgramaOrigen(id);
+  }, []);
 
   const applyToControls = useCallback(
     (controls: OrbitControlsLike) => {
@@ -66,9 +90,11 @@ export function CameraNavigationProvider({ children }: { children: ReactNode }) 
 
   const handleChange = useCallback(
     async (style: CameraNavigationStyle) => {
-      if (style === navigationStyle) return;
+      // Elegir el mismo modo que puso el programa de origen también cuenta
+      // como elección a mano (queda fijo aunque después cambie el origen).
+      if (style === manual) return;
 
-      setNavigationStyle(style);
+      setManual(style);
 
       try {
         localStorage.setItem(CAMERA_NAVIGATION_STORAGE_KEY, style);
@@ -110,7 +136,7 @@ export function CameraNavigationProvider({ children }: { children: ReactNode }) 
         setIsSaving(false);
       }
     },
-    [navigationStyle, isAuthenticated, settings?.preferencias_interfaz, updateSettings],
+    [manual, isAuthenticated, settings?.preferencias_interfaz, updateSettings],
   );
 
   const value = useMemo(
@@ -119,8 +145,22 @@ export function CameraNavigationProvider({ children }: { children: ReactNode }) 
       handleChange,
       applyToControls,
       isSaving,
+      programaOrigen,
+      elegirProgramaOrigen,
+      navegacionPorOrigen: hydrated ? porOrigen : null,
+      navegacionElegidaAMano: manual !== null,
     }),
-    [hydrated, navigationStyle, handleChange, applyToControls, isSaving],
+    [
+      hydrated,
+      navigationStyle,
+      handleChange,
+      applyToControls,
+      isSaving,
+      programaOrigen,
+      elegirProgramaOrigen,
+      porOrigen,
+      manual,
+    ],
   );
 
   return (
