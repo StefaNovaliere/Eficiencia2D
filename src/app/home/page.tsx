@@ -1,44 +1,28 @@
 import UploadForm from "@/components/UploadForm";
-import BackgroundSymbols from "@/components/BackgroundSymbols";
-import StepIndicator from "@/components/StepIndicator";
+import Tapete from "@/components/Tapete";
 
 export default function AppHomePage() {
   return (
-    <main className="e2d-app-home flex flex-col min-h-screen items-center py-2 px-4 md:px-8 relative">
-      <BackgroundSymbols />
-
-      <div className="text-center mb-8 mt-4 md:mt-8 z-10">
-        <img
-          src="/images/logoFaviconE2d.svg"
-          alt="Eficiencia2D"
-          width={179}
-          height={80}
-          className="mx-auto mb-6 h-16 md:h-20 w-auto e2d-logo-glow"
-        />
-        <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight mb-4 text-base-content e2d-title-glow">
-          Eficiencia2D
+    <main className="e2d-app-home flex flex-col pb-[var(--flow-bar-h,4.5rem)] lg:min-h-[calc(100dvh-4.25rem)] lg:flex-row">
+      <Tapete className="lg:flex-1">
+        <h1 className="mx-5 mt-4 max-w-[13em] text-3xl font-bold leading-[1.1] md:mx-10 md:mt-9 md:text-[2.75rem]">
+          De tu modelo 3D a las planchas para el láser
         </h1>
-        <p className="text-lg md:text-xl text-base-content/70 max-w-xl mx-auto font-medium">
-          Convierte modelos 3D en planchas de corte al instante
+        <p className="mx-5 mb-5 mt-3 max-w-[34em] md:mx-10 md:text-lg">
+          Te decimos si la maqueta arma antes de que cortes, y te damos los archivos listos para cortar.
         </p>
-      </div>
-
-      <div className="w-full max-w-4xl z-10">
-        <div className="mb-6 px-2 max-w-md mx-auto">
-          <StepIndicator current="upload" />
+        <div className="hidden flex-1 items-center justify-center px-10 pb-6 lg:flex">
+          <img src="/images/maqueta.svg" alt="" width={550} height={525} className="h-auto max-h-[56dvh] w-full max-w-[500px]" />
         </div>
-        <UploadForm />
-      </div>
+      </Tapete>
 
-      <footer className="mt-auto pt-12 pb-6 text-center z-10 space-y-1.5">
-        <p className="text-sm text-base-content/60 leading-relaxed">
-          Formato soportado: <code className="bg-base-300 px-1.5 py-0.5 rounded text-xs">.obj</code> &mdash;
-          Subí una vez y seguí desde cualquier dispositivo con tu cuenta.
+      <section className="flex w-full flex-col justify-center bg-base-100 px-5 py-7 md:px-12 lg:w-[45%] lg:max-w-[44rem]">
+        <UploadForm />
+        <p className="mt-8 text-sm text-base-content/60">
+          No necesitás cuenta para generar tus planos. Creá una sólo si querés guardar tus proyectos y seguir
+          desde otro dispositivo.
         </p>
-        <p className="text-xs text-base-content/45">
-          No necesitás cuenta para generar tus planos. Creá una solo si querés guardar tus proyectos y preferencias.
-        </p>
-      </footer>
+      </section>
     </main>
   );
 }

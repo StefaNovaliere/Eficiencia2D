@@ -10,6 +10,11 @@
 
 import { create } from "zustand";
 
+/** Pedido de la barra al visor de armado: empezar el paso a paso. */
+export const INTENCION_EMPEZAR_ARMADO = "empezar-armado";
+/** Pedido de la barra a la tarjeta de la probeta. */
+export const INTENCION_PROBETA = "descargar-probeta";
+
 export type ToolId =
   | "cursor"
   | "cut"
@@ -40,6 +45,11 @@ export interface FlowNav {
   busyDetail?: string;
   /** Texto contextual mostrado en la barra (p.ej. "N clasificaciones modificadas"). */
   hint?: string;
+  /** Segunda acción de la pantalla (botón magenta de la barra; en celular va en la pantalla). */
+  secondaryLabel?: string;
+  onSecondary?: () => void;
+  /** Ícono del botón principal: avanzar (por omisión) o bajar un archivo. */
+  nextIcon?: "avanzar" | "bajar";
   /** Botón de instructivo de armado (izquierda del Continuar). Solo cuando hay guía disponible. */
   onInstructivo?: () => void;
 }
@@ -81,6 +91,14 @@ export interface UIState {
   clearFlowNav: () => void;
   flowNext: () => void;
   flowBack: () => void;
+
+  /** El paso a paso del armado está en marcha (lo publica el visor): no se ofrece empezarlo. */
+  armadoEnCurso: boolean;
+  setArmadoEnCurso: (enCurso: boolean) => void;
+
+  /** La pantalla usa el encabezado del flujo pero no es un paso (pago de un plan). */
+  sinPasos: boolean;
+  setSinPasos: (sinPasos: boolean) => void;
 
   /** Barra inferior del flujo plegada (libera alto en planchas/instructivo). */
   flowBarCollapsed: boolean;
@@ -130,6 +148,12 @@ export const useUIStore = create<UIState>((set, get) => ({
   clearFlowNav: () => set({ flowNav: EMPTY_NAV }),
   flowNext: () => get().flowNav.onNext?.(),
   flowBack: () => get().flowNav.onBack?.(),
+
+  armadoEnCurso: false,
+  setArmadoEnCurso: (enCurso) => set({ armadoEnCurso: enCurso }),
+
+  sinPasos: false,
+  setSinPasos: (sinPasos) => set({ sinPasos }),
 
   flowBarCollapsed: readFlowBarCollapsed(),
   toggleFlowBar: () =>

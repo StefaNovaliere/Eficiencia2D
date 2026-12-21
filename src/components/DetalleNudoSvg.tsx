@@ -1,6 +1,7 @@
 "use client";
 
-import type { DetalleNudo, EstadoVerificacion } from "@/core/verificacion";
+import { useColoresDeArmado } from "@/context/ThemeContext";
+import type { DetalleNudo } from "@/core/verificacion";
 
 /**
  * Dibujo 2D de un nudo (CONTRATO_verificacion v2 §2.2.1): el corte de las
@@ -14,13 +15,6 @@ import type { DetalleNudo, EstadoVerificacion } from "@/core/verificacion";
  * dibujo.
  */
 
-const RELLENO: Record<EstadoVerificacion | "contexto", string> = {
-  ok: "#22c55e",
-  revisar: "#eab308",
-  no_arma: "#ef4444",
-  contexto: "#94a3b8",
-};
-
 export default function DetalleNudoSvg({
   detalle,
   escala,
@@ -29,6 +23,8 @@ export default function DetalleNudoSvg({
   /** Denominador de la escala, para la nota de tamaño en plancha. */
   escala: number;
 }) {
+  const colores = useColoresDeArmado();
+  const relleno = { ...colores, contexto: "#94a3b8" };
   const v = detalle.ventanaM;
   const t = (p: [number, number]) => [p[0], -p[1]] as const;
   const puntos = (pol: Array<[number, number]>) => pol.map((p) => t(p).join(",")).join(" ");
@@ -54,8 +50,8 @@ export default function DetalleNudoSvg({
             height={v * 0.06}
             patternTransform="rotate(45)"
           >
-            <rect width={v * 0.06} height={v * 0.06} fill="#ef4444" fillOpacity={0.35} />
-            <line x1={0} y1={0} x2={0} y2={v * 0.06} stroke="#b91c1c" strokeWidth={v * 0.02} />
+            <rect width={v * 0.06} height={v * 0.06} fill={colores.no_arma} fillOpacity={0.35} />
+            <line x1={0} y1={0} x2={0} y2={v * 0.06} stroke={colores.no_arma} strokeWidth={v * 0.02} />
           </pattern>
         </defs>
 
@@ -67,9 +63,9 @@ export default function DetalleNudoSvg({
           <polygon
             key={`p-${i}`}
             points={puntos(p.poligono)}
-            fill={RELLENO[p.estado]}
+            fill={relleno[p.estado]}
             fillOpacity={p.estado === "contexto" ? 0.35 : 0.55}
-            stroke={RELLENO[p.estado]}
+            stroke={relleno[p.estado]}
             strokeWidth={trazo}
           />
         ))}
@@ -79,7 +75,7 @@ export default function DetalleNudoSvg({
             key={`s-${i}`}
             points={puntos(s.poligono)}
             fill="url(#rayado-solape)"
-            stroke="#b91c1c"
+            stroke={colores.no_arma}
             strokeWidth={trazo * 1.5}
           />
         ))}
@@ -113,10 +109,10 @@ export default function DetalleNudoSvg({
           return (
             <g key={`c-${i}`}>
               {!punto && (
-                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#111827" strokeWidth={trazo * 1.5} />
+                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="currentColor" strokeWidth={trazo * 1.5} />
               )}
-              <circle cx={x1} cy={y1} r={trazo * 2} fill="#111827" />
-              {!punto && <circle cx={x2} cy={y2} r={trazo * 2} fill="#111827" />}
+              <circle cx={x1} cy={y1} r={trazo * 2} fill="currentColor" />
+              {!punto && <circle cx={x2} cy={y2} r={trazo * 2} fill="currentColor" />}
               <rect
                 x={gx - fuente * 0.2}
                 y={gy - fuente * 0.75}

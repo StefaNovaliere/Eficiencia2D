@@ -45,26 +45,24 @@ export interface ViewerPalette {
  */
 export const VIEWER_PALETTES: Record<ThemeId, ViewerPalette> = {
   /**
-   * Neón (cyberpunk) — primary cian `#22e6ff` / secondary magenta `#ff2bd6`.
-   * Fondo negro azul-violeta; paredes acero frío; pisos magenta.
-   * `wall` y `floor` se mantienen separados en TONO y LUMINOSIDAD (accesibilidad
-   * daltónica): acero claro ~L70 vs magenta oscuro ~L45.
+   * Tapete de corte (tema por defecto, id "neon"): fondo verde de tapete y la maqueta en
+   * color MDF. `wall` y `floor` se distinguen por LUMINOSIDAD (accesible con daltonismo).
    */
   neon: {
-    background: "#0a0a14",
+    background: "#12352e",
     isDark: true,
-    wall: "#93A9C4",
-    floor: "#B03A9E",
-    discard: "#4E5A73",
-    edge: "#7DF9FF",
-    edgeOpacity: 0.55,
-    highlight: "#22e6ff",
-    leaderPrimary: "#22e6ff",
-    leaderSecondary: "#ff2bd6",
-    ambientLight: 0.78,
-    keyLight: 0.8,
+    wall: "#c9a877",
+    floor: "#8a6b47",
+    discard: "#5e7f74",
+    edge: "#0b231e",
+    edgeOpacity: 0.75,
+    highlight: "#19e3ff",
+    leaderPrimary: "#19e3ff",
+    leaderSecondary: "#ff4fd0",
+    ambientLight: 0.85,
+    keyLight: 0.95,
     fillLight: 0.45,
-    gizmoLabel: "#e6f4ff",
+    gizmoLabel: "#eff5ef",
   },
 
   /**
@@ -213,8 +211,8 @@ export const THEMES: {
   },
   {
     id: "neon",
-    label: "Neón",
-    swatch: "#22e6ff",
+    label: "Tapete",
+    swatch: "#12352e",
     preview: {
       bg: VIEWER_PALETTES.neon.background,
       wall: VIEWER_PALETTES.neon.wall,
@@ -310,8 +308,45 @@ function hexToRgba(hex: string, alpha: number): string {
 }
 
 /** Colores del canvas de nesting derivados de la paleta del tema. */
-export function getNestingCanvasColors(theme: ThemeId) {
+export interface ColoresDePlanchas {
+  wall: string;
+  floor: string;
+  sheetBg: string;
+  sheetStroke: string;
+  labelText: string;
+  flexStroke: string;
+  /** Lo que el láser no toca ("no sale"). */
+  omitir: string;
+  /** Halo de lo elegido. */
+  seleccion: string;
+  /**
+   * Con materiales a la vista (tapete): la placa y las piezas en color MDF, líneas oscuras
+   * encima, y la cuadrícula con su regla en centímetros reales detrás.
+   */
+  tapete?: { pieza: string; linea: string; cuadricula: string; cuadriculaFina: string; regla: string };
+}
+
+export function getNestingCanvasColors(theme: ThemeId): ColoresDePlanchas {
   const palette = getViewerPalette(theme);
+  if (theme === "neon") {
+    return {
+      wall: "#d8b988",
+      floor: "#c9a877",
+      sheetBg: "#a98559",
+      sheetStroke: "#7b5f3c",
+      labelText: "#eff5ef",
+      flexStroke: "#0b231e",
+      omitir: "#6d5333",
+      seleccion: "#19e3ff",
+      tapete: {
+        pieza: "#d8b988",
+        linea: "#0b231e",
+        cuadricula: "rgba(175,200,188,0.2)",
+        cuadriculaFina: "rgba(175,200,188,0.08)",
+        regla: "#afc8bc",
+      },
+    };
+  }
   return {
     wall: palette.wall,
     floor: palette.floor,
@@ -325,5 +360,55 @@ export function getNestingCanvasColors(theme: ThemeId) {
      * es semántica de taller y no cambia.
      */
     flexStroke: palette.isDark ? "#e8eef5" : "#111827",
+    omitir: "#94a3b8",
+    seleccion: "#f59e0b",
   };
+}
+
+/** Colores del visor de armado y del dibujo de cada encuentro. */
+export interface ColoresDeArmado {
+  fondo: string;
+  grilla: string;
+  grillaSeccion: string;
+  /** Estado de cada pieza o unión según la verificación. */
+  ok: string;
+  revisar: string;
+  no_arma: string;
+  /** Nadie comprobó que encaje: nunca puede confundirse con `ok`. */
+  sin_verificar: string;
+  /**
+   * Con qué se pinta todo cuando el reporte entero no se pudo calcular. `null` = color de
+   * la placa. En el tapete lo que encaja ES color placa, así que ahí tiene que ir en gris.
+   */
+  sinReporte: string | null;
+}
+
+const ARMADO_COMUN: ColoresDeArmado = {
+  fondo: "#1a1d24",
+  grilla: "#334155",
+  grillaSeccion: "#475569",
+  ok: "#22c55e",
+  revisar: "#eab308",
+  no_arma: "#ef4444",
+  sin_verificar: "#8b7fb8",
+  sinReporte: null,
+};
+
+/**
+ * En el tapete lo que encaja va en color MDF (el verde se pierde sobre el verde). El MDF es
+ * más oscuro que el de la placa para que el amarillo y el magenta se despeguen.
+ */
+const ARMADO_TAPETE: ColoresDeArmado = {
+  fondo: "#12352e",
+  grilla: "#1f4a40",
+  grillaSeccion: "#356457",
+  ok: "#b08d5c",
+  revisar: "#ffe100",
+  no_arma: "#ff2fc4",
+  sin_verificar: "#8fa39b",
+  sinReporte: "#8fa39b",
+};
+
+export function getColoresDeArmado(theme: ThemeId | null): ColoresDeArmado {
+  return theme === "neon" ? ARMADO_TAPETE : ARMADO_COMUN;
 }

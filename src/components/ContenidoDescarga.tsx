@@ -96,8 +96,8 @@ export default function ContenidoDescarga({
         </li>
       </ul>
       <p className="text-xs text-base-content/70">
-        Colores de las líneas: <b>negro</b> corta · <b className="text-red-600">rojo</b> marca (el láser quema la
-        línea sin cortar) · <b className="text-blue-600">azul</b> nombres de las piezas (en los
+        Colores de las líneas: <b>negro</b> corta · <b className="text-red-500">rojo</b> marca (el láser quema la
+        línea sin cortar) · <b className="text-info">azul</b> nombres de las piezas (en los
         _con_referencias).
       </p>
       {archivos.length > 0 && (

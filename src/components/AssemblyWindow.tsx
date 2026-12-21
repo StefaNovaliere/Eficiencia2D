@@ -1316,7 +1316,7 @@ export default function AssemblyWindow({
     <div
       // Deja ver la barra del flujo (Volver / Continuar): es un modo de la
       // revisión, no una ventana encima.
-      className={`fixed inset-x-0 top-0 z-[200] flex-col bg-base-100 print:bg-white print:bottom-0 ${
+      className={`fixed inset-x-0 top-[var(--flow-top-h)] print:top-0 z-[200] flex-col bg-base-100 print:bg-white print:bottom-0 ${
         oculto ? "hidden" : "flex"
       }`}
       aria-hidden={oculto}
@@ -1367,7 +1367,7 @@ export default function AssemblyWindow({
         <SelectorModo modo="armado" onCambiar={(m) => m === "modelo" && onClose()} />
         <div className="hidden sm:flex items-center gap-2 text-primary">
           <Package className="w-5 h-5" />
-          <span className="font-bold tracking-wide text-base">Instructivo de armado</span>
+          <span className="font-bold text-base">Instructivo de armado</span>
         </div>
         <span className="text-base-content/40 text-sm hidden md:block">{projectName}</span>
 

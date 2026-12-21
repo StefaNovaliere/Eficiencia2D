@@ -37,6 +37,9 @@ import {
   computeSequenceBounds,
   prepareAssemblyPiecesForRender,
 } from "@/core/assembly-sequence";
+import { INTENCION_EMPEZAR_ARMADO, useUIStore } from "@/stores/uiStore";
+import { getColoresDeArmado, useColoresDeArmado } from "@/context/ThemeContext";
+import type { ColoresDeArmado } from "@/theme/viewer-palettes";
 import { buildSlab, buildInwardSlab, faceNormalFromPositions } from "@/core/assembly-slab";
 
 const DROP_HEIGHT_FACTOR = 0.35;
@@ -58,16 +61,11 @@ const ContornoContext = createContext<(id: string) => boolean>(() => false);
 const CONTORNO_COLOR = 0xfb923c;
 /** Ancho del contorno en px de pantalla. */
 const CONTORNO_ANCHO = 3;
-/** Colores por estado de la verificación (ver CONTRATO_verificacion.md). */
-const ESTADO_COLOR: Record<EstadoPieza, number> = {
-  ok: 0x22c55e,
-  revisar: 0xeab308,
-  no_arma: 0xef4444,
-  // Ninguna unión medida: nadie comprobó que encaje. Nunca verde.
-  sin_verificar: 0x8b7fb8,
-};
+/** Colores de la escena según el tema (estado de la verificación, fondo, grilla). */
+const ColoresContext = createContext<ColoresDeArmado>(getColoresDeArmado(null));
 /** Un estado que el front no conoce va en gris: nunca puede verse como "todo bien". */
-const ESTADO_DESCONOCIDO_COLOR = 0x94a3b8;
+const ESTADO_DESCONOCIDO_COLOR = "#94a3b8";
+const colorDeEstado = (c: ColoresDeArmado, e: EstadoPieza): string => c[e] ?? ESTADO_DESCONOCIDO_COLOR;
 
 /**
  * Cómo se pinta cada pieza: por el estado que le da la verificación, o en rojo
@@ -76,7 +74,7 @@ const ESTADO_DESCONOCIDO_COLOR = 0x94a3b8;
  * prop por toda la jerarquía de piezas.
  */
 interface Pintado {
-  color: (id: string) => number | null;
+  color: (id: string) => string | number | null;
   atenuada: (id: string) => boolean;
 }
 const PINTADO_NEUTRO: Pintado = { color: () => null, atenuada: () => false };
@@ -624,6 +622,7 @@ function ZonaDeProblema({
     return g;
   }, [zona.poligono, zona.normal, espesorM]);
   useEffect(() => () => geometria.dispose(), [geometria]);
+  const color = colorDeEstado(useContext(ColoresContext), zona.estado);
   const abre = zona.nudo != null && onAbrir != null;
   return (
     <mesh
@@ -641,8 +640,8 @@ function ZonaDeProblema({
       onPointerOut={abre ? () => (document.body.style.cursor = "") : undefined}
     >
       <meshStandardMaterial
-        color={ESTADO_COLOR[zona.estado]}
-        emissive={ESTADO_COLOR[zona.estado]}
+        color={color}
+        emissive={color}
         emissiveIntensity={0.45}
         polygonOffset
         polygonOffsetFactor={-2}
@@ -755,6 +754,7 @@ function AssemblyScene({
   tonoModelo?: FocoVerificacion["tono"];
 }) {
   const dropHeight = diag * DROP_HEIGHT_FACTOR;
+  const colores = useContext(ColoresContext);
 
   return (
     <group position={[-centerOffset.x, -centerOffset.y, -centerOffset.z]}>
@@ -762,8 +762,8 @@ function AssemblyScene({
         infiniteGrid
         cellSize={Math.max(diag / 12, 0.2)}
         sectionSize={Math.max(diag / 3, 1)}
-        cellColor="#334155"
-        sectionColor="#475569"
+        cellColor={colores.grilla}
+        sectionColor={colores.grillaSeccion}
         fadeDistance={diag * 5}
         position={[0, 0, 0]}
       />
@@ -810,7 +810,7 @@ function AssemblyScene({
             [sg.a.x, sg.a.y, sg.a.z],
             [sg.b.x, sg.b.y, sg.b.z],
           ]}
-          color={ESTADO_COLOR[sg.estado]}
+          color={colorDeEstado(colores, sg.estado)}
           lineWidth={6}
           depthTest={false}
           renderOrder={4}
@@ -1061,7 +1061,7 @@ export interface InteractiveAssemblyViewerProps {
    * una pieza elegida (`pz:`), que se resalta sobre la maqueta atenuada.
    */
   problemaActivo?: FocoVerificacion | null;
-  /** Pintar por estado (verde/amarillo/rojo) o dejar el color del MDF. */
+  /** Pintar por estado (lo que encaja, lo que hay que revisar y lo que no arma) o dejar el color del MDF. */
   colorPorEstado?: boolean;
   /** Tocar una zona de problema abre su lugar (`uniones[].nudo`). */
   onAbrirNudo?: (nudo: number) => void;
@@ -1174,6 +1174,22 @@ export default function InteractiveAssemblyViewer({
     }
     habiaLugar.current = hayLugar;
   }, [hayLugar]);
+  // La barra de abajo ofrece "Empezar el armado" mientras no esté en marcha.
+  const enCurso = pasoAPaso.activo || currentStep > 0;
+  useEffect(() => {
+    useUIStore.getState().setArmadoEnCurso(enCurso);
+    return () => useUIStore.getState().setArmadoEnCurso(false);
+  }, [enCurso]);
+  const barraPlegada = useUIStore((s) => s.flowBarCollapsed);
+  const intencion = useUIStore((s) => s.intent);
+  const intencionVista = useRef(intencion?.nonce);
+  useEffect(() => {
+    if (!intencion || intencion.nonce === intencionVista.current) return;
+    intencionVista.current = intencion.nonce;
+    if (intencion.id === INTENCION_EMPEZAR_ARMADO) irAlPaso(0);
+    // Sólo reacciona a un pedido nuevo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [intencion]);
   const verTerminada = () => {
     const r = calcularVerTerminada(pasoAPaso, hayLugar);
     setPasoAPasoEstado(r.estado);
@@ -1236,6 +1252,7 @@ export default function InteractiveAssemblyViewer({
    * contrato pide no mezclar las dos fuentes. `null` no pinta nada — no se
    * pudo verificar, y pintar verde diría algo que no se comprobó.
    */
+  const colores = useColoresDeArmado();
   const usaVerificacion = verificacion !== undefined;
   const porZonas = useMemo(() => (verificacion ? pintaPorZonas(verificacion) : false), [verificacion]);
   const pintado = useMemo((): Pintado => {
@@ -1244,7 +1261,8 @@ export default function InteractiveAssemblyViewer({
     if (usaVerificacion) {
       return {
         color: (id) => {
-          if (!verificacion) return null;
+          // Reporte sin calcular: nadie comprobó nada, y no puede verse como lo que encaja.
+          if (!verificacion) return colorPorEstado ? colores.sinReporte : null;
           // Atenuada = fuera del problema: neutra, para que el color sea sólo
           // el de las piezas que importan.
           if (atenuada(id)) return null;
@@ -1252,7 +1270,7 @@ export default function InteractiveAssemblyViewer({
           // Con zonas, la pieza va con su estado propio y el problema se pinta
           // en su lugar (§10); sin zonas, la pieza entera como antes.
           const e = estadoBaseDePieza(verificacion, id, porZonas);
-          return e ? (ESTADO_COLOR[e] ?? ESTADO_DESCONOCIDO_COLOR) : null;
+          return e ? colorDeEstado(colores, e) : null;
         },
         atenuada,
       };
@@ -1260,7 +1278,7 @@ export default function InteractiveAssemblyViewer({
     const ids = new Set<string>();
     for (const w of warnings ?? []) for (const id of w.pieces) ids.add(id);
     return { color: (id) => (ids.has(id) ? CONFLICT_COLOR : null), atenuada };
-  }, [usaVerificacion, verificacion, porZonas, colorPorEstado, problemaActivo, warnings]);
+  }, [usaVerificacion, verificacion, porZonas, colorPorEstado, problemaActivo, warnings, colores]);
 
   /** A3: la pieza elegida lleva contorno, que se ve aunque otra la tape. */
   const piezaElegida = problemaActivo?.clave.startsWith("pz:") ? problemaActivo.piezas[0] ?? null : null;
@@ -1413,7 +1431,7 @@ export default function InteractiveAssemblyViewer({
   }
 
   return (
-    <div className={`relative w-full h-full overflow-hidden bg-[#1a1d24] ${className}`}>
+    <div className={`relative w-full h-full overflow-hidden ${className}`} style={{ backgroundColor: colores.fondo }}>
       <Canvas
         className="absolute inset-0"
         frameloop={pausado ? "never" : "always"}
@@ -1430,7 +1448,7 @@ export default function InteractiveAssemblyViewer({
           if (e.type === "click" && hayLugar) onSalirDelLugar?.();
         }}
       >
-        <color attach="background" args={["#1a1d24"]} />
+        <color attach="background" args={[colores.fondo]} />
         <ambientLight intensity={0.85} />
         {/*
           La cámara de sombra por defecto es un cubo de 10 m con un mapa de 512
@@ -1455,6 +1473,7 @@ export default function InteractiveAssemblyViewer({
         />
         <directionalLight position={[-diag, diag * 0.5, -diag]} intensity={0.5} />
 
+        <ColoresContext.Provider value={colores}>
         <SupportMarksContext.Provider value={showSupportMarks}>
           <ConflictContext.Provider value={pintado}>
             <ContornoContext.Provider value={conContorno}>
@@ -1478,6 +1497,7 @@ export default function InteractiveAssemblyViewer({
             </ContornoContext.Provider>
           </ConflictContext.Provider>
         </SupportMarksContext.Provider>
+        </ColoresContext.Provider>
 
         <OrbitControls
           makeDefault
@@ -1597,7 +1617,12 @@ export default function InteractiveAssemblyViewer({
             </button>
           </div>
         ) : modo === "terminada" || modo === "lugar" ? (
-          <div className="flex items-center gap-2 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-2 py-1.5 sm:px-4 sm:py-3 pointer-events-auto">
+          <div
+            className={`flex items-center gap-2 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-2 py-1.5 sm:px-4 sm:py-3 pointer-events-auto ${
+              // En la computadora ese botón está en la barra de abajo: no se repite.
+              currentStep === 0 && !barraPlegada ? "md:hidden" : ""
+            }`}
+          >
             <button
               type="button"
               className={`btn btn-sm min-h-10 sm:min-h-8 gap-1 ${currentStep > 0 ? "btn-ghost" : "btn-primary"}`}

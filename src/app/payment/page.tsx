@@ -10,6 +10,7 @@ import { useSubscription } from "@/context/SubscriptionContext";
 import PaymentScreen from "@/components/PaymentScreen";
 import VerificacionPanel from "@/components/VerificacionPanel";
 import ProbetaCard from "@/components/ProbetaCard";
+import { veredictoUnico } from "@/core/revision-resumen";
 import type { Verificacion } from "@/core/verificacion";
 import {
   base64ToBlob,
@@ -35,6 +36,11 @@ import {
 import { aceptarTerminos } from "@/services/users";
 import { pagoDesactivado } from "@/core/pago";
 import ContenidoDescarga from "@/components/ContenidoDescarga";
+import MiniPlanchas from "@/components/MiniPlanchas";
+import Tapete from "@/components/Tapete";
+import { espesorMm, planchasPorTipo, textoMaterial, textoPlanchas } from "@/core/planchas-corte";
+import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
+import { INTENCION_PROBETA, useUIStore } from "@/stores/uiStore";
 
 /** "1:05": minutos y segundos. */
 function reloj(seg: number): string {
@@ -53,8 +59,8 @@ function EsperaGenerando({ desde, children }: { desde: number; children?: ReactN
   }, []);
   const seg = Math.max(0, Math.floor((ahora - desde) / 1000));
   return (
-    <div className="flex flex-col min-h-screen items-center justify-center p-4">
-      <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-lg">
+    <Marco>
+      <div className="card bg-base-100 border border-base-300 w-full max-w-lg">
         <div className="card-body gap-4">
           <div className="flex items-center gap-3" role="status">
             <span className="loading loading-spinner loading-lg text-primary" />
@@ -70,7 +76,7 @@ function EsperaGenerando({ desde, children }: { desde: number; children?: ReactN
           {children}
         </div>
       </div>
-    </div>
+    </Marco>
   );
 }
 
@@ -80,6 +86,35 @@ function EsperaGenerando({ desde, children }: { desde: number; children?: ReactN
  * descarga directo. Sin la variable, todo sigue como siempre (pasarela de Mercado Pago).
  */
 const PAGO_DESACTIVADO = pagoDesactivado();
+
+/** Pantalla centrada sobre el tapete, entre el encabezado y la barra. */
+function Marco({ children }: { children: ReactNode }) {
+  return (
+    <div className="e2d-tapete flex min-h-screen flex-col items-center justify-center px-4 pb-[calc(var(--flow-bar-h,4.5rem)+1.5rem)] pt-[calc(var(--flow-top-h)+1.5rem)]">
+      {children}
+    </div>
+  );
+}
+
+/** Lo que quedó sin resolver, dicho una vez al lado de la descarga. Nunca calla. */
+function EstadoAlDescargar({ v, onRevisar }: { v: Verificacion | null | undefined; onRevisar: () => void }) {
+  if (v === undefined) return null;
+  // La misma frase que el instructivo: las dos pantallas no pueden decir cosas distintas.
+  const u = v && veredictoUnico(v);
+  if (u?.nivel === "arma") return null;
+  const titulo = u ? u.frase : "No pudimos comprobar si la maqueta arma.";
+  return (
+    <div className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 bg-base-100 px-5 py-4 ${u?.nivel === "no_arma" ? "border-error" : "border-warning"}`}>
+      <div>
+        <p className="font-bold">{titulo}</p>
+        <p className="text-sm text-base-content/60">Conviene resolverlo antes de cortar.</p>
+      </div>
+      <button type="button" className="btn btn-outline" onClick={onRevisar}>
+        Volver a revisar
+      </button>
+    </div>
+  );
+}
 
 function overridesToRecord(
   overrides: { groupId: number; newCategory: string }[],
@@ -192,19 +227,19 @@ function PlanPaymentView({ checkout }: { checkout: PlanCheckoutPayload }) {
 
   if (activating) {
     return (
-      <div className="flex flex-col min-h-screen items-center justify-center p-4">
-        <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-md">
+      <Marco>
+        <div className="card bg-base-100 border border-base-300 w-full max-w-md">
           <div className="card-body items-center justify-center py-16 gap-4">
             <span className="loading loading-spinner loading-lg text-primary" />
             <p className="font-medium text-base-content/80">Activando tu plan…</p>
           </div>
         </div>
-      </div>
+      </Marco>
     );
   }
 
   return (
-    <div className="flex flex-col min-h-screen items-center justify-center p-4">
+    <Marco>
       {error && (
         <div className="alert alert-error shadow-lg mb-6 max-w-md w-full">
           <span>{error}</span>
@@ -215,7 +250,6 @@ function PlanPaymentView({ checkout }: { checkout: PlanCheckoutPayload }) {
         currency={checkout.moneda}
         title={`Suscripción ${checkout.planNombre}`}
         description={`Activá el plan ${checkout.planNombre}: ${checkout.moneda} ${checkout.amount.toLocaleString("es-AR")}/${periodoLabel}.`}
-        showStepIndicator={false}
         checkoutUrl={checkout.checkoutUrl}
         preferenceTitle={`Eficiencia2D - Plan ${checkout.planNombre}`}
         preferenceItemId={`plan-${checkout.planNumericId}`}
@@ -225,7 +259,7 @@ function PlanPaymentView({ checkout }: { checkout: PlanCheckoutPayload }) {
         onBypassSuccess={() => void handleBypassSuccess()}
         onAcceptTerms={handleAcceptTerms}
       />
-    </div>
+    </Marco>
   );
 }
 
@@ -500,6 +534,47 @@ function PaymentPageContent() {
     />
   );
 
+  // Qué se ve ahora; la barra de abajo sale de lo mismo.
+  const generando =
+    isGenerating || (PAGO_DESACTIVADO && generarAlLlegar && !error && !(verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma));
+  const vista: "otra" | "lista" | "por_generar" =
+    fromPlan || isLoadingSession || !phase1Result
+      ? "otra"
+      : download
+        ? "lista"
+        : bloqueo || generando || (verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma) || !PAGO_DESACTIVADO
+          ? "otra"
+          : "por_generar";
+  const bajarDeNuevo = () => {
+    if (!download) return;
+    const a = document.createElement("a");
+    a.href = download.url;
+    a.download = download.name;
+    a.click();
+  };
+  useRegisterFlowNav(
+    fromPlan || isGenerating
+      ? {}
+      : {
+          backLabel: "Volver",
+          onBack: () => router.push(nestingData ? "/nesting" : "/review"),
+          ...(vista === "otra"
+            ? {}
+            : {
+                nextLabel: vista === "lista" ? "Descargar de nuevo" : "Descargar .zip",
+                nextIcon: "bajar" as const,
+                onNext: vista === "lista" ? bajarDeNuevo : () => void proceedToGeneration(),
+                secondaryLabel: "Descargar probeta",
+                onSecondary: () => useUIStore.getState().emitIntent(INTENCION_PROBETA),
+              }),
+        },
+  );
+  // El pago de un plan usa esta misma ruta, pero no es un paso del recorrido.
+  useEffect(() => {
+    useUIStore.getState().setSinPasos(fromPlan);
+    return () => useUIStore.getState().setSinPasos(false);
+  }, [fromPlan]);
+
   if (fromPlan) {
     if (!planCheckoutReady) return null;
     if (!planCheckout) return null;
@@ -509,48 +584,67 @@ function PaymentPageContent() {
   if (isLoadingSession) return null;
   if (!phase1Result) return null;
 
-  if (download) {
+  if (vista === "lista" || vista === "por_generar") {
+    const planchas = nestingData ? textoPlanchas(planchasPorTipo(nestingData, combineSheets), nestingData.config) : null;
     return (
-      <div className="flex flex-col min-h-screen items-center justify-center p-4">
-        <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-lg">
-          <div className="card-body items-center text-center gap-3 py-2">
-            <div className="text-success text-5xl">✓</div>
-            <h2 className="text-2xl font-bold">¡Listo! Tus planos se descargaron</h2>
-            <p className="text-base-content/70">
-              Si la descarga no comenzó, podés volver a bajarla.
-            </p>
-            {contenido(download.name)}
-            <ProbetaCard token={token} destacada />
-            <button
-              type="button"
-              className="btn btn-primary w-full gap-2 mt-2"
-              onClick={handleGoToAssembly}
-            >
-              <BookOpen size={18} />
-              Ver el instructivo de armado
-            </button>
-            <div className="flex flex-col sm:flex-row gap-2 w-full">
-              <a
-                href={download.url}
-                download={download.name}
-                className="btn btn-outline flex-1"
-              >
-                Descargar de nuevo
-              </a>
-              <button type="button" className="btn btn-ghost flex-1" onClick={handleFinish}>
-                Volver al inicio
+      <main className="flex min-h-screen flex-col pb-[var(--flow-bar-h,4.5rem)] pt-[var(--flow-top-h)] lg:flex-row">
+        <Tapete className="lg:flex-1">
+          <h1 className="mx-5 mt-4 text-3xl font-bold leading-[1.1] md:mx-10 md:mt-8 md:text-[2.5rem]">
+            Tus planchas están listas
+          </h1>
+          <p className="mx-5 mt-2 md:mx-10 md:text-lg">
+            {textoMaterial(pdfPageMode, espesorMm(nestingData?.verificacion))} · escala 1:{scale}
+            {planchas && <> · {planchas}</>}
+          </p>
+          {nestingData && (
+            <div className="hidden flex-1 flex-col justify-center px-10 py-6 lg:flex">
+              <MiniPlanchas nesting={nestingData} />
+            </div>
+          )}
+          <div className="mx-5 my-5 md:mx-10 md:mb-8">
+            <EstadoAlDescargar v={verificacionPrevia} onRevisar={handleRevisarEnsamble} />
+          </div>
+        </Tapete>
+        <aside className="flex w-full flex-col gap-5 bg-base-100 px-5 py-7 md:px-9 lg:w-[45%] lg:max-w-[42rem]">
+          {error && (
+            <div className="alert alert-error" role="alert">
+              <span>{error}</span>
+            </div>
+          )}
+          {download && (
+            <div role="status">
+              <p className="text-lg font-bold">¡Listo! El .zip se descargó</p>
+              <p className="text-base-content/60">
+                Si no empezó,{" "}
+                <a href={download.url} download={download.name} className="link">
+                  bajalo de nuevo
+                </a>
+                .
+              </p>
+            </div>
+          )}
+          {contenido(download?.name)}
+          <ProbetaCard token={token} destacada enBarra />
+          {download && (
+            <div className="flex flex-wrap gap-3">
+              <button type="button" className="btn btn-outline gap-2" onClick={handleGoToAssembly}>
+                <BookOpen size={18} />
+                Ver el instructivo de armado
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={handleFinish}>
+                Empezar con otro modelo
               </button>
             </div>
-          </div>
-        </div>
-      </div>
+          )}
+        </aside>
+      </main>
     );
   }
 
   if (bloqueo) {
     return (
-      <div className="flex flex-col min-h-screen items-center justify-center p-4">
-        <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-lg">
+      <Marco>
+        <div className="card bg-base-100 border border-base-300 w-full max-w-lg">
           <div className="card-body gap-3">
             <h2 className="text-xl font-bold">La maqueta no arma</h2>
             <p className="text-sm text-base-content/70">{bloqueo.message}</p>
@@ -571,7 +665,7 @@ function PaymentPageContent() {
             </div>
           </div>
         </div>
-      </div>
+      </Marco>
     );
   }
 
@@ -588,8 +682,8 @@ function PaymentPageContent() {
   // Si el 409 llegara recién después del pago, se quedaría sin archivos.
   if (verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma) {
     return (
-      <div className="flex flex-col min-h-screen items-center justify-center p-4">
-        <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-lg">
+      <Marco>
+        <div className="card bg-base-100 border border-base-300 w-full max-w-lg">
           <div className="card-body gap-3">
             <h2 className="text-xl font-bold">Antes de generar: la maqueta no arma</h2>
             <p className="text-sm text-base-content/70">
@@ -613,46 +707,12 @@ function PaymentPageContent() {
             </div>
           </div>
         </div>
-      </div>
-    );
-  }
-
-  if (PAGO_DESACTIVADO) {
-    return (
-      <div className="flex flex-col min-h-screen items-center justify-center p-4">
-        {error && (
-          <div className="alert alert-error shadow-lg mb-6 max-w-md w-full">
-            <span>{error}</span>
-          </div>
-        )}
-        <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-lg">
-          <div className="card-body gap-4">
-            {verificacionPrevia !== undefined && !aceptoAlLlegar && (
-              <div className="rounded-xl border border-base-300/50 overflow-hidden">
-                <VerificacionPanel verificacion={verificacionPrevia} soloNoArma />
-              </div>
-            )}
-            <h2 className="text-2xl font-bold text-center">Descargá tus planos</h2>
-            {contenido()}
-            <button
-              type="button"
-              className="btn btn-primary w-full"
-              onClick={() => void proceedToGeneration()}
-            >
-              Descargar el .zip
-            </button>
-            <button type="button" className="btn btn-ghost w-full" onClick={handlePaymentCancel}>
-              Volver
-            </button>
-            <ProbetaCard token={token} destacada />
-          </div>
-        </div>
-      </div>
+      </Marco>
     );
   }
 
   return (
-    <div className="flex flex-col min-h-screen items-center justify-center p-4">
+    <Marco>
       {error && (
         <div className="alert alert-error shadow-lg mb-6 max-w-md w-full">
           <span>{error}</span>
@@ -690,7 +750,7 @@ function PaymentPageContent() {
           </div>
         }
       />
-    </div>
+    </Marco>
   );
 }
 

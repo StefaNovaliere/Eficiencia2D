@@ -55,6 +55,8 @@ import {
   type Caja,
   type Vista,
 } from "@/core/visor-planchas";
+import { contornosDePieza, pasoDeCuadriculaCm } from "@/core/relleno-pieza";
+import type { ColoresDePlanchas } from "@/theme/viewer-palettes";
 import { COLOR_ERROR_PLANCHA } from "@/core/operaciones";
 import type { ErrorEnPlancha } from "@/core/verificacion";
 
@@ -75,7 +77,7 @@ export type Herramienta = "mover" | "seleccionar";
 export interface VisorPlanchasProps {
   secciones: SeccionDePlanchas[];
   config: Pick<SheetConfig, "widthM" | "heightM">;
-  colores: { sheetBg: string; sheetStroke: string; labelText: string; flexStroke: string };
+  colores: ColoresDePlanchas;
   /** Cuando cambia (otra escala, plancha, modo), se vuelve a "ver todo". */
   encuadreKey: string;
   editando?: boolean;
@@ -125,6 +127,49 @@ function esCampo(t: EventTarget | null): boolean {
   if (!el) return false;
   const tag = el.tagName;
   return tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || el.isContentEditable === true;
+}
+
+/** El tapete detrás de las planchas: cuadrícula y regla en centímetros reales de la plancha. */
+function dibujarCuadricula(
+  ctx: CanvasRenderingContext2D,
+  dims: { w: number; h: number },
+  vista: { scale: number; offsetX: number; offsetY: number },
+  color: NonNullable<ColoresDePlanchas["tapete"]>,
+) {
+  const cm = pasoDeCuadriculaCm(vista.scale);
+  const px = (cm / 100) * vista.scale;
+  const lineas = (gruesas: boolean) => {
+    ctx.beginPath();
+    for (const [o, fin, vertical] of [[vista.offsetX, dims.w, true], [vista.offsetY, dims.h, false]] as const) {
+      for (let i = Math.ceil(-o / px); o + i * px < fin; i++) {
+        if ((i % 5 === 0) !== gruesas) continue;
+        const c = Math.round(o + i * px) + 0.5;
+        ctx.moveTo(vertical ? c : 0, vertical ? 0 : c);
+        ctx.lineTo(vertical ? c : dims.w, vertical ? dims.h : c);
+      }
+    }
+    ctx.stroke();
+  };
+  ctx.lineWidth = 1;
+  ctx.setLineDash([]);
+  ctx.strokeStyle = color.cuadriculaFina;
+  lineas(false);
+  ctx.strokeStyle = color.cuadricula;
+  lineas(true);
+  // La regla, sobre el borde de arriba.
+  ctx.strokeStyle = color.regla;
+  ctx.fillStyle = color.regla;
+  ctx.font = `11px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono-e2d") || "monospace"}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.beginPath();
+  for (let i = Math.max(0, Math.ceil(-vista.offsetX / px)); vista.offsetX + i * px < dims.w; i++) {
+    const x = Math.round(vista.offsetX + i * px) + 0.5;
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, i % 5 === 0 ? 12 : 6);
+    if (i % 5 === 0) ctx.fillText(`${i * cm}${i === 0 ? " cm" : ""}`, x + 4, 3);
+  }
+  ctx.stroke();
 }
 
 export default function VisorPlanchas({
@@ -527,6 +572,7 @@ export default function VisorPlanchas({
     canvas.height = dims.h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, dims.w, dims.h);
+    const fuente = getComputedStyle(canvas).fontFamily || "sans-serif";
     const { scale, offsetX, offsetY } = layout;
     const toX = (x: number) => offsetX + x * scale;
     const toY = (y: number) => offsetY + y * scale;
@@ -536,6 +582,28 @@ export default function VisorPlanchas({
       ctx.lineTo(toX(b.x), toY(b.y));
       ctx.stroke();
     };
+    /**
+     * Las líneas de color (elegido, error, borde corrido) sobre el color MDF casi no
+     * contrastan: en el tapete llevan un borde oscuro por debajo.
+     */
+    const resaltar = (a: { x: number; y: number }, b: { x: number; y: number }, color: string, ancho: number, alfa: number) => {
+      if (tapete) {
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = tapete.linea;
+        ctx.lineWidth = ancho + 3;
+        linea(a, b);
+        ctx.restore();
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = ancho;
+      ctx.globalAlpha = tapete ? 1 : alfa;
+      linea(a, b);
+      ctx.globalAlpha = 1;
+    };
+    const tapete = colores.tapete;
+    if (tapete) dibujarCuadricula(ctx, dims, layout, tapete);
     const W = config.widthM * scale;
     const H = config.heightM * scale;
 
@@ -549,7 +617,7 @@ export default function VisorPlanchas({
       ctx.fillRect(sx, sy, W, H);
       ctx.strokeStyle = colores.sheetStroke;
       ctx.lineWidth = 1.5;
-      ctx.setLineDash([6, 4]);
+      if (!tapete) ctx.setLineDash([6, 4]);
       ctx.strokeRect(sx, sy, W, H);
       ctx.setLineDash([]);
 
@@ -557,7 +625,7 @@ export default function VisorPlanchas({
       const rot = rotulos[si];
       const lugar = grilla.rotuloM * scale;
       const fs = Math.max(10, Math.min(15, lugar * 0.6));
-      ctx.font = `600 ${fs}px Inter, sans-serif`;
+      ctx.font = `600 ${fs}px ${fuente}`;
       ctx.textBaseline = "bottom";
       const texto =
         ctx.measureText(rot.texto).width <= W ? rot.texto : ctx.measureText(rot.corto).width <= W ? rot.corto : rot.minimo;
@@ -570,11 +638,27 @@ export default function VisorPlanchas({
         const py = o.y + placed.y;
         const pw = placed.effectiveW;
         const ph = placed.effectiveH;
-        ctx.fillStyle = rot.color + "18";
-        ctx.fillRect(toX(px), toY(py), pw * scale, ph * scale);
-
         const isMark = placed.panel.isMark === true;
-        const col = { corte: colores.flexStroke, pieza: rot.color, flex: colores.flexStroke, omitir: "#94a3b8" };
+        const trazos = trazosDePieza(placed, o);
+        const contornos = tapete ? contornosDePieza(trazos, isMark) : null;
+        ctx.fillStyle = tapete ? tapete.pieza : rot.color + "18";
+        if (contornos) {
+          ctx.beginPath();
+          for (const c of contornos) {
+            c.forEach((p, i) => (i === 0 ? ctx.moveTo(toX(p.x), toY(p.y)) : ctx.lineTo(toX(p.x), toY(p.y))));
+            ctx.closePath();
+          }
+          ctx.fill("evenodd");
+        } else {
+          ctx.fillRect(toX(px), toY(py), pw * scale, ph * scale);
+        }
+
+        const col = {
+          corte: colores.flexStroke,
+          pieza: tapete ? tapete.linea : rot.color,
+          flex: colores.flexStroke,
+          omitir: colores.omitir,
+        };
         ctx.lineJoin = "round";
         const antes = placed.panel.groupId != null ? anteriores?.get(placed.panel.groupId) : undefined;
         if (antes) {
@@ -584,17 +668,12 @@ export default function VisorPlanchas({
           for (const t of trazosDePieza({ ...placed, panel: antes }, o)) linea(t.a, t.b);
           ctx.globalAlpha = 1;
         }
-        const trazos = trazosDePieza(placed, o);
-        // Halos debajo: lo elegido (ámbar) y lo señalado en la lista (celeste).
+        // Halos debajo: lo elegido y lo señalado en la lista (celeste).
         for (const t of trazos) {
           const elegida = esDeLosElegidos(placed, t, claves);
           const enLista = !!resaltarLista && esDeLosElegidos(placed, t, resaltarLista);
           if (!elegida && !enLista) continue;
-          ctx.strokeStyle = enLista ? COLOR_RESALTE : "#f59e0b";
-          ctx.lineWidth = 7;
-          ctx.globalAlpha = 0.6;
-          linea(t.a, t.b);
-          ctx.globalAlpha = 1;
+          resaltar(t.a, t.b, enLista && !elegida ? COLOR_RESALTE : colores.seleccion, 7, 0.6);
         }
         for (const t of trazos) {
           const estilo = estiloDeTrazo(t, col, isMark);
@@ -609,20 +688,16 @@ export default function VisorPlanchas({
         for (const b of bordesDePieza(placed, o)) {
           const esElegido = !!bordeElegido && bordeElegido.panelId === b.panelId && bordeElegido.indice === b.indice;
           if (!esElegido && b.borde.moverM === 0) continue;
-          ctx.strokeStyle = esElegido && !b.borde.editable ? "#94a3b8" : COLOR_EDICION;
-          ctx.globalAlpha = esElegido ? 0.6 : 0.9;
-          ctx.lineWidth = esElegido ? 6 : 2.5;
-          linea(b.a, b.b);
-          ctx.globalAlpha = 1;
+          resaltar(b.a, b.b, esElegido && !b.borde.editable ? "#94a3b8" : COLOR_EDICION, esElegido ? 6 : 2.5, esElegido ? 0.6 : 0.9);
         }
 
         // Nombre de la pieza: aparece al acercarse si no entra.
         const fsP = Math.max(9, Math.min(0.008 * scale, Math.min(pw, ph) * scale * 0.7, 28));
-        ctx.font = `600 ${fsP}px Inter, sans-serif`;
+        ctx.font = `600 ${fsP}px ${fuente}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         const editada = editadas?.has(placed.panel.id) === true;
-        ctx.fillStyle = editada ? COLOR_EDICION : rot.color;
+        ctx.fillStyle = tapete ? tapete.linea : editada ? COLOR_EDICION : rot.color;
         const nombre = editada ? `${placed.panel.id}*` : placed.panel.id;
         if (ctx.measureText(nombre).width <= pw * scale * 0.9) {
           ctx.fillText(nombre, toX(px + pw / 2), toY(py + ph / 2));
@@ -674,9 +749,12 @@ export default function VisorPlanchas({
       const cara = t.error.tipoDeTramo === "cara";
       const largoPx = Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y) * scale;
       const abierto = errorAbierto?.clave === t.error.clave;
-      ctx.strokeStyle = COLOR_ERROR_PLANCHA;
-      ctx.globalAlpha = 0.9;
-      ctx.lineWidth = abierto ? 5 : 3.5;
+      const ancho = abierto ? 5 : 3.5;
+      // Una cara punteada va sobre su borde oscuro continuo: se lee igual sobre la placa.
+      if (tapete && largoPx >= 3) resaltar(t.a, t.b, tapete.linea, ancho, 1);
+      ctx.strokeStyle = tapete ? "#ff4fd0" : COLOR_ERROR_PLANCHA;
+      ctx.globalAlpha = tapete ? 1 : 0.9;
+      ctx.lineWidth = ancho;
       ctx.setLineDash(cara ? [5, 4] : []);
       ctx.beginPath();
       if (largoPx < 3) {
@@ -693,10 +771,7 @@ export default function VisorPlanchas({
 
     // §6.21: el borde que una sugerencia propone mover, en ámbar.
     for (const t of tramosResaltados(sheets, layout, resaltados ?? new Map())) {
-      ctx.strokeStyle = "#f59e0b";
-      ctx.globalAlpha = 0.85;
-      ctx.lineWidth = 5;
-      linea(t.a, t.b);
+      resaltar(t.a, t.b, tapete ? "#ffe100" : "#f59e0b", 5, 0.85);
     }
     ctx.globalAlpha = 1;
     ctx.lineCap = "butt";

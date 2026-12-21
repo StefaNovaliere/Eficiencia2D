@@ -7,19 +7,18 @@ export interface DemoButtonProps {
 }
 
 /**
- * Acción SECUNDARIA "Ver demo": un único CTA discreto (ghost) para no competir
- * con la acción primaria de subir un .obj. Sin animaciones que distraigan.
+ * "Probar con un ejemplo", sólo en celular: en la computadora está en la barra de abajo.
  */
 export default function DemoButton({ onClick }: DemoButtonProps) {
   return (
-    <div className="flex justify-center mt-4">
+    <div className="flex mt-4 md:hidden">
       <button
         type="button"
         onClick={onClick}
-        className="btn btn-ghost btn-sm gap-2 text-base-content/60 hover:text-base-content font-medium"
+        className="btn btn-outline w-full gap-2"
       >
         <Play className="w-3.5 h-3.5" />
-        ¿Primera vez? Probá con un modelo de ejemplo
+        Probar con un ejemplo
       </button>
     </div>
   );

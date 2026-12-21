@@ -93,7 +93,7 @@ export default function BackgroundSymbols() {
   const placements = useMemo(() => buildPlacements(48), []);
 
   return (
-    <div className="fixed inset-0 pointer-events-none select-none overflow-hidden z-0 text-base-content" aria-hidden="true" data-testid="fondo-decorativo">
+    <div className="e2d-fondo fixed inset-0 pointer-events-none select-none overflow-hidden z-0 text-base-content" aria-hidden="true" data-testid="fondo-decorativo">
       {placements.map((p, i) => (
         <span
           key={i}

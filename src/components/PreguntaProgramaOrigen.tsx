@@ -170,10 +170,10 @@ export function EnlaceGuiaExportar() {
   const [leyendo, setLeyendo] = useState<ProgramaId | null>(null);
   const programa = programaPorId(leyendo);
   return (
-    <div className="text-center" data-testid="enlace-guia">
+    <div data-testid="enlace-guia">
       <button
         type="button"
-        className="link link-hover text-xs text-base-content/60 inline-flex items-center gap-1"
+        className="link link-hover text-sm text-base-content/60 inline-flex items-center gap-1"
         aria-expanded={abierta}
         onClick={() => setAbierta((v) => !v)}
       >

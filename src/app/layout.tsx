@@ -1,21 +1,19 @@
 import type { Metadata } from "next";
-import { Chakra_Petch, JetBrains_Mono } from "next/font/google";
+import { Overpass, Overpass_Mono } from "next/font/google";
 import "@/styles/globals.css";
 
 /*
- * Tipografía del tema cyberpunk: display técnica para títulos/eyebrows y una
- * mono real para cifras y datos (el CSS ya pedía "JetBrains Mono", pero nunca
- * se cargaba y caía al stack del sistema). Se exponen como CSS vars y se
- * enganchan en `@theme` de globals.css.
+ * Tipografía: Overpass, que viene de la señalética vial (seria y muy legible), y su versión
+ * de ancho fijo para medidas y nombres de pieza. Se enganchan en `@theme` de globals.css.
  */
-const display = Chakra_Petch({
+const sans = Overpass({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-display",
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-e2d",
   display: "swap",
 });
 
-const mono = JetBrains_Mono({
+const mono = Overpass_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "700"],
   variable: "--font-mono-e2d",
@@ -32,10 +30,10 @@ import GoogleOAuthClientProvider from "@/components/providers/GoogleOAuthClientP
 import AppShell from "@/components/AppShell";
 
 export const metadata: Metadata = {
-  title: "Eficiencia2D — Planos Arquitectónicos al Instante",
+  title: "Eficiencia2D — De tu modelo 3D a las planchas para el láser",
   description:
-    "Sube un archivo .skp o .obj y obtén planos 2D acotados en segundos. " +
-    "Todo se procesa en tu navegador — tu archivo nunca sale de tu máquina.",
+    "Subí tu modelo 3D en .obj y obtené las planchas para cortar la maqueta en láser, " +
+    "con un control de que las piezas encajen.",
   icons: {
     icon: "/images/favicon.png",
     shortcut: "/images/favicon.png",
@@ -52,8 +50,8 @@ const themeInitScript = `
       document.documentElement.setAttribute("data-theme", saved);
       return;
     }
-    // Sin preferencia guardada: el look por defecto de la app es "neon"
-    // (cyberpunk). El usuario puede elegir otro tema en Configuración.
+    // Sin preferencia guardada: el look por defecto es "neon"
+    // (el tapete de corte, ver globals.css). El usuario puede elegir otro tema en Configuración.
     document.documentElement.setAttribute("data-theme", "neon");
   } catch (e) {
     document.documentElement.setAttribute("data-theme", "neon");
@@ -67,7 +65,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" suppressHydrationWarning className={`${display.variable} ${mono.variable}`}>
+    <html lang="es" suppressHydrationWarning className={`${sans.variable} ${mono.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>

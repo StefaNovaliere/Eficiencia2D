@@ -11,6 +11,8 @@ import {
 } from "react";
 import {
   THEMES,
+  type ColoresDeArmado,
+  getColoresDeArmado,
   getNestingCanvasColors,
   getViewerBackground,
   getViewerPalette,
@@ -22,6 +24,7 @@ import {
 export type { ThemeId, ViewerPalette };
 export {
   THEMES,
+  getColoresDeArmado,
   getNestingCanvasColors,
   getViewerBackground,
   getViewerPalette,
@@ -267,4 +270,9 @@ export function useViewerPalette(): ViewerPalette {
     () => resolveViewerPalette(theme, modelColors),
     [theme, modelColors],
   );
+}
+
+/** Colores del visor de armado según el tema. Sin proveedor (pruebas), los comunes. */
+export function useColoresDeArmado(): ColoresDeArmado {
+  return getColoresDeArmado(useContext(ThemeContext)?.theme ?? null);
 }

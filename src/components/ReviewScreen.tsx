@@ -25,7 +25,6 @@ import ReviewTour from "./tour/ReviewTour";
 import MeasureScaleSelect from "./MeasureScaleSelect";
 import CameraNavigationSelect from "./CameraNavigationSelect";
 import VisibilityFilters from "./VisibilityFilters";
-import StepIndicator from "./StepIndicator";
 import type { FaceCategory, GeometryGroup } from "@/core/group-classifier";
 import {
   collectSimilarGroups,
@@ -99,7 +98,7 @@ import { jointsToPlateJoints } from "@/core/reinforcements-preview";
 import RibSnapperOverlay from "@/components/RibSnapperOverlay";
 import ToolMenu from "@/components/toolbar/ToolMenu";
 import BottomToolbar, { ActiveToolBadge } from "@/components/toolbar/BottomToolbar";
-import { useUIStore } from "@/stores/uiStore";
+import { INTENCION_EMPEZAR_ARMADO, useUIStore } from "@/stores/uiStore";
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
 import FlexControls from "@/components/FlexControls";
 import { maxNormalSpreadDeg, removeFlexForGroup, upsertFlexSpec, type FlexSpec } from "@/core/flex-bending";
@@ -2050,13 +2049,24 @@ export default function ReviewScreen({
     savedMarkLines,
   ]);
 
+  const armadoEnCurso = useUIStore((s) => s.armadoEnCurso);
+
   // Navegación de flujo constante (barra del shell). Reemplaza el footer propio.
   useRegisterFlowNav({
     backLabel: "Volver",
     onBack: handleBack,
     backBusy: isSavingOnExit,
-    nextLabel: "Continuar",
+    nextLabel: "Continuar a planchas",
     onNext: pedirConfirmar,
+    ...(onRequestAssemblyPreview && !(modo === "armado" && armadoEnCurso)
+      ? {
+          secondaryLabel: "Empezar el armado",
+          onSecondary: () => {
+            setModo("armado");
+            useUIStore.getState().emitIntent(INTENCION_EMPEZAR_ARMADO);
+          },
+        }
+      : {}),
     canNext: !isGenerating && !isSavingOnExit,
     nextBusy: isGenerating,
     hint:
@@ -3002,9 +3012,8 @@ export default function ReviewScreen({
   const inspector = (
               <aside data-tour="inspector" className="relative w-full h-full flex flex-col border-t md:border-t-0 md:border-r border-base-300/40 e2d-cyber-panel">
           <div className="px-4 pt-4 pb-3 border-b border-base-300/30 shrink-0 bg-base-100/80 text-primary font-semibold tracking-widest">
-            <StepIndicator current="review" variant="compact" />
             {onRequestAssemblyPreview && (
-              <SelectorModo modo={modo} onCambiar={setModo} className="mt-3 font-normal tracking-normal" />
+              <SelectorModo modo={modo} onCambiar={setModo} className="font-normal tracking-normal" />
             )}
           </div>
 
@@ -4115,7 +4124,7 @@ export default function ReviewScreen({
 
   return (
     <div
-      className={`fixed top-0 left-0 right-0 bottom-[var(--flow-bar-h,3.5rem)] z-50 bg-base-200/40 flex overflow-hidden ${
+      className={`fixed top-[var(--flow-top-h)] left-0 right-0 bottom-[var(--flow-bar-h,4.5rem)] z-50 bg-base-200/40 flex overflow-hidden ${
         hoja ? "flex-col" : ""
       }`}
     >

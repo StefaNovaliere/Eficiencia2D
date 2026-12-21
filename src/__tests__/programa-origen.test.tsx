@@ -35,7 +35,7 @@ import {
 
 // ── Mocks para la pantalla de subir ─────────────────────────────────────────
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/home" }));
 vi.mock("@/context/AuthContext", () => ({
   useAuth: () => ({ token: null, isAuthenticated: false, isLoadingAuth: false }),
 }));
@@ -53,6 +53,7 @@ let ctx: Ctx;
 vi.mock("@/context/ProjectContext", () => ({ useProjectContext: () => ctx }));
 
 import UploadForm from "@/components/UploadForm";
+import FlowBottomBar from "@/components/shell/FlowBottomBar";
 import CameraNavigationSelect from "@/components/CameraNavigationSelect";
 import { CameraNavigationProvider } from "@/context/CameraNavigationContext";
 
@@ -79,6 +80,7 @@ function Harness() {
   return (
     <CameraNavigationProvider>
       <UploadForm />
+      <FlowBottomBar />
       <CameraNavigationSelect variant="settings" />
     </CameraNavigationProvider>
   );
@@ -270,7 +272,7 @@ describe("Subir: no se pregunta de qué programa viene", () => {
     expect(screen.getByText("¿A qué escala querés la maqueta?")).toBeInTheDocument();
     expect(screen.queryByTestId("guia-exportar")).not.toBeInTheDocument();
     elegirArchivo("casa.obj");
-    expect(screen.getByRole("button", { name: "Continuar →" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
   });
 
   it("detecta SketchUp en el archivo: lo dice en una línea y no cambia la navegación (no hay modo SketchUp)", async () => {
@@ -387,7 +389,7 @@ describe("Subir: otro formato", () => {
     expect(aviso).toHaveTextContent("archivo de trabajo de SketchUp Pro o Go");
     expect(aviso).toHaveTextContent("Archivo → Exportar → Modelo 3D.");
     expect(localStorage.getItem(PROGRAMA_ORIGEN_STORAGE_KEY)).toBeNull();
-    const continuar = screen.getByRole("button", { name: "Continuar →" });
+    const continuar = screen.getByRole("button", { name: "Continuar" });
     expect(continuar).toBeDisabled();
     await act(async () => {
       fireEvent.click(continuar);
@@ -407,11 +409,11 @@ describe("Subir: otro formato", () => {
 
   it("arrastrar otro formato también avisa; después un .obj lo borra", () => {
     render(<Harness />);
-    const zona = screen.getByText(/Arrastra tu archivo aquí/).closest("div.border-dashed")!;
+    const zona = screen.getByText(/Arrastrá tu archivo/).closest("div.border-dashed")!;
     fireEvent.drop(zona, { dataTransfer: { files: [new File([""], "casa.blend")] } });
     expect(screen.getByTestId("aviso-otro-formato")).toHaveTextContent("archivo de trabajo de Blender");
     elegirArchivo("casa.obj");
     expect(screen.queryByTestId("aviso-otro-formato")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Continuar →" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
   });
 });

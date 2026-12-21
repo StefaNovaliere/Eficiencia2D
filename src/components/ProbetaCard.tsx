@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Ruler } from "lucide-react";
+import { INTENCION_PROBETA, useUIStore } from "@/stores/uiStore";
 import { base64ToBlob, fetchProbeta, type ProbetaResponse } from "@/services/api";
 
 /**
@@ -13,10 +14,13 @@ import { base64ToBlob, fetchProbeta, type ProbetaResponse } from "@/services/api
 export default function ProbetaCard({
   token,
   destacada = false,
+  enBarra = false,
 }: {
   token?: string | null;
   /** A8: en la descarga, más visible y recomendada antes del primer corte. */
   destacada?: boolean;
+  /** La barra de abajo ya tiene el botón (en la computadora): acá no se repite. */
+  enBarra?: boolean;
 }) {
   const [probeta, setProbeta] = useState<ProbetaResponse | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -41,10 +45,20 @@ export default function ProbetaCard({
     }
   };
 
+  const intencion = useUIStore((s) => s.intent);
+  const vista = useRef(intencion?.nonce);
+  useEffect(() => {
+    if (!enBarra || !intencion || intencion.nonce === vista.current) return;
+    vista.current = intencion.nonce;
+    if (intencion.id === INTENCION_PROBETA) void descargar();
+    // Sólo reacciona a un pedido nuevo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [intencion, enBarra]);
+
   return (
     <div
       className={`rounded-xl border px-4 py-3 text-left text-sm ${
-        destacada ? "border-primary/60 bg-primary/5" : "border-base-300/60 bg-base-100"
+        destacada ? "border-base-content/60" : "border-base-300/60 bg-base-100"
       }`}
     >
       <div className="flex items-start gap-3">
@@ -60,7 +74,7 @@ export default function ProbetaCard({
           </p>
           <button
             type="button"
-            className={`btn mt-2 ${destacada ? "btn-sm btn-primary" : "btn-xs btn-outline"}`}
+            className={`btn mt-2 ${destacada ? "btn-sm btn-primary" : "btn-xs btn-outline"} ${enBarra ? "md:hidden" : ""}`}
             onClick={() => void descargar()}
             disabled={cargando}
           >

@@ -45,6 +45,7 @@ import {
 } from "@/core/planchas-corte";
 import {
   COLOR_ERROR_PLANCHA,
+  COLOR_MARCAR,
   ETIQUETA_OPERACION,
   OPERACIONES,
   decisionParaGuardar,
@@ -65,9 +66,9 @@ import {
 import type { SheetConfig } from "@/core/types";
 import { PRINT_SCALE_OPTIONS } from "@/core/print-scale";
 import { formatSheetSizeCm, smallestHoleMm, smallestPieceMm } from "@/core/cut-sheet-spec";
+import { useUIStore } from "@/stores/uiStore";
 import { getNestingCanvasColors, useTheme } from "@/context/ThemeContext";
 import type { PdfPageMode } from "@/context/ProjectContext";
-import StepIndicator from "./StepIndicator";
 import VisorPlanchas, { COLOR_EDICION, type Herramienta, type SeccionDePlanchas } from "./VisorPlanchas";
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
 import { pagoDesactivado, textoPrecio } from "@/core/pago";
@@ -519,10 +520,11 @@ export default function NestingPreview({
   confirmando = false,
 }: NestingPreviewProps) {
   const { theme } = useTheme();
-  const canvasColors = getNestingCanvasColors(theme);
+  const canvasColors = useMemo(() => getNestingCanvasColors(theme), [theme]);
 
   // §6.11: editar las planchas. Sólo si el backend manda los elementos.
   const [editando, setEditando] = useState(false);
+  const barraPlegada = useUIStore((s) => s.flowBarCollapsed);
   const [herramienta, setHerramienta] = useState<Herramienta>("mover");
   const [seleccion, setSeleccion] = useState<ElementoElegido[]>([]);
   const conElementos =
@@ -847,6 +849,12 @@ export default function NestingPreview({
     onBack,
     nextLabel: "Generar y descargar",
     onNext: () => setShowConfirm(true),
+    ...(editable
+      ? {
+          secondaryLabel: editando ? "Terminar la edición" : "Editar planchas",
+          onSecondary: () => (editando ? salirDeEdicion() : setEditando(true)),
+        }
+      : {}),
   });
 
   // A mano (cartón, una plancha por hoja) el backend deriva la plancha del
@@ -984,15 +992,7 @@ export default function NestingPreview({
     [combineSheets, canvasColors.wall, canvasColors.floor, nesting.wallNesting.sheets, nesting.floorNesting.sheets],
   );
   const encuadreKey = `${displayScale}|${pageMode}|${plancha.widthM}|${plancha.heightM}|${combineSheets}`;
-  const coloresVisor = useMemo(
-    () => ({
-      sheetBg: canvasColors.sheetBg,
-      sheetStroke: canvasColors.sheetStroke,
-      labelText: canvasColors.labelText,
-      flexStroke: canvasColors.flexStroke,
-    }),
-    [canvasColors.sheetBg, canvasColors.sheetStroke, canvasColors.labelText, canvasColors.flexStroke],
-  );
+  const coloresVisor = canvasColors;
   const salirDeEdicion = () => {
     setEditando(false);
     limpiarSeleccion();
@@ -1127,10 +1127,11 @@ export default function NestingPreview({
   ) : null;
 
   const barraEdicion = (editable || listaDeErrores.length > 0) && (
-    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-base-300/60 bg-base-100/90 p-1 text-xs shadow-md backdrop-blur-sm">
+    <div className={`flex flex-wrap items-center gap-1.5 rounded-lg border border-base-300/60 bg-base-100/90 p-1 text-xs shadow-md backdrop-blur-sm ${editando || barraPlegada ? "" : "md:hidden"}`}>
       {editable && (
         <button
-          className={`btn btn-sm ${editando ? "btn-primary" : "btn-outline bg-base-100"}`}
+          // En la computadora está en la barra de abajo: no se repite.
+          className={`btn btn-sm ${editando ? "btn-primary" : "btn-outline bg-base-100"} ${barraPlegada ? "" : "md:hidden"}`}
           onClick={() => (editando ? salirDeEdicion() : setEditando(true))}
         >
           {editando ? "Listo" : "Editar planchas"}
@@ -1395,7 +1396,7 @@ export default function NestingPreview({
   return (
     // Escritorio: una franja de controles arriba y el visor ocupa el resto, con
     // un panel al costado (plegable). Celular: el visor primero y el panel abajo.
-    <div className="fixed top-0 left-0 right-0 bottom-[var(--flow-bar-h,3.5rem)] z-50 bg-base-100 flex flex-col overflow-y-auto md:overflow-y-hidden">
+    <div className="fixed top-[var(--flow-top-h)] left-0 right-0 bottom-[var(--flow-bar-h,4.5rem)] z-50 bg-base-100 flex flex-col overflow-y-auto md:overflow-y-hidden">
       {/* A1: cómo se corta, en qué material y en qué planchas. Siempre a la vista, en una franja. */}
       <div className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-base-300 bg-base-200/50 px-3 py-1.5 text-sm">
         <button className="btn btn-ghost btn-sm px-2" onClick={onBack} title="Volver a revisión">
@@ -1419,9 +1420,6 @@ export default function NestingPreview({
           controles
         )}
         <span className="ml-auto flex items-center gap-1">
-          <span className="hidden 2xl:block w-56">
-            <StepIndicator current="nesting" variant="compact" />
-          </span>
           <button
             type="button"
             className={`btn btn-ghost btn-sm btn-square ${ayuda ? "btn-active" : ""}`}
@@ -1539,7 +1537,7 @@ export default function NestingPreview({
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* El dibujo, protagonista. */}
-        <div className="relative h-[calc(100dvh-var(--flow-bar-h,3.5rem)-3.5rem)] min-h-[16rem] shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink e2d-canvas-clean" data-testid="lienzo-planchas">
+        <div className="relative h-[calc(100dvh-var(--flow-top-h)-var(--flow-bar-h,4.5rem)-3.5rem)] min-h-[16rem] shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink e2d-canvas-clean" data-testid="lienzo-planchas">
           {totalSheets > 0 ? (
             <VisorPlanchas
               secciones={secciones}
@@ -1799,7 +1797,7 @@ export default function NestingPreview({
                     {encuentros.map((enc) => (
                       <li key={enc.union} className="rounded-lg border border-base-300/60 px-2 py-1.5">
                         <div className="flex items-center gap-2">
-                          <i className="inline-block h-1 w-3 shrink-0 rounded" style={{ background: COLOR_ERROR_PLANCHA }} />
+                          <i className="inline-block h-1 w-3 shrink-0 rounded" style={{ background: canvasColors.tapete ? "#ff4fd0" : COLOR_ERROR_PLANCHA }} />
                           <b className="flex-1 font-semibold">{listaDeNombres([...new Set(enc.lados.map((e) => e.pieza))])}</b>
                           {onAbrirError && enc.nudo != null && (
                             <button className="btn btn-ghost btn-xs" onClick={() => onAbrirError(enc.lados[0])}>
@@ -1831,18 +1829,24 @@ export default function NestingPreview({
               <section className="text-xs">
                 <div className="font-semibold text-base-content/70">Qué es cada línea</div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-base-content/70">
-                  <span className="flex items-center gap-1">
-                    <i className="inline-block h-0.5 w-4" style={{ background: canvasColors.flexStroke }} /> corta
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <i className="inline-block h-0.5 w-4 bg-red-600" /> marca
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <i className="inline-block w-4 border-t-2 border-dashed border-slate-400" /> no sale
-                  </span>
+                  {/* Cada línea sobre el color de la placa, como se ve en el dibujo. */}
+                  {(
+                    [
+                      ["corta", canvasColors.flexStroke, "solid"],
+                      ["marca", COLOR_MARCAR, "solid"],
+                      ["no sale", canvasColors.omitir, "dashed"],
+                    ] as const
+                  ).map(([texto, color, estilo]) => (
+                    <span key={texto} className="flex items-center gap-1.5">
+                      <i className="inline-flex h-4 w-7 items-center rounded-sm px-1" style={{ background: canvasColors.tapete?.pieza }}>
+                        <i className="w-full" style={{ borderTop: `2px ${estilo} ${color}` }} />
+                      </i>{" "}
+                      {texto}
+                    </span>
+                  ))}
                   {listaDeErrores.length > 0 && (
                     <span className="flex items-center gap-1">
-                      <i className="inline-block h-1 w-4 rounded" style={{ background: COLOR_ERROR_PLANCHA }} /> a revisar
+                      <i className="inline-block h-1 w-4 rounded" style={{ background: canvasColors.tapete ? "#ff4fd0" : COLOR_ERROR_PLANCHA }} /> a revisar
                     </span>
                   )}
                   {editadas.size > 0 && (

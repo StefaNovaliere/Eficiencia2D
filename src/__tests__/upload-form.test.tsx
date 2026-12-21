@@ -4,7 +4,7 @@ import { useState } from "react";
 
 // ── Mocks: router, sesión, pedidos y proyecto ────────────────────────────────
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/home" }));
 vi.mock("@/context/AuthContext", () => ({
   useAuth: () => ({ token: null, isAuthenticated: false, isLoadingAuth: false }),
 }));
@@ -24,6 +24,7 @@ let ctx: Ctx;
 vi.mock("@/context/ProjectContext", () => ({ useProjectContext: () => ctx }));
 
 import UploadForm from "@/components/UploadForm";
+import FlowBottomBar from "@/components/shell/FlowBottomBar";
 import { CameraNavigationProvider } from "@/context/CameraNavigationContext";
 
 const PHASE1 = {
@@ -62,6 +63,7 @@ function Harness({ initial }: { initial: Ctx }) {
   return (
     <CameraNavigationProvider>
       <UploadForm />
+      <FlowBottomBar />
     </CameraNavigationProvider>
   );
 }

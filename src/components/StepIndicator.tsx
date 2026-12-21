@@ -1,8 +1,8 @@
 "use client";
 
-// Indicador de progreso del flujo (Revisión → Planchas → Pago / Descarga).
-// Da orientación al usuario sobre en qué paso está y cuántos faltan.
-// Reusa el componente `steps` de DaisyUI.
+// Tubo de progreso del flujo (Subir → Revisar y armar → Planchas → Descarga):
+// un tramo de neón por paso, encendido hasta el actual. Va UNA sola vez por
+// pantalla, en el encabezado. En pantallas angostas sólo se lee el paso actual.
 
 import { nombreUltimoPaso } from "@/core/pago";
 
@@ -17,43 +17,26 @@ export const STEPS: { key: FlowStep; label: string }[] = [
   { key: "payment", label: "Pago" },
 ];
 
-export default function StepIndicator({
-  current,
-  variant = "full",
-}: {
-  current: FlowStep;
-  variant?: "full" | "compact";
-}) {
-  const currentIdx = STEPS.findIndex((s) => s.key === current);
-  const etiqueta = (s: { key: FlowStep; label: string }) =>
-    s.key === "payment" ? nombreUltimoPaso() : s.label;
-
-  // Compacto: sólo el paso actual (Revisión/Planchas/Pago). La barra completa
-  // queda únicamente en la pantalla de inicio.
-  if (variant === "compact") {
-    const step = STEPS[currentIdx];
-    return (
-      <div className="flex items-center gap-2 text-[13px] font-medium">
-        <span className="badge badge-primary badge-sm font-mono">{currentIdx + 1}</span>
-        <span>{step && etiqueta(step)}</span>
-        <span className="text-base-content/40 text-xs">
-          Paso {currentIdx + 1} de {STEPS.length}
-        </span>
-      </div>
-    );
-  }
+export default function StepIndicator({ current, className = "" }: { current: FlowStep; className?: string }) {
+  const actual = STEPS.findIndex((s) => s.key === current);
+  const etiqueta = (s: { key: FlowStep; label: string }) => (s.key === "payment" ? nombreUltimoPaso() : s.label);
 
   return (
-    <ul className="steps steps-horizontal w-full text-[13px] font-medium">
+    <ol className={`flex w-full gap-1.5 md:gap-2 ${className}`} aria-label={`Paso ${actual + 1} de ${STEPS.length}`}>
       {STEPS.map((s, i) => (
-        <li
-          key={s.key}
-          className={`step ${i <= currentIdx ? "step-primary" : ""}`}
-          data-content={i < currentIdx ? "✓" : `${i + 1}`}
-        >
-          {etiqueta(s)}
+        <li key={s.key} className="min-w-0 flex-1" aria-current={i === actual ? "step" : undefined}>
+          <span className="e2d-tubo block" data-encendido={i <= actual} />
+          <span
+            className={`mt-1.5 block whitespace-nowrap text-[13px] leading-tight md:text-[15px] ${
+              i === actual
+                ? "font-bold text-base-content"
+                : `max-md:invisible ${i < actual ? "text-base-content" : "text-base-content/60"}`
+            }`}
+          >
+            {etiqueta(s)}
+          </span>
         </li>
       ))}
-    </ul>
+    </ol>
   );
 }

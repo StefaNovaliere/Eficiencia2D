@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CheckCircle2, RotateCcw, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, FileBox, RotateCcw, Trash2, Upload } from "lucide-react";
 import { uploadModelFile, uploadDemoObj, recomputeTopology, resolveOriginalFilename, overridesToRecord, type SplitOperation } from "@/services/api";
 import DemoButton from "./DemoButton";
 import SavedProjectsPicker from "./SavedProjectsPicker";
@@ -12,6 +12,7 @@ import { openUserProject, type UserProject } from "@/services/projects";
 import { restoreProjectState, savedStateNeedsRecompute } from "@/services/project-state";
 import EsperaProceso from "./EsperaProceso";
 import { formatearPeso } from "@/core/espera";
+import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
 import { useCameraNavigation } from "@/context/CameraNavigationContext";
 import { AvisoOtroFormato, EnlaceGuiaExportar, LineaProgramaOrigen } from "./PreguntaProgramaOrigen";
 import {
@@ -70,37 +71,49 @@ export function SelectorEscalaMaqueta({
   disabled?: boolean;
 }) {
   const esOtra = !(ESCALAS_PRINCIPALES as readonly number[]).includes(value);
+  const tarjeta = (activa: boolean) =>
+    `flex min-h-[4.25rem] flex-1 basis-28 flex-col justify-center rounded-lg border-2 px-3.5 text-left ${
+      activa ? "border-neutral bg-neutral text-neutral-content" : "border-base-300 text-base-content hover:border-base-content/60"
+    }`;
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Escala de la maqueta">
+    <div className="flex w-full flex-wrap gap-2.5" role="group" aria-label="Escala de la maqueta">
       {ESCALAS_PRINCIPALES.map((e) => (
         <button
           key={e}
           type="button"
           disabled={disabled}
+          aria-label={`1:${e}`}
+          aria-describedby={`escala-${e}`}
           aria-pressed={value === e}
           onClick={() => onChange(e)}
-          className={`btn btn-sm rounded-lg min-w-20 ${value === e ? "btn-primary" : "btn-outline border-base-300"}`}
+          className={tarjeta(value === e)}
         >
-          1:{e}
+          <span className="font-mono text-xl font-bold leading-tight">1:{e}</span>
+          <span id={`escala-${e}`} className="text-[13px]">
+            1 m mide {String(100 / e).replace(".", ",")} cm
+          </span>
         </button>
       ))}
-      <select
-        aria-label="Otra escala"
-        disabled={disabled}
-        className={`select select-bordered select-sm w-28 bg-base-100 ${esOtra ? "select-primary" : ""}`}
-        value={esOtra ? value : ""}
-        onChange={(ev) => {
-          const n = Number(ev.target.value);
-          if (n > 0) onChange(n);
-        }}
-      >
-        <option value="">Otra…</option>
-        {ESCALAS_OTRAS.map((e) => (
-          <option key={e} value={e}>
-            1:{e}
-          </option>
-        ))}
-      </select>
+      <label className={tarjeta(esOtra)}>
+        <span className="text-[13px]">Otra</span>
+        <select
+          aria-label="Otra escala"
+          disabled={disabled}
+          className="-ml-1 w-full cursor-pointer bg-transparent font-mono text-lg font-bold [&>option]:bg-base-100 [&>option]:text-base-content"
+          value={esOtra ? value : ""}
+          onChange={(ev) => {
+            const n = Number(ev.target.value);
+            if (n > 0) onChange(n);
+          }}
+        >
+          <option value="">Elegir…</option>
+          {ESCALAS_OTRAS.map((e) => (
+            <option key={e} value={e}>
+              1:{e}
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   );
 }
@@ -412,11 +425,23 @@ export default function UploadForm() {
     [fileId, resetProject, clearFileInput, detectarOrigen],
   );
 
+  // Los botones van en la barra de abajo, como en el resto del recorrido.
+  useRegisterFlowNav(
+    espera
+      ? {}
+      : {
+          nextLabel: "Continuar",
+          onNext: hasActiveProject ? handleContinueProject : handleSubmit,
+          canNext: hasActiveProject || (!!file && !isParsing),
+          ...(hasActiveProject ? {} : { secondaryLabel: "Probar con un ejemplo", onSecondary: handleLoadDemo }),
+        },
+  );
+
   if (espera) {
     const abriendo = espera.etapa === "abriendo";
     return (
-      <div className="card bg-base-100 shadow-2xl border border-base-200 w-full">
-        <div className="card-body items-center justify-center py-16 px-6">
+      <div className="w-full rounded-lg border border-base-300">
+        <div className="flex flex-col items-center justify-center py-16 px-6">
           <EsperaProceso
             desde={espera.desde}
             titulo={abriendo ? "Modelo cargado. Abriendo la revisión…" : "Subiendo y procesando tu modelo…"}
@@ -452,10 +477,10 @@ export default function UploadForm() {
   return (
     <>
       {hasActiveProject && (
-        <div className="card bg-base-100 shadow-lg border border-success/30 w-full mb-4" data-testid="proyecto-cargado">
-          <div className="card-body p-5 md:p-6 gap-4">
+        <div className="w-full rounded-lg border border-base-300 mb-6" data-testid="proyecto-cargado">
+          <div className="flex flex-col p-5 md:p-6 gap-4">
             <div className="flex items-start gap-3">
-              <div className="flex items-center justify-center w-11 h-11 rounded-xl bg-success/15 text-success shrink-0">
+              <div className="flex items-center justify-center w-11 h-11 rounded-lg border border-base-300 text-success shrink-0">
                 <CheckCircle2 size={22} />
               </div>
               <div className="min-w-0 flex-1">
@@ -479,26 +504,18 @@ export default function UploadForm() {
             </div>
             {!nestingData && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <span className="text-sm font-semibold text-base-content/80">Escala de la maqueta</span>
+                <span className="w-full font-bold">Escala de la maqueta</span>
                 <SelectorEscalaMaqueta value={scale} onChange={setScale} />
               </div>
             )}
             <div>
-              <p className="text-xs text-base-content/55 mb-2">
+              <p className="text-sm text-base-content/55">
                 {nestingData
                   ? "Siguiente paso: revisar las planchas y descargar."
                   : "Siguiente paso: revisar que la maqueta arme."}
               </p>
-              <button
-                type="button"
-                className="btn btn-primary w-full rounded-xl gap-2"
-                onClick={handleContinueProject}
-              >
-                Continuar
-                <ArrowRight size={16} />
-              </button>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
               {!quiereReemplazar && (
                 <button
                   type="button"
@@ -523,8 +540,9 @@ export default function UploadForm() {
       )}
 
       {mostrarFormulario && (
-      <div className="card bg-base-100 shadow-2xl border border-base-200 w-full relative">
-        <div className="card-body p-6 md:p-8">
+      <div className="w-full relative">
+        <div>
+          <h2 className="mb-3 text-xl font-bold">Tu modelo</h2>
           {hasActiveProject && (
             <div className="flex items-center gap-2 mb-4 text-xs text-base-content/50">
               <Upload size={14} />
@@ -534,12 +552,12 @@ export default function UploadForm() {
           {/* Drop zone */}
           <div
             ref={dropRef}
-            className={`relative w-full border-2 border-dashed rounded-2xl p-8 text-center transition-colors cursor-pointer ${
+            className={`relative w-full border-2 border-dashed rounded-lg p-6 md:p-8 text-center transition-colors cursor-pointer ${
               dragActive
                 ? "border-primary bg-primary/5"
                 : file
                 ? "border-solid border-base-300 bg-base-200/20"
-                : "border-base-300 hover:border-primary/50 hover:bg-base-200/50"
+                : "border-base-content/60 hover:border-base-content hover:bg-base-200/50"
             }`}
             onDragEnter={handleDrag}
             onDragLeave={handleDrag}
@@ -556,8 +574,8 @@ export default function UploadForm() {
               onChange={handleFileChange}
             />
             {file ? (
-              <div className="flex items-center gap-4 text-left p-4 bg-base-200 rounded-xl">
-                <span className="text-4xl">&#x1F4C4;</span>
+              <div className="flex items-center gap-4 text-left p-2">
+                <FileBox size={34} className="shrink-0 text-accent" aria-hidden />
                 <div>
                   <p className="font-bold text-base-content break-words">{nombreCortable(file.name)}</p>
                   <p className="text-sm text-base-content/60">{formatearPeso(file.size)}</p>
@@ -565,27 +583,11 @@ export default function UploadForm() {
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center gap-2">
-                <div className="text-base-content/40 mb-2">
-                  <svg
-                    width="40"
-                    height="40"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                </div>
-                <p className="font-medium text-base-content">
-                  Arrastra tu archivo aquí o{" "}
-                  <span className="text-primary font-bold hover:underline">buscalo</span>
-                </p>
-                <p className="text-sm text-base-content/50">.obj</p>
+                <p className="hidden text-lg font-bold md:block">Arrastrá tu archivo .obj acá</p>
+                <p className="hidden text-base-content/60 md:block">o elegilo de tu computadora</p>
+                <span className="btn btn-neutral md:mt-3">
+                  <Upload size={16} aria-hidden /> Buscar archivo .obj
+                </span>
               </div>
             )}
           </div>
@@ -600,15 +602,18 @@ export default function UploadForm() {
             />
           )}
 
+          <div className="mt-3">
+            <EnlaceGuiaExportar />
+          </div>
+
           {/* Escala de la MAQUETA (B1). Lo demás (unidad, programa de origen) se lee del archivo. */}
           <div className="mt-6">
-            <p className="text-sm font-semibold text-base-content/85">¿A qué escala querés la maqueta?</p>
-            <div className="mt-2">
+            <h2 className="mb-3 text-xl font-bold">¿A qué escala querés la maqueta?</h2>
+            <div>
               <SelectorEscalaMaqueta value={scale} onChange={setScale} />
             </div>
-            <p className="text-xs text-base-content/55 mt-1.5 leading-relaxed">
-              1:{scale} = la maqueta es {scale} veces más chica que el edificio. La podés cambiar
-              después, en Planchas.
+            <p className="text-sm text-base-content/60 mt-2.5 leading-relaxed">
+              1:{scale} = la maqueta es {scale} veces más chica que el edificio. La podés cambiar después.
             </p>
           </div>
 
@@ -619,18 +624,6 @@ export default function UploadForm() {
             </div>
           )}
 
-          <div className="mt-8 flex justify-center">
-            <button
-              className="btn btn-primary btn-wide shadow-lg shadow-primary/20"
-              disabled={!file || isParsing}
-              onClick={handleSubmit}
-            >
-              Continuar →
-            </button>
-          </div>
-          <div className="mt-4">
-            <EnlaceGuiaExportar />
-          </div>
         </div>
       </div>
       )}

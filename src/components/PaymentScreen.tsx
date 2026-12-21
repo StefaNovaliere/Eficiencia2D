@@ -3,7 +3,6 @@
 import type React from "react";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import StepIndicator from "./StepIndicator";
 import TermsAcceptance from "@/components/TermsAcceptance";
 import { PRECIO_PLANOS } from "@/core/pago";
 
@@ -18,7 +17,6 @@ export interface PaymentScreenProps {
   title?: string;
   description?: string;
   /** Si false, oculta el indicador de pasos del flujo de proyecto. */
-  showStepIndicator?: boolean;
   /**
    * Checkout de suscripción (preapproval MP). Si está, no usa Wallet Brick:
    * muestra el monto y redirige a Mercado Pago.
@@ -59,7 +57,6 @@ export default function PaymentScreen({
   currency = PRECIO_PLANOS.moneda,
   title = "Descargá tus planos",
   description = "Un .zip con los archivos de corte (DXF y PDF), listos para mandar al láser.",
-  showStepIndicator = true,
   checkoutUrl,
   preferenceTitle = "Eficiencia2D - Planos de Corte Láser",
   preferenceItemId = "planos",
@@ -260,14 +257,9 @@ export default function PaymentScreen({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[100] bg-base-200/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--flow-top-h)] z-[100] e2d-tapete flex items-center justify-center p-4 overflow-y-auto">
       <div className="card bg-base-100 shadow-2xl border border-base-200 w-full max-w-md p-8 my-auto">
         {antes && <div className="mb-5">{antes}</div>}
-        {showStepIndicator && (
-          <div className="mb-6">
-            <StepIndicator current="payment" variant="compact" />
-          </div>
-        )}
         <h2 className="text-2xl font-bold text-center mb-2">{title}</h2>
         <p className="text-base-content/70 text-center mb-6">{description}</p>
 

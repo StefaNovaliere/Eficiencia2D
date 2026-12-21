@@ -5,29 +5,32 @@ import { usePathname } from "next/navigation";
 import { Settings } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import CommandPalette from "@/components/command/CommandPalette";
+import CabeceraFlujo from "@/components/shell/CabeceraFlujo";
 import FlowBottomBar from "@/components/shell/FlowBottomBar";
+import StepIndicator from "@/components/StepIndicator";
 import { useCommandHotkey } from "@/components/command/useCommandHotkey";
 
 // Rutas inmersivas del flujo: son pantallas full-screen (`fixed inset-0`) con su
-// propio chrome (paso, volver, herramientas). Ahí NO mostramos la barra global.
+// encabezado (marca y tubo de pasos). Ahí NO mostramos la barra global.
 const FLOW_ROUTES = ["/review", "/nesting", "/payment"];
 
 // Landing de marketing: navegación propia, sin TopBar global.
 const STANDALONE_ROUTES = ["/"];
 
-function TopBar({ isAuthPage }: { isAuthPage: boolean }) {
+function TopBar({ isAuthPage, esInicio }: { isAuthPage: boolean; esInicio: boolean }) {
   const { user, isLoadingAuth, isAuthenticated, isAdmin } = useAuth();
 
   return (
-    <header className="e2d-topbar sticky top-0 z-40 h-14 shrink-0 flex items-center justify-between gap-3 px-4 md:px-6 border-b border-base-300/50 bg-base-100/80 backdrop-blur-md">
-      <Link href="/home" className="flex items-center gap-2 font-bold tracking-tight" aria-label="Ir al inicio">
-        <img src="/images/logoFaviconE2d.svg" alt="" width={54} height={24} className="h-6 w-auto e2d-logo-glow" />
-        <span className="hidden sm:inline">Eficiencia2D</span>
+    <header className="e2d-topbar sticky top-0 z-40 h-14 md:h-[4.25rem] shrink-0 flex items-center justify-between gap-4 md:gap-12 px-4 md:px-7 border-b border-base-300 bg-base-100">
+      <Link href="/home" className="flex shrink-0 items-center gap-2 font-bold tracking-tight" aria-label="Ir al inicio">
+        <img src="/images/logoFaviconE2d.svg" alt="" width={72} height={32} className="h-6 md:h-8 w-auto e2d-logo-glow" />
+        {!esInicio && <span className="hidden sm:inline">Eficiencia2D</span>}
       </Link>
+      {esInicio && <StepIndicator current="upload" className="max-w-4xl pt-1" />}
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5">
         {!isAuthPage && !isLoadingAuth && !isAuthenticated && (
-          <Link href="/planes" className="btn btn-ghost btn-sm" title="Ver planes">
+          <Link href="/planes" className={`btn btn-ghost btn-sm ${esInicio ? "hidden lg:inline-flex" : ""}`} title="Ver planes">
             Planes
           </Link>
         )}
@@ -60,7 +63,7 @@ function TopBar({ isAuthPage }: { isAuthPage: boolean }) {
             )
           ) : (
             <>
-              <Link href="/login" className="btn btn-primary btn-outline btn-sm">Ingresar</Link>
+              <Link href="/login" className="btn btn-outline btn-sm">Ingresar</Link>
             </>
           )
         )}
@@ -84,6 +87,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const isFlow = FLOW_ROUTES.some((r) => pathname.startsWith(r));
   const isStandalone = STANDALONE_ROUTES.includes(pathname);
 
+  /** Subir el modelo: es el primer paso del flujo, con su tubo y su barra de abajo. */
+  const esInicio = pathname === "/home";
+
   const isAuthPage =
     pathname === "/login" ||
     pathname === "/register" ||
@@ -94,10 +100,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const content =
     isFlow || isStandalone ? (
-      <>{children}</>
+      <>
+        {isFlow && <CabeceraFlujo />}
+        {children}
+      </>
     ) : (
       <>
-        <TopBar isAuthPage={isAuthPage} />
+        <TopBar isAuthPage={isAuthPage} esInicio={esInicio} />
         {children}
       </>
     );
@@ -106,7 +115,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <>
       {content}
       {/* Barra de navegación constante + entrada visible al palette (sólo en el flujo). */}
-      {isFlow && <FlowBottomBar />}
+      {(isFlow || esInicio) && <FlowBottomBar />}
       <CommandPalette />
     </>
   );
