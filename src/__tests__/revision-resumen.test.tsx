@@ -199,3 +199,48 @@ describe("«Ver en 3D» desde Planchas (§6.12): qué lugar abre la revisión", 
     expect(lugarDeGrupos(entrega(), [])).toBeNull();
   });
 });
+
+describe("piezas curvadas (dato nuevo del backend; puede faltar)", () => {
+  const CURVADO = {
+    pieza: "A6",
+    grupo: 60,
+    metodo: "kerf",
+    ranuras: 40,
+    evaluado: false,
+    texto:
+      "A6 tiene un curvado con ranuras de flexión: el control de armado no evalúa cómo queda una pieza curvada ni si sus uniones encajan curvada; probala antes de cortar toda la maqueta.",
+  };
+  const conCurvado = () =>
+    parseVerificacion({
+      ...dosPlantas,
+      veredicto: "revisar",
+      curvados: [CURVADO],
+      resumen: { ...(dosPlantas as any).resumen, curvados: 1 },
+    })!;
+
+  it("sin el campo, lista vacía y nada cambia", () => {
+    const v = parseVerificacion(dosPlantas)!;
+    expect(v.curvados).toEqual([]);
+    expect(v.resumen.curvados).toBe(0);
+  });
+
+  it("se lee y cuenta en la frase del veredicto", () => {
+    const v = conCurvado();
+    expect(v.curvados[0]).toMatchObject({ pieza: "A6", grupo: 60, metodo: "kerf", ranuras: 40, evaluado: false });
+    expect(v.resumen.curvados).toBe(1);
+    const antes = veredictoUnico(parseVerificacion(dosPlantas)!).paraMirar;
+    const u = veredictoUnico(v);
+    expect(u.nivel).toBe("mirar");
+    expect(u.paraMirar).toBe(antes + 1);
+  });
+
+  it("se muestra como grupo «Piezas curvadas · Para mirar» y tocarla elige la pieza", () => {
+    const elegir = vi.fn();
+    render(<VerificacionPanel verificacion={conCurvado()} onElegirPieza={elegir} />);
+    const grupo = screen.getByTestId("curvados");
+    expect(grupo.textContent).toMatch(/Piezas curvadas\s*\(1\)/);
+    expect(grupo.textContent).toMatch(/Para mirar/);
+    fireEvent.click(screen.getByRole("button", { name: /A6 tiene un curvado/ }));
+    expect(elegir).toHaveBeenCalledWith("A6");
+  });
+});

@@ -221,6 +221,10 @@ export interface VerificacionPanelProps {
   avisoEscala?: string | null;
   /** Nombre del archivo, para la lista de correcciones. */
   archivo?: string;
+  /** Elegir una pieza (las piezas curvadas se tocan y la enfocan). */
+  onElegirPieza?: (etiqueta: string | null) => void;
+  /** La pieza elegida, para marcarla en la lista. */
+  piezaElegida?: string | null;
 }
 
 const NIVEL_TEXTO: Record<NivelVeredicto, string> = {
@@ -437,6 +441,8 @@ export default function VerificacionPanel({
   onCambiarEscala,
   avisoEscala = null,
   archivo = "",
+  onElegirPieza,
+  piezaElegida = null,
 }: VerificacionPanelProps) {
   const aplicando = enCurso !== null;
   // Al abrir un lugar, su ficha (con los botones) se trae a la vista: abajo de
@@ -455,6 +461,8 @@ export default function VerificacionPanel({
   const [verHuecos, setVerHuecos] = useState(false);
   // §2.8: plegada al final; se abre sola si lo seleccionado es una de ellas.
   const [verNoSeCortan, setVerNoSeCortan] = useState(false);
+  // Piezas curvadas: el control no las evalúa curvadas. Abierto si hay alguna elegida.
+  const [verCurvados, setVerCurvados] = useState(true);
   /** Los avisos de terminación quedan abiertos aunque se suelte el elegido. */
   const [verTerminaciones, setVerTerminaciones] = useState(false);
   useEffect(() => {
@@ -1271,6 +1279,49 @@ export default function VerificacionPanel({
                       )}
                     </ul>
                   </>
+                )}
+              </section>
+            )}
+
+            {!soloNoArma && verificacion.curvados.length > 0 && (
+              <section className="px-2 pt-2" data-testid="curvados">
+                <button
+                  type="button"
+                  aria-expanded={verCurvados}
+                  onClick={() => setVerCurvados((v) => !v)}
+                  className="w-full flex flex-wrap items-center gap-1 px-1 pt-1 pb-0.5 text-left text-[10px] font-semibold uppercase tracking-wider text-base-content/65"
+                >
+                  <ChevronRight className={`w-3 h-3 transition-transform ${verCurvados ? "rotate-90" : ""}`} />
+                  Piezas curvadas <span className="font-normal">({verificacion.curvados.length})</span>
+                  <Marca marca="mirar" />
+                </button>
+                {verCurvados && (
+                  <ul className="space-y-1">
+                    {verificacion.curvados.map((c) => {
+                      const activa = piezaElegida === c.pieza;
+                      const texto = comaDecimal(c.texto || `${c.pieza} tiene un curvado que el control de armado no evalúa.`);
+                      return (
+                        <li key={c.pieza}>
+                          {onElegirPieza ? (
+                            <button
+                              type="button"
+                              aria-pressed={activa}
+                              onClick={() => onElegirPieza(activa ? null : c.pieza)}
+                              className={`w-full text-left rounded-md px-2 py-1.5 text-xs leading-snug transition-colors ${
+                                activa
+                                  ? "bg-base-100 ring-1 ring-primary/30 text-base-content"
+                                  : "text-base-content/80 hover:bg-base-100/70"
+                              }`}
+                            >
+                              {texto}
+                            </button>
+                          ) : (
+                            <span className="block px-2 py-1.5 text-xs leading-snug text-base-content/80">{texto}</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
               </section>
             )}

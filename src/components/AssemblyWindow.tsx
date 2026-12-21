@@ -1610,6 +1610,8 @@ export default function AssemblyWindow({
                 verificacion={verificacion}
                 seleccion={seleccion}
                 onSeleccionar={seleccionar}
+                onElegirPieza={handleSelectPanel}
+                piezaElegida={selectedPanelId}
                 onAplicar={
                   onAplicarAccion
                     ? (a, clave, indice) => void aplicarAccion(a, clave, indice)

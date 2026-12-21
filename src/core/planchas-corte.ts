@@ -94,20 +94,34 @@ const EPS_NESTING = 0.0005;
  */
 export function entraEnPlancha(
   p: Pick<NestingPanel, "widthM" | "heightM">,
-  c: Pick<SheetConfig, "widthM" | "heightM">,
+  c: Pick<SheetConfig, "widthM" | "heightM" | "margenM">,
 ): boolean {
-  const derecha = p.widthM <= c.widthM + EPS_NESTING && p.heightM <= c.heightM + EPS_NESTING;
-  const girada = p.heightM <= c.widthM + EPS_NESTING && p.widthM <= c.heightM + EPS_NESTING;
+  // Área útil: la plancha menos el margen de cada borde (`margen_m`; sin el dato, 0).
+  const m = margenDe(c);
+  const w = c.widthM - 2 * m;
+  const h = c.heightM - 2 * m;
+  const derecha = p.widthM <= w + EPS_NESTING && p.heightM <= h + EPS_NESTING;
+  const girada = p.heightM <= w + EPS_NESTING && p.widthM <= h + EPS_NESTING;
   return derecha || girada;
 }
 
-/** La plancha común más chica en la que entran TODAS estas piezas, o `null`. */
+/** El margen de la plancha en metros: `margenM` si vino y es válido; si no, 0. */
+export function margenDe(c: { margenM?: number | null } | null | undefined): number {
+  const m = c?.margenM;
+  return typeof m === "number" && Number.isFinite(m) && m > 0 ? m : 0;
+}
+
+/**
+ * La plancha común más chica en la que entran TODAS estas piezas, o `null`.
+ * `margenM`: el de la plancha actual (el mismo para cualquier tamaño en el mismo modo).
+ */
 export function planchaComunParaQueEntren(
   piezas: Array<Pick<NestingPanel, "widthM" | "heightM">>,
+  margenM = 0,
 ): { widthM: number; heightM: number } | null {
   if (piezas.length === 0) return null;
   const porArea = [...TAMANOS_COMUNES].sort((a, b) => a.widthM * a.heightM - b.widthM * b.heightM);
-  return porArea.find((t) => piezas.every((p) => entraEnPlancha(p, t))) ?? null;
+  return porArea.find((t) => piezas.every((p) => entraEnPlancha(p, { ...t, margenM }))) ?? null;
 }
 
 /** Una pieza que no entra en la plancha y por eso no sale en los archivos. */

@@ -390,6 +390,8 @@ export interface ResumenVerificacion {
   avisosDelModeloImpiden: number;
   /** §2.11: partes del reporte sin medir. */
   sinMedir: number;
+  /** Piezas curvadas (sin evaluar). 0 si no vino. */
+  curvados: number;
 }
 
 /**
@@ -539,7 +541,38 @@ export interface SinMedir {
   texto: string;
 }
 
+/**
+ * Una pieza con un curvado (ranuras de flexión o patrón auxético). El control de
+ * armado no la evalúa curvada: es para mirar, no impide armar. Sólo viene si hay.
+ */
+export interface CurvadoVerificacion {
+  pieza: string;
+  grupo: number | null;
+  /** `kerf` / `auxetico` (u otro que mande el backend). */
+  metodo: string;
+  ranuras: number | null;
+  evaluado: boolean;
+  texto: string;
+}
+
+export function parseCurvados(raw: unknown): CurvadoVerificacion[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map(rec)
+    .filter((c): c is Rec => c !== null && typeof c.pieza === "string" && c.pieza !== "")
+    .map((c) => ({
+      pieza: str(c.pieza),
+      grupo: c.grupo == null || !Number.isFinite(Number(c.grupo)) ? null : Number(c.grupo),
+      metodo: str(c.metodo),
+      ranuras: c.ranuras == null || !Number.isFinite(Number(c.ranuras)) ? null : Number(c.ranuras),
+      evaluado: c.evaluado === true,
+      texto: str(c.texto),
+    }));
+}
+
 export interface Verificacion {
+  /** Piezas curvadas que el control no evalúa (lista vacía si no vino). */
+  curvados: CurvadoVerificacion[];
   /** §2.11: lo que no se pudo medir. Su lista puede faltar o venir incompleta: no es "0". */
   sinMedir: SinMedir[];
   /** §2.10: defectos del modelo 3D, antes y aparte del armado. */
@@ -1127,8 +1160,10 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
 
   const tol = rec(o.tolerancias_mm);
   const pq = rec(r.nudos_por_quien);
+  const curvados = parseCurvados(o.curvados);
 
   return {
+    curvados,
     version: num(o.version, 1),
     escala: num(o.escala),
     espesorPlacaMm: num(o.espesor_placa_mm),
@@ -1183,6 +1218,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       ),
       avisosDelModelo: num(r.avisos_del_modelo, avisosDelModelo.length),
       sinMedir: num(r.sin_medir, sinMedir.length),
+      curvados: num(r.curvados, curvados.length),
       avisosDelModeloImpiden: num(
         r.avisos_del_modelo_impiden,
         avisosDelModelo.filter((a) => a.gravedad === "impide").length,

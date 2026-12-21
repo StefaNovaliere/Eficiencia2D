@@ -72,7 +72,8 @@ export function veredictoUnico(v: Verificacion): VeredictoUnico {
     v.inventado.length +
     v.sinMedir.length +
     huecosSinRepetir(v).length +
-    v.edicionesDeBorde.filter((e) => e.estado !== "aplicada").length;
+    v.edicionesDeBorde.filter((e) => e.estado !== "aplicada").length +
+    v.curvados.length;
 
   const cosas = (n: number) => (n === 1 ? "1 cosa" : `${n} cosas`);
   if (v.veredicto === "no_arma") {
@@ -379,6 +380,7 @@ export function paraRevisarEnTexto(v: Verificacion): RenglonParaRevisar[] {
   for (const h of huecosSinRepetir(v)) out.push({ texto: h.texto, impide: false });
   for (const f of v.faltantes) out.push({ texto: f.texto || f.etiqueta, impide: false });
   for (const i of v.inventado) out.push({ texto: i.texto, impide: false });
+  for (const c of v.curvados) out.push({ texto: c.texto || `${c.pieza}: pieza curvada, sin evaluar`, impide: false });
   return out.map((r) => ({ ...r, texto: comaDecimal(r.texto) }));
 }
 

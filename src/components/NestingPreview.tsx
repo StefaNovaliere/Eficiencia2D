@@ -34,6 +34,7 @@ import {
   conComaDecimal,
   piezasAfuera,
   planchaComunParaQueEntren,
+  margenDe,
   type Pendientes,
   planchasPorTipo,
   tamanoComun,
@@ -48,6 +49,8 @@ import {
   OPERACIONES,
   decisionParaGuardar,
   nombreDeElemento,
+  claseDe,
+  explicacionDeElemento,
   type Operacion,
 } from "@/core/operaciones";
 import { erroresEnPlancha, type ErrorEnPlancha } from "@/core/verificacion";
@@ -298,8 +301,8 @@ function FichaDeSeleccion({
 
   const uno = datos.length === 1 ? datos[0] : null;
   const piezas = [...new Set(datos.map((d) => d.pieza))];
-  const tipos = [...new Set(datos.map((d) => d.elemento.tipo))];
-  const porTipo = tipos.map((t) => ({ tipo: t, n: datos.filter((d) => d.elemento.tipo === t).length }));
+  const tipos = [...new Set(datos.map((d) => claseDe(d.elemento)))];
+  const porTipo = tipos.map((t) => ({ tipo: t, n: datos.filter((d) => claseDe(d.elemento) === t).length }));
   const permitidas = OPERACIONES.filter((op) => datos.some((d) => d.elemento.permitidas.includes(op)));
   const cuantasHacen = (op: Operacion) => datos.filter((d) => d.elemento.operacion === op).length;
   const aplicables = (op: Operacion) => datos.filter((d) => d.elemento.permitidas.includes(op));
@@ -334,7 +337,7 @@ function FichaDeSeleccion({
     if (planchas.length === 1) sumar(`Todas las ${plural} de esta plancha`, deLaPlancha);
     sumar(`Todas las ${plural} de la maqueta`, deTodo);
   }
-  const masculino = tipo === "contorno" || tipo === "corte_usuario" || tipo === "flex";
+  const masculino = tipo === "contorno" || tipo === "corte_usuario" || tipo === "flex" || tipo === "hueco";
   const fixAtajo = (t: string) => (masculino ? t.replace("Todas las", "Todos los") : t);
 
   const titulo = uno
@@ -354,6 +357,9 @@ function FichaDeSeleccion({
           <div className="text-xs text-base-content/60">
             {datos.length > 0 ? detalle : bordeElegido ? `Pieza ${bordeElegido.panelId}` : ""}
           </div>
+          {uno && explicacionDeElemento(uno.elemento) && (
+            <div className="mt-0.5 text-xs text-base-content/60">{explicacionDeElemento(uno.elemento)}</div>
+          )}
         </div>
         <button className="btn btn-ghost btn-xs" aria-label="Cerrar" title="Cerrar (Esc)" onClick={onCerrar}>
           ✕
@@ -729,7 +735,7 @@ export default function NestingPreview({
     const cambios = ds.map((d) => ({ grupo: d.sel.groupId!, elemento: d.elemento.id, operacion: decisionParaGuardar(d.elemento, nueva) }));
     const previos = ds.map((d) => ({ grupo: d.sel.groupId!, elemento: d.elemento.id, operacion: decisionParaGuardar(d.elemento, d.elemento.operacion) }));
     const piezas = [...new Set(ds.map((d) => d.pieza))];
-    const tipos = [...new Set(ds.map((d) => d.elemento.tipo))];
+    const tipos = [...new Set(ds.map((d) => claseDe(d.elemento)))];
     const que =
       ds.length === 1
         ? `${ds[0].pieza} · ${nombreDeElemento(ds[0].elemento)}`
@@ -923,8 +929,8 @@ export default function NestingPreview({
   const afuera = useMemo(() => piezasAfuera(nesting), [nesting]);
   // Sólo en láser: a mano la plancha es la hoja de papel, no se elige en cm.
   const planchaSugerida = useMemo(
-    () => (esLaser(pageMode) ? planchaComunParaQueEntren(afuera) : null),
-    [afuera, pageMode],
+    () => (esLaser(pageMode) ? planchaComunParaQueEntren(afuera, margenDe(nesting.config)) : null),
+    [afuera, pageMode, nesting.config],
   );
   const hojaSiguiente = PAPER_OPTIONS[PAPER_OPTIONS.indexOf(paper) + 1] ?? null;
   const masGrande = piezaMasGrande(afuera);
@@ -1111,7 +1117,7 @@ export default function NestingPreview({
         setSeleccion((s) => sumarSeleccion(s, mas));
         elegirBorde(null);
       }}
-      onDejarSolo={(tipo) => setSeleccion(datosSeleccion.filter((d) => d.elemento.tipo === tipo).map((d) => d.sel))}
+      onDejarSolo={(tipo) => setSeleccion(datosSeleccion.filter((d) => claseDe(d.elemento) === tipo).map((d) => d.sel))}
       onCerrar={limpiarSeleccion}
       onDescartarPieza={onDescartarPieza}
       bordeFicha={fichaBorde}

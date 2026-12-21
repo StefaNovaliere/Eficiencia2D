@@ -14,6 +14,11 @@ export interface SheetConfig {
   widthM: number;
   heightM: number;
   gapM: number;
+  /**
+   * Margen de cada borde de la plancha que no se usa (`config.margen_m` de
+   * `/nesting-preview`): 0,003 en láser, 0 en papel. Sin el campo, 0.
+   */
+  margenM?: number;
 }
 
 export const DEFAULT_SHEET: SheetConfig = {

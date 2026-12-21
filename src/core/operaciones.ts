@@ -27,11 +27,20 @@ export type TipoElemento =
   | "flex"
   | (string & {});
 
+/**
+ * Qué es el elemento, dicho por el backend (`clase`, nuevo): `vano` (abertura del
+ * modelo), `ranura`, `hueco` (lo dejó el recorte o un corte del usuario, no es del
+ * modelo), `contorno`, `linea`, `flex`. Puede faltar (backend anterior).
+ */
+export type ClaseElemento = "vano" | "ranura" | "hueco" | "contorno" | "linea" | "flex" | (string & {});
+
 /** Un elemento de una pieza (`panel.elementos`), con lo que hace la cortadora. */
 export interface ElementoPieza {
   /** Id estable: tipo + lugar en el edificio (`abertura@-260,150`). */
   id: string;
   tipo: TipoElemento;
+  /** `null` si el backend no la manda: entonces se nombra por `tipo`, como antes. */
+  clase?: ClaseElemento | null;
   /** La vigente, con lo que haya decidido el usuario. */
   operacion: Operacion;
   porDefecto: Operacion;
@@ -90,6 +99,7 @@ export function parseElementos(raw: unknown): ElementoPieza[] {
       return {
         id: str(e.id),
         tipo: str(e.tipo),
+        clase: typeof e.clase === "string" && e.clase.trim() ? e.clase.trim() : null,
         operacion,
         porDefecto: esOperacion(pd) ? pd : "cortar",
         // Sin lista, sólo la vigente: no se ofrece algo que el backend no permitió.
@@ -214,9 +224,22 @@ export function distanciaASegmento(p: Vec2, a: Vec2, b: Vec2): number {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
+/**
+ * La clase con la que se nombra y se agrupa un elemento en la UI: la `clase` del
+ * backend si vino; si no, su `tipo` (como antes). Los "Todas las aberturas…"
+ * agrupan por esto: con el dato, una abertura es sólo un `vano`.
+ */
+export function claseDe(e: { tipo: string; clase?: string | null }): string {
+  return e.clase ? e.clase : e.tipo;
+}
+
 /** Nombre corto de un elemento para la UI. */
-export function nombreDeElemento(e: Pick<ElementoPieza, "id" | "tipo">): string {
-  switch (e.tipo) {
+export function nombreDeElemento(e: { id: string; tipo: string; clase?: string | null }): string {
+  switch (claseDe(e)) {
+    case "vano":
+      return "Abertura del modelo (ventana, puerta o paso)";
+    case "hueco":
+      return "Hueco";
     case "contorno":
       return "Contorno";
     case "abertura":
@@ -232,6 +255,11 @@ export function nombreDeElemento(e: Pick<ElementoPieza, "id" | "tipo">): string 
     default:
       return e.id;
   }
+}
+
+/** Una línea más para los que se pueden confundir (un hueco no es una abertura del modelo). */
+export function explicacionDeElemento(e: { tipo: string; clase?: string | null }): string | null {
+  return claseDe(e) === "hueco" ? "No es del modelo: lo dejó el recorte o un corte tuyo." : null;
 }
 
 export const ETIQUETA_OPERACION: Record<Operacion, string> = {

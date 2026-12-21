@@ -6,7 +6,7 @@ import { base64ToBlob, fetchProbeta, type ProbetaResponse } from "@/services/api
 
 /**
  * Probeta de calibración (CONTRATO_verificacion.md §6): tres piezas en una
- * plancha de 12 × 8 cm para medir la placa y el láser ANTES de cortar la
+ * plancha de 12,6 × 8,6 cm para medir la placa y el láser ANTES de cortar la
  * maqueta. No depende del modelo. Las instrucciones del backend se muestran
  * tal cual: son las que explican cómo leer el resultado.
  */
@@ -55,8 +55,8 @@ export default function ProbetaCard({
           </p>
           <p className="text-xs text-base-content/60 mt-0.5">
             {destacada
-              ? "Es una plancha chica de 12 × 8 cm con tres piezas: sirve para ver qué ranura entra justa con tu placa y tu láser, y cuánto material quita el corte. Conviene cortarla antes que la maqueta, en la misma placa."
-              : "Cortá primero la probeta de calibración: 12 × 8 cm, tres piezas para ver qué ranura entra justa y cuánto material quita el láser."}
+              ? "Es una plancha chica de 12,6 × 8,6 cm con tres piezas: sirve para ver qué ranura entra justa con tu placa y tu láser, y cuánto material quita el corte. Conviene cortarla antes que la maqueta, en la misma placa."
+              : "Cortá primero la probeta de calibración: 12,6 × 8,6 cm, tres piezas para ver qué ranura entra justa y cuánto material quita el láser."}
           </p>
           <button
             type="button"

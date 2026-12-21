@@ -8,7 +8,7 @@
 import type { Vec2 } from "./types";
 import type { AristaPieza, NestingSheet, PlacedNestingPanel, SheetConfig } from "./sheet-nester";
 import { rotateEdges } from "./sheet-nester";
-import { aPlancha, COLOR_MARCAR, distanciaASegmento, type ElementoPieza, type Operacion } from "./operaciones";
+import { aPlancha, claseDe, COLOR_MARCAR, distanciaASegmento, type ElementoPieza, type Operacion } from "./operaciones";
 import type { ErrorEnPlancha } from "./verificacion";
 import type { BordeDePlancha } from "./ediciones-borde";
 import {
@@ -372,7 +372,7 @@ export const ESTADO_DE_PIEZA: Record<string, string> = {
 export interface CambioDeOperacion {
   pieza: string;
   grupo: number;
-  elemento: { id: string; tipo: string };
+  elemento: { id: string; tipo: string; clase?: string | null };
   operacion: Operacion;
   porDefecto: Operacion;
 }
@@ -394,7 +394,7 @@ export function cambiosDeOperacion(sheets: NestingSheet[]): CambioDeOperacion[] 
         const k = `${g}:${el.id}`;
         if (vistos.has(k)) continue;
         vistos.add(k);
-        out.push({ pieza: p.panel.id, grupo: g, elemento: { id: el.id, tipo: el.tipo }, operacion: el.operacion, porDefecto: el.porDefecto });
+        out.push({ pieza: p.panel.id, grupo: g, elemento: { id: el.id, tipo: el.tipo, clase: el.clase ?? null }, operacion: el.operacion, porDefecto: el.porDefecto });
       }
     }
   }
@@ -546,7 +546,7 @@ export function elementosDelTipo(
     for (const p of sheet.panels) {
       if (donde.pieza != null && p.panel.id !== donde.pieza) continue;
       for (const el of p.panel.elementos ?? []) {
-        if (el.tipo !== tipo) continue;
+        if (claseDe(el) !== tipo) continue;
         out.push({ panelId: p.panel.id, groupId: p.panel.groupId ?? null, elemento: el.id });
       }
     }
@@ -604,7 +604,10 @@ export function pluralDeTipo(tipo: string, n: number): string {
   const uno = n === 1;
   switch (tipo) {
     case "abertura":
+    case "vano":
       return uno ? "abertura" : "aberturas";
+    case "hueco":
+      return uno ? "hueco" : "huecos";
     case "ranura":
       return uno ? "ranura" : "ranuras";
     case "contorno":
@@ -644,18 +647,18 @@ export function agruparCambios(sheets: NestingSheet[], cambios: CambioDeOperacio
     for (const p of sh.panels) {
       const cuenta = new Map<string, number>();
       for (const el of p.panel.elementos ?? []) {
-        const n = (cuenta.get(el.tipo) ?? 0) + 1;
-        cuenta.set(el.tipo, n);
+        const n = (cuenta.get(claseDe(el)) ?? 0) + 1;
+        cuenta.set(claseDe(el), n);
         numero.set(`${p.panel.groupId}:${el.id}`, n);
       }
     }
   }
   const out = new Map<string, GrupoDeCambios>();
   for (const c of cambios) {
-    const k = `${c.grupo}:${c.elemento.tipo}:${c.operacion}`;
+    const k = `${c.grupo}:${claseDe(c.elemento)}:${c.operacion}`;
     let g = out.get(k);
     if (!g) {
-      g = { clave: k, pieza: c.pieza, grupo: c.grupo, tipo: c.elemento.tipo, operacion: c.operacion, porDefecto: c.porDefecto, lineas: [] };
+      g = { clave: k, pieza: c.pieza, grupo: c.grupo, tipo: claseDe(c.elemento), operacion: c.operacion, porDefecto: c.porDefecto, lineas: [] };
       out.set(k, g);
     }
     g.lineas.push({ ...c, numero: numero.get(`${c.grupo}:${c.elemento.id}`) ?? g.lineas.length + 1 });
