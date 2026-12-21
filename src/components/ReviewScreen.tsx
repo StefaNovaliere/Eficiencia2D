@@ -1,6 +1,7 @@
 "use client";
 
 import { nombreVisible } from "@/core/group-classifier";
+import HojaInferior from "@/components/HojaInferior";
 import { conOperacion } from "@/core/operaciones";
 import { fusionarCorrecciones, sinCorreccion } from "@/core/correcciones-borde";
 import { fusionarEdiciones, sinEdicion } from "@/core/ediciones-borde";
@@ -655,7 +656,7 @@ export default function ReviewScreen({
    * achica y arranca cerrado (el lienzo manda), y en vertical proponemos girar
    * el teléfono en vez de degradar el layout.
    */
-  const { compact, promptRotate } = useViewportKind();
+  const { compact, promptRotate, hoja } = useViewportKind();
   const esTactil = useEsTactil();
   const sidebar = useMemo(() => sidebarSizing(compact), [compact]);
   /** Sólo al PASAR a compacto: no pisa el toggle manual del usuario después. */
@@ -1685,6 +1686,15 @@ export default function ReviewScreen({
     setEncountersWallId(null);
     setSelectedJointIndex(null);
   }, [selectedMergeIndex, onRemoveMerge, displayMergeMembers]);
+
+  // Celular en vertical: tocar un componente abre su hoja abajo (el panel
+  // arranca cerrado y, si no, la selección no se veía en ningún lado).
+  const habiaSeleccion = useRef(false);
+  useEffect(() => {
+    const hay = selectedGroupIds.size > 0;
+    if (hoja && hay && !habiaSeleccion.current) setHideSidebar(false);
+    habiaSeleccion.current = hay;
+  }, [hoja, selectedGroupIds]);
 
   /** Atajo N / Command Palette: abrir panel de notas y enfocar el borrador. */
   const handleStartNote = useCallback(() => {
@@ -2988,19 +2998,8 @@ export default function ReviewScreen({
     return showWallWallHelp2 ? "Ocultar ayuda" : "¿Qué es esto?";
   }, [showWallWallHelp2]);
 
-  return (
-    <div className="fixed top-0 left-0 right-0 bottom-[var(--flow-bar-h,3.5rem)] z-50 bg-base-200/40 flex overflow-hidden">
-      <PanelGroup orientation="horizontal" id="review-screen-layout">
-        {!hideSidebar && (
-          <>
-            <Panel
-              defaultSize={sidebar.defaultSize}
-              minSize={sidebar.minSize}
-              maxSize={sidebar.maxSize}
-              className={`flex flex-col shrink-0 z-20 shadow-2xl shadow-base-content/5 bg-base-100 ${
-                compact ? "h-full" : "h-[42vh] md:h-full"
-              }`}
-            >
+  // El panel del componente: al costado o, en un celular en vertical, como hoja inferior.
+  const inspector = (
               <aside data-tour="inspector" className="relative w-full h-full flex flex-col border-t md:border-t-0 md:border-r border-base-300/40 e2d-cyber-panel">
           <div className="px-4 pt-4 pb-3 border-b border-base-300/30 shrink-0 bg-base-100/80 text-primary font-semibold tracking-widest">
             <StepIndicator current="review" variant="compact" />
@@ -4112,6 +4111,28 @@ export default function ReviewScreen({
           />
 
               </aside>
+  );
+
+  return (
+    <div
+      className={`fixed top-0 left-0 right-0 bottom-[var(--flow-bar-h,3.5rem)] z-50 bg-base-200/40 flex overflow-hidden ${
+        hoja ? "flex-col" : ""
+      }`}
+    >
+      {/* Con la hoja abierta el visor ocupa sólo lo de arriba: el modelo no queda debajo de la hoja. */}
+      <div className="flex min-h-0 min-w-0 flex-1">
+      <PanelGroup orientation="horizontal" id="review-screen-layout">
+        {!hideSidebar && !hoja && (
+          <>
+            <Panel
+              defaultSize={sidebar.defaultSize}
+              minSize={sidebar.minSize}
+              maxSize={sidebar.maxSize}
+              className={`flex flex-col shrink-0 z-20 shadow-2xl shadow-base-content/5 bg-base-100 ${
+                compact ? "h-full" : "h-[42vh] md:h-full"
+              }`}
+            >
+              {inspector}
             </Panel>
             <PanelResizeHandle className="w-2 mx-0 cursor-col-resize hover:bg-primary transition-colors divider divider-horizontal" />
           </>
@@ -4564,6 +4585,15 @@ export default function ReviewScreen({
           </div>
         </Panel>
       </PanelGroup>
+      </div>
+
+      {/* Celular en vertical: el panel del componente es una hoja abajo, de
+          altura acotada, que se cierra con el botón o deslizándola hacia abajo. */}
+      {hoja && !hideSidebar && (
+        <HojaInferior titulo="Componente" onCerrar={() => setHideSidebar(true)}>
+          {inspector}
+        </HojaInferior>
+      )}
 
       {/* Celular en vertical: el visor no da para trabajar así. Sugerimos girar
           (la barra de flujo queda debajo, accesible para volver). */}

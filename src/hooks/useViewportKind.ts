@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
+  inspectorComoHoja,
   isCompactViewport,
   shouldPromptRotate,
   type ViewportInfo,
@@ -12,9 +13,11 @@ export interface ViewportKind {
   compact: boolean;
   /** Celular táctil en vertical: conviene pedir que lo gire. */
   promptRotate: boolean;
+  /** Pantalla chica en vertical: el panel de un componente va como hoja inferior. */
+  hoja: boolean;
 }
 
-const SSR: ViewportKind = { compact: false, promptRotate: false };
+const SSR: ViewportKind = { compact: false, promptRotate: false, hoja: false };
 
 function read(): ViewportKind {
   const v: ViewportInfo = {
@@ -22,7 +25,7 @@ function read(): ViewportKind {
     height: window.innerHeight,
     coarsePointer: window.matchMedia?.("(pointer: coarse)").matches ?? false,
   };
-  return { compact: isCompactViewport(v), promptRotate: shouldPromptRotate(v) };
+  return { compact: isCompactViewport(v), promptRotate: shouldPromptRotate(v), hoja: inspectorComoHoja(v) };
 }
 
 /**
@@ -39,7 +42,7 @@ export function useViewportKind(): ViewportKind {
     const update = () => {
       setKind((prev) => {
         const next = read();
-        return prev.compact === next.compact && prev.promptRotate === next.promptRotate
+        return prev.compact === next.compact && prev.promptRotate === next.promptRotate && prev.hoja === next.hoja
           ? prev
           : next;
       });

@@ -49,6 +49,18 @@ export function shouldPromptRotate(v: ViewportInfo): boolean {
 }
 
 /**
+ * ¿El panel de un componente va como hoja inferior? En una pantalla chica en
+ * vertical, un panel lateral de 280 px deja el visor en una tira (~27 % del
+ * ancho): abajo, con altura acotada, el modelo se sigue viendo arriba.
+ */
+export function inspectorComoHoja(v: Pick<ViewportInfo, "width" | "height">): boolean {
+  return isCompactViewport(v) && isPortrait(v);
+}
+
+/** Alto de la hoja inferior, en fracción del alto disponible. */
+export const ALTO_HOJA_INSPECTOR = 0.5;
+
+/**
  * Medidas del panel lateral (en px) para `react-resizable-panels`.
  *
  * En compacto se achica: con el celular acostado (~844px) un panel de 350px
