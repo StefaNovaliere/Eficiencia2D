@@ -29,6 +29,17 @@ export function getLocalApiUrl(): string {
   );
 }
 
+/**
+ * Con `NEXT_PUBLIC_LOCAL_API_URL` definido (desarrollo, pruebas) TODO va a ese
+ * backend: nunca se cae al remoto. Antes, si el local tardaba más de 1,5 s en el
+ * control de salud (por ejemplo, ocupado calculando un modelo grande) o un pedido
+ * se cortaba, el navegador se pasaba a producción sin avisar.
+ */
+export function soloBackendLocal(): boolean {
+  const v = process.env.NEXT_PUBLIC_LOCAL_API_URL;
+  return typeof v === "string" && v.trim() !== "";
+}
+
 export function getRemoteApiUrl(): string {
   return normalizeBaseUrl(
     process.env.NEXT_PUBLIC_API_URL ?? DEFAULT_REMOTE,
@@ -57,6 +68,10 @@ export async function resolveApiBaseUrl(force = false): Promise<string> {
 
   resolvePromise = (async () => {
     const local = getLocalApiUrl();
+    if (soloBackendLocal()) {
+      cachedBaseUrl = local;
+      return local;
+    }
     const remote = getRemoteApiUrl();
 
     if (await isApiReachable(local)) {
@@ -128,6 +143,13 @@ export async function fetchWithApiFallback(
   try {
     return await fetchAtBase(baseUrl, path, requestInit);
   } catch (error) {
+    if (soloBackendLocal()) {
+      throw error instanceof TypeError
+        ? new Error(
+            "No se pudo conectar al servidor. Verificá que el backend esté en ejecución.",
+          )
+        : error;
+    }
     invalidateApiBaseUrl();
     baseUrl = await resolveApiBaseUrl(true);
 

@@ -325,18 +325,18 @@ function ToolsRibbon({
       <button
         type="button"
         onClick={onMerge}
-        disabled={!canMerge}
-        title={mergeTitle ?? (canMerge ? "Unir paredes seleccionadas (F)" : "Seleccioná 2 o más paredes para unir")}
-        className={`${RIB} ${canMerge ? RIB_OFF : "opacity-30 cursor-not-allowed"}`}
+        aria-disabled={!canMerge}
+        title={mergeTitle ?? (canMerge ? "Unir paredes seleccionadas (F)" : "Elegí dos o más paredes del mismo plano que se toquen")}
+        className={`${RIB} ${canMerge ? RIB_OFF : "opacity-40 cursor-help"}`}
       >
         <Link2 size={13} /> Unir <kbd className="kbd kbd-xs">F</kbd>
       </button>
       <button
         type="button"
         onClick={onSplit}
-        disabled={!canSplit}
-        title={splitTitle ?? (canSplit ? "Dividir fusión (D)" : "Seleccioná un componente fusionado para dividir")}
-        className={`${RIB} ${canSplit ? RIB_OFF : "opacity-30 cursor-not-allowed"}`}
+        aria-disabled={!canSplit}
+        title={splitTitle ?? (canSplit ? "Dividir fusión (D)" : "Elegí una pieza que hayas formado con Unir")}
+        className={`${RIB} ${canSplit ? RIB_OFF : "opacity-40 cursor-help"}`}
       >
         <SquareSplitHorizontal size={13} /> Dividir <kbd className="kbd kbd-xs">D</kbd>
       </button>
@@ -859,8 +859,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           ref={ribbonRef}
           data-tour="toolbar-ribbon"
           onScroll={medirDesliza}
-          className="relative flex items-center gap-x-0.5 px-2 py-1.5 rounded-2xl bg-base-100/95 backdrop-blur-xl border border-base-300/45 shadow-lg shadow-base-content/8 overflow-x-auto"
-          style={{ scrollbarWidth: "none" }}
+          className="relative flex flex-wrap items-center gap-x-0.5 gap-y-1 px-2 py-1.5 rounded-2xl bg-base-100/95 backdrop-blur-xl border border-base-300/45 shadow-lg shadow-base-content/8 max-h-[45vh] overflow-y-auto"
         >
 
           {openList.map((id, idx) => {

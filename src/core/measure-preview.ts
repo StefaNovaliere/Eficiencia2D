@@ -36,6 +36,14 @@ function panel2DTo3D(
   };
 }
 
+/** Medio largo (m, en el modelo) de la cruz que marca el primer punto. */
+export const MEASURE_POINT_CROSS_M = 0.15;
+
+/** La medida todavía es un punto (primer toque, sin segundo punto ni arrastre). */
+export function esSoloPrimerPunto(m: Pick<MeasureDragState, "u0" | "v0" | "u1" | "v1">): boolean {
+  return Math.hypot(m.u1 - m.u0, m.v1 - m.v0) < 0.02;
+}
+
 function measureRing(state: MeasureDragState): { x: number; y: number }[] {
   const resolved = resolveMeasureDrag(state);
   if (state.kind === "line") {
@@ -66,7 +74,7 @@ function measureLabelUV(state: MeasureDragState): { u: number; v: number } {
     const du = resolved.u1 - resolved.u0;
     const dv = resolved.v1 - resolved.v0;
     const len = Math.hypot(du, dv);
-    if (len < 0.02) return { u: mu, v: mv };
+    if (len < 0.02) return { u: mu, v: mv + 0.3 };
     const offset = 0.14;
     return { u: mu + (-dv / len) * offset, v: mv + (du / len) * offset };
   }
@@ -119,6 +127,22 @@ function segmentsForMeasure(
       z: w.z + normal.z * bias * sign,
     };
   };
+
+  // Sólo el primer punto (todavía sin largo): una cruz para que se vea dónde quedó.
+  if (esSoloPrimerPunto(measure)) {
+    const { u0, v0 } = measure;
+    const r = MEASURE_POINT_CROSS_M;
+    const brazos: [{ x: number; y: number }, { x: number; y: number }][] = [
+      [{ x: u0 - r, y: v0 }, { x: u0 + r, y: v0 }],
+      [{ x: u0, y: v0 - r }, { x: u0, y: v0 + r }],
+    ];
+    for (const [a, b] of brazos) {
+      for (const sign of [1, -1] as const) {
+        segments.push({ groupId: measure.groupId, normal, a: to3(a, sign), b: to3(b, sign) });
+      }
+    }
+    return segments;
+  }
 
   if (measure.kind === "line") {
     for (const sign of [1, -1] as const) {
@@ -180,7 +204,7 @@ function placementForMeasure(
       y: pos.y + normal.y * lift,
       z: pos.z + normal.z * lift,
     },
-    label: measurePinnedLabel(measure, labelOptions),
+    label: isDraft && esSoloPrimerPunto(measure) ? "1.er punto" : measurePinnedLabel(measure, labelOptions),
     isDraft,
   };
 }

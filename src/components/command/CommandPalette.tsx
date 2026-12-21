@@ -130,7 +130,7 @@ export default function CommandPalette() {
                   onClick={() => runCommand(i)}
                 >
                   <span className="flex items-center gap-2 min-w-0">
-                    <span className="text-[10px] uppercase tracking-wider text-base-content/35 w-16 shrink-0">
+                    <span className="text-[10px] uppercase tracking-wider text-base-content/35 w-24 shrink-0 truncate">
                       {cmd.group}
                     </span>
                     <span className="truncate">{cmd.title}</span>

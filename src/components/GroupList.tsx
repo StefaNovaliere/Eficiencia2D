@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Eye, EyeOff, Layers, StickyNote } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, Layers, StickyNote, Waves } from "lucide-react";
 import type { FaceCategory, GeometryGroup } from "@/core/group-classifier";
 
 const CATEGORY_COLORS: Record<FaceCategory, string> = {
@@ -37,6 +37,13 @@ export interface GroupListProps {
   onOpenContextMenu?: (detail: { clientX: number; clientY: number; groupId: number }) => void;
   /** Conteo de notas por group_id padre. */
   noteCountByGroupId?: Map<number, number>;
+  /** Piezas con un curvado (kerf / auxético) aplicado: se marcan en la lista. */
+  curvedGroupIds?: Set<number>;
+  /**
+   * Con una pieza elegida, la lista abierta no pasa del 40 % del alto: antes se
+   * repartía mitad y mitad con el panel de la pieza y tapaba Uniones y Refuerzos.
+   */
+  limitHeight?: boolean;
 }
 
 export default function GroupList({
@@ -55,6 +62,8 @@ export default function GroupList({
   onChangeCategory,
   onOpenContextMenu,
   noteCountByGroupId,
+  curvedGroupIds,
+  limitHeight = false,
 }: GroupListProps) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const listRef = useRef<HTMLDivElement>(null);
@@ -103,7 +112,9 @@ export default function GroupList({
 
   return (
     <div
-      className={`flex flex-col min-h-0 relative z-10 ${collapsed ? "shrink-0" : "flex-1"}`}
+      className={`flex flex-col min-h-0 relative z-10 ${
+        collapsed ? "shrink-0" : limitHeight ? "flex-1 max-h-[40%]" : "flex-1"
+      }`}
       ref={listRef}
     >
       <div className="flex items-center gap-2 px-3 py-2 shrink-0 border-b border-base-300/30 bg-base-100/60">
@@ -226,6 +237,15 @@ export default function GroupList({
                     >
                       <StickyNote size={10} strokeWidth={2} />
                       {notesCount}
+                    </span>
+                  )}
+                  {curvedGroupIds?.has(group.id) && (
+                    <span
+                      className="inline-flex items-center gap-0.5 shrink-0 px-1 py-0.5 rounded-md text-[10px] font-medium border border-info/40 bg-info/10 text-info"
+                      title="Tiene curvado (ranuras de kerf o patrón auxético) aplicado"
+                    >
+                      <Waves size={10} strokeWidth={2} />
+                      Curvado
                     </span>
                   )}
                 </div>

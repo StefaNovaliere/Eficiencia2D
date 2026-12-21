@@ -21,6 +21,7 @@ import {
 import type { PanelProjection } from "@/core/cut-preview";
 import type { ModelViewerHandle } from "@/components/ModelViewer";
 import CutPrecisionPanel from "@/components/CutPrecisionPanel";
+import { corteCentradoEn, describirCortePendiente, puntoDentroDelCorte } from "@/core/corte-pendiente";
 
 /** Cached panel plane — used for O(1) ray-plane intersections during drag. */
 interface PlaneCache {
@@ -53,11 +54,13 @@ interface CutToolOverlayProps {
   onCommitCut: (cut: UserCut) => void;
   /** Called once on pointer-up: moved cut. */
   onCommitMove: (cut: UserCut) => void;
+  /** Avisa si hay un corte en vista previa esperando "Aplicar" (para la ayuda). */
+  onPendingChange?: (pending: boolean) => void;
 }
 
 const DEFAULT_PRECISION: CutPrecisionSpec = {
-  widthM: 2,
-  heightM: 2,
+  widthM: 1,
+  heightM: 1,
   horizontalEdge: "left",
   verticalEdge: "top",
   offsetHorizontalM: 0.5,
@@ -105,8 +108,18 @@ export default function CutToolOverlay({
   onMovingCutId,
   onCommitCut,
   onCommitMove,
+  onPendingChange,
 }: CutToolOverlayProps) {
   const dragRef = useRef<{ active: boolean; mode: DragMode } | null>(null);
+  /**
+   * Corte en VISTA PREVIA (todavía no está en el modelo). Lo arma un clic, un
+   * arrastre o las medidas del panel; lo aplica "Aplicar el corte" o un segundo
+   * clic adentro del recuadro; Esc o "Descartar" lo sacan.
+   */
+  const [pendingCut, setPendingCutState] = useState<UserCut | null>(null);
+  const pendingRef = useRef<UserCut | null>(null);
+  /** Apretón sobre el corte pendiente: si se suelta sin mover, se aplica. */
+  const applyTapRef = useRef<{ x: number; y: number } | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
 
   const rafRef = useRef<number | null>(null);
@@ -222,8 +235,51 @@ export default function CutToolOverlay({
     [onDraftChange],
   );
 
+  const setPendingCut = useCallback(
+    (cut: UserCut | null) => {
+      const had = pendingRef.current != null;
+      pendingRef.current = cut;
+      setPendingCutState(cut);
+      if (cut) scheduleDraft(userCutToDraft(cut));
+      if (had !== (cut != null)) onPendingChange?.(cut != null);
+    },
+    [scheduleDraft, onPendingChange],
+  );
+
+  const applyPending = useCallback(() => {
+    const cut = pendingRef.current;
+    if (!cut) return;
+    setPendingCut(null);
+    scheduleDraft(null);
+    onCommitCut(cut);
+    onSelectedCutIdChange(null);
+  }, [setPendingCut, scheduleDraft, onCommitCut, onSelectedCutIdChange]);
+
+  const discardPending = useCallback(() => {
+    if (!pendingRef.current) return;
+    setPendingCut(null);
+    scheduleDraft(null);
+  }, [setPendingCut, scheduleDraft]);
+
+  // Esc con un corte en vista previa: lo descarta (sin salir de la herramienta).
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !pendingRef.current) return;
+      e.stopImmediatePropagation();
+      discardPending();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [active, discardPending]);
+
   useEffect(() => {
     if (!active) {
+      if (pendingRef.current) {
+        pendingRef.current = null;
+        setPendingCutState(null);
+        onPendingChange?.(false);
+      }
       if (rafRef.current != null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -312,6 +368,10 @@ export default function CutToolOverlay({
    * Like previewCutFromSpec but commits permanently — reuses the same cut id
    * so repeated panel edits update the same cut in place (no "Aceptar" needed).
    */
+  /**
+   * Medidas del panel sobre la pared elegida: arman (o actualizan) el corte en
+   * VISTA PREVIA. Antes lo agregaban al modelo de una, sin "Aplicar".
+   */
   const autoCommitFromSpec = useCallback(
     (groupId: number, spec: CutPrecisionSpec) => {
       const ps = viewerRef.current?.getPanelSize(groupId);
@@ -322,36 +382,23 @@ export default function CutToolOverlay({
       }
       const coords = cutCoordsFromPrecision(spec, ps.widthM, ps.heightM);
       const plane = lastPlaneRef.current;
-
-      if (editingCutIdRef.current) {
-        const existing = userCuts.find((c) => c.id === editingCutIdRef.current);
-        if (existing) {
-          onCommitMove({ ...existing, ...coords });
-          scheduleDraft(null);
-          return;
-        }
-        editingCutIdRef.current = null;
-      }
-
-      const newCut: UserCut = {
-        id: createUserCutId(),
+      const prev = pendingRef.current?.groupId === groupId ? pendingRef.current : null;
+      setPendingCut({
+        id: prev?.id ?? createUserCutId(),
         groupId,
         kind: shapeKind,
         ...coords,
         ...(plane
           ? { surfaceNormal: plane.surfaceNormal, surfaceOffset: plane.surfaceOffset }
           : {}),
-      };
-      editingCutIdRef.current = newCut.id;
-      onCommitCut(newCut);
-      scheduleDraft(null);
+      });
     },
-    [viewerRef, shapeKind, userCuts, onCommitCut, onCommitMove, previewCutFromSpec, scheduleDraft],
+    [viewerRef, shapeKind, previewCutFromSpec, setPendingCut],
   );
 
   useEffect(() => {
     if (!active || !supportsPrecision(shapeKind) || isDragging || !precisionPanelOpen) return;
-    if (selectedCutId) return;
+    if (selectedCutId || pendingCut) return;
     const gid = activeGroupRef.current ?? targetGroupId;
     if (gid == null) return;
     previewCutFromSpec(gid, precision);
@@ -361,6 +408,7 @@ export default function CutToolOverlay({
     isDragging,
     precisionPanelOpen,
     selectedCutId,
+    pendingCut,
     targetGroupId,
     precision,
     previewCutFromSpec,
@@ -438,6 +486,26 @@ export default function CutToolOverlay({
         next.offsetVerticalM === precision.offsetVerticalM &&
         (next.horizontalEdge !== precision.horizontalEdge ||
           next.verticalEdge !== precision.verticalEdge);
+
+      // Hay un corte en vista previa: las medidas lo ajustan (no se aplica).
+      const pend = pendingRef.current;
+      if (pend && !dragRef.current?.active && pend.kind !== "line") {
+        const ps = viewerRef.current?.getPanelSize(pend.groupId);
+        if (ps) {
+          if (edgesOnly) {
+            setPrecision(
+              getCutPrecisionSpec(pend, ps.widthM, ps.heightM, {
+                horizontalEdge: next.horizontalEdge,
+                verticalEdge: next.verticalEdge,
+              }),
+            );
+            return;
+          }
+          setPrecision(next);
+          setPendingCut({ ...pend, ...cutCoordsFromPrecision(next, ps.widthM, ps.heightM) });
+          return;
+        }
+      }
 
       // Cambiar solo el borde de referencia: re-lee offsets, no mueve el corte.
       if (edgesOnly) {
@@ -545,6 +613,7 @@ export default function CutToolOverlay({
       isDragging,
       previewCutFromSpec,
       autoCommitFromSpec,
+      setPendingCut,
     ],
   );
 
@@ -601,6 +670,15 @@ export default function CutToolOverlay({
 
       const hit = viewerRef.current?.raycastPanelFull(e.clientX, e.clientY);
       if (!hit) return;
+
+      // Segundo clic adentro del corte en vista previa: se aplica al soltar.
+      const pend = pendingRef.current;
+      if (pend && puntoDentroDelCorte(pend, hit.groupId, hit.u, hit.v)) {
+        applyTapRef.current = { x: e.clientX, y: e.clientY };
+        return;
+      }
+      // Clic en otro lado: la vista previa anterior se reemplaza por la nueva.
+      if (pend) setPendingCut(null);
 
       const plane: PlaneCache = {
         scenePoint: hit.scenePoint,
@@ -695,6 +773,7 @@ export default function CutToolOverlay({
       snapActive,
       snapDraft,
       altHeld,
+      setPendingCut,
     ],
   );
 
@@ -866,6 +945,12 @@ export default function CutToolOverlay({
 
   const handlePointerUp = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      const tapStart = applyTapRef.current;
+      if (tapStart) {
+        applyTapRef.current = null;
+        if (Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 8) applyPending();
+        return;
+      }
       if (!dragRef.current?.active) return;
       const mode = dragRef.current.mode;
       dragRef.current.active = false;
@@ -898,9 +983,11 @@ export default function CutToolOverlay({
       const snapped = snapDraft({ ...committedDraft, shiftKey: e.shiftKey });
       const resolved = resolveCutDrag({ ...snapped, shiftKey: e.shiftKey });
 
-      // Click casi sin arrastre → colocar con las medidas del panel de precisión.
+      // Clic casi sin arrastre → VISTA PREVIA con las medidas del panel, centrada
+      // donde se hizo clic. Se aplica con "Aplicar el corte" o un segundo clic.
       if (minSize(shapeKind, resolved) < MIN_COMMIT_SIZE_M) {
         if (supportsPrecision(shapeKind) && snapped.surfaceNormal != null) {
+          const ps = viewerRef.current?.getPanelSize(snapped.groupId);
           const placed = placeCutFromSpec(
             snapped.groupId,
             {
@@ -909,11 +996,22 @@ export default function CutToolOverlay({
             },
             precision,
           );
-          if (placed) {
-            onCommitCut(placed);
+          if (placed && ps) {
+            const centered: UserCut = {
+              ...placed,
+              ...corteCentradoEn(
+                committedDraft.u0,
+                committedDraft.v0,
+                precision.widthM,
+                precision.heightM,
+                ps.widthM,
+                ps.heightM,
+              ),
+            };
             onSelectedCutIdChange(null);
             setPrecisionPanelOpen(true);
-            previewCutFromSpec(placed.groupId, precision);
+            setPendingCut(centered);
+            syncPrecisionFromCut(centered, centered.groupId);
           }
         }
         return;
@@ -927,10 +1025,11 @@ export default function CutToolOverlay({
         surfaceNormal: snapped.surfaceNormal,
         surfaceOffset: snapped.surfaceOffset,
       };
-      onCommitCut(cut);
+      // Arrastre terminado: queda en VISTA PREVIA con sus medidas en el panel.
       onSelectedCutIdChange(null);
       setPrecisionPanelOpen(true);
-      previewCutFromSpec(cut.groupId, precision);
+      setPendingCut(cut);
+      if (supportsPrecision(shapeKind)) syncPrecisionFromCut(cut, cut.groupId);
     },
     [
       shapeKind,
@@ -944,6 +1043,9 @@ export default function CutToolOverlay({
       precision,
       syncPrecisionFromCut,
       previewCutFromSpec,
+      setPendingCut,
+      applyPending,
+      viewerRef,
     ],
   );
 
@@ -1044,7 +1146,28 @@ export default function CutToolOverlay({
           spec={precision}
           liveFromDrag={isDragging}
           onChange={handlePrecisionChange}
+          pendingLabel={pendingCut ? describirCortePendiente(pendingCut) : null}
+          onApply={applyPending}
+          onDiscard={discardPending}
         />
+      )}
+      {!showPrecision && pendingCut && (
+        <div
+          data-viewer-chrome
+          className="absolute bottom-3 right-3 z-30 w-[min(100%-1.5rem,19rem)] rounded-xl border border-warning/50 bg-base-100/95 shadow-xl backdrop-blur-sm p-3 space-y-2 pointer-events-auto"
+        >
+          <p className="text-xs font-semibold text-warning">
+            Vista previa: {describirCortePendiente(pendingCut)}
+          </p>
+          <div className="flex gap-2">
+            <button type="button" className="btn btn-xs btn-primary" onClick={applyPending}>
+              Aplicar el corte
+            </button>
+            <button type="button" className="btn btn-xs btn-ghost" onClick={discardPending}>
+              Descartar
+            </button>
+          </div>
+        </div>
       )}
     </>
   );

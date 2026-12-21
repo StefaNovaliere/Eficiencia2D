@@ -72,15 +72,19 @@ export default function GroupNotesPanel({
     [notes, selectedComponentId, selectedCutId],
   );
 
-  const sortedAll = useMemo(
-    () =>
-      [...notes].sort((a, b) => {
+  // Las notas de la pieza elegida ya se ven arriba: abajo van sólo las de las
+  // otras piezas (antes la misma nota aparecía dos veces).
+  const sortedAll = useMemo(() => {
+    const arriba = new Set(selectedNotes.map((n) => n.id));
+    return notes
+      .filter((n) => !arriba.has(n.id))
+      .sort((a, b) => {
         const ta = a.updatedAt ?? a.createdAt ?? "";
         const tb = b.updatedAt ?? b.createdAt ?? "";
         return tb.localeCompare(ta);
-      }),
-    [notes],
-  );
+      });
+  }, [notes, selectedNotes]);
+  const otrasTitulo = selectedComponentId != null ? "Notas de otras piezas" : "Todas las notas";
 
   const contextTitle = isCutContext
     ? `Notas · Corte · ${selectedCutLabel ?? selectedCutId}`
@@ -298,7 +302,7 @@ export default function GroupNotesPanel({
         >
           <StickyNote size={12} className="text-base-content/40 shrink-0" />
           <p className="text-[11px] font-semibold uppercase tracking-widest text-base-content/45 flex-1">
-            Todas las notas · {notes.length}
+            {otrasTitulo} · {sortedAll.length}
           </p>
           <span className="text-[10px] text-base-content/40">
             {showAll ? "Ocultar" : "Ver"}
@@ -306,10 +310,11 @@ export default function GroupNotesPanel({
         </button>
 
         {showAll &&
-          (notes.length === 0 ? (
+          (sortedAll.length === 0 ? (
             <p className="text-[11px] text-base-content/45 px-1 leading-relaxed">
-              Todavía no hay notas. Seleccioná un componente (o un corte) y
-              agregá una.
+              {notes.length === 0
+                ? "Todavía no hay notas. Seleccioná un componente (o un corte) y agregá una."
+                : "No hay notas en otras piezas."}
             </p>
           ) : (
             <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-0.5">
