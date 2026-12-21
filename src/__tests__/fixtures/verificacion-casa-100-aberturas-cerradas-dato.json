@@ -1,0 +1,47 @@
+{
+ "None": {
+  "aberturas_cerradas": null,
+  "warnings": [
+   "8 superficie(s) vertical(es) son el canto de una losa (caben enteras dentro de su espesor) y no se cortan como pieza: ese canto lo da la placa de la losa. Si alguna es una pieza real, reclasificala a mano.",
+   "6 elemento(s) dentro de vanos (vidrios, carpinterías, hojas de puerta) no se cortan en MDF: el vano sale abierto y esos elementos van en el archivo de ACETATO (para cortarlos en MDF con su muro, elegí cerrar las aberturas). Pared Vertical - Sur #2; Pared Vertical - Norte #2; Pared Vertical - Norte #3; Pared Vertical - Este #11…",
+   "A escala 1:100 la placa de 3 mm ocupa 30 cm de edificio: 28 superficie(s) paralela(s) que en el modelo están más cerca que eso se cortan como UNA sola pieza con su vecina (no hay lugar físico para dos). Pared Vertical - Norte #2 absorbe Pared Vertical - Sur #111; Pared Vertical - Este #12 absorbe Pared Vertical - Oeste #131; Pared Vertical - Sur #2 absorbe Pared Vertical - Norte #105; Pared Vertical - Norte #3 absorbe Pared Vertical - Sur #112…"
+  ]
+ },
+ "False": {
+  "aberturas_cerradas": {
+   "total": 12,
+   "vanos_abiertos": false,
+   "por_causa": {
+    "se_pidio_cerrar": 12
+   },
+   "muros": [
+    {
+     "grupo": 109,
+     "nombre": "Pared Vertical - Sur #109",
+     "cantidad": 4
+    },
+    {
+     "grupo": 126,
+     "nombre": "Pared Vertical - Oeste #126",
+     "cantidad": 4
+    },
+    {
+     "grupo": 103,
+     "nombre": "Pared Vertical - Norte #103",
+     "cantidad": 2
+    },
+    {
+     "grupo": 117,
+     "nombre": "Pared Vertical - Este #117",
+     "cantidad": 2
+    }
+   ],
+   "texto": "12 abertura(s) salen CERRADAS: el modelo tiene algo dentro del vano (vidrios, carpinterías, paños) y, como se pidió cerrar las aberturas, eso se corta con el muro en la misma placa. Para que salgan abiertas, sacá esa opción, descartá esos elementos en el visor o quitalos del modelo. Pared Vertical - Sur #109: 4; Pared Vertical - Oeste #126: 4; Pared Vertical - Norte #103: 2; Pared Vertical - Este #117: 2"
+  },
+  "warnings": [
+   "8 superficie(s) vertical(es) son el canto de una losa (caben enteras dentro de su espesor) y no se cortan como pieza: ese canto lo da la placa de la losa. Si alguna es una pieza real, reclasificala a mano.",
+   "12 abertura(s) salen CERRADAS: el modelo tiene algo dentro del vano (vidrios, carpinterías, paños) y, como se pidió cerrar las aberturas, eso se corta con el muro en la misma placa. Para que salgan abiertas, sacá esa opción, descartá esos elementos en el visor o quitalos del modelo. Pared Vertical - Sur #109: 4; Pared Vertical - Oeste #126: 4; Pared Vertical - Norte #103: 2; Pared Vertical - Este #117: 2",
+   "A escala 1:100 la placa de 3 mm ocupa 30 cm de edificio: 34 superficie(s) paralela(s) que en el modelo están más cerca que eso se cortan como UNA sola pieza con su vecina (no hay lugar físico para dos). Pared Vertical - Norte #103 absorbe Pared Vertical - Sur #2, Descartado Vertical - Norte #34, Descartado Vertical - Norte #35, Descartado Vertical - Norte #36, Descartado Vertical - Norte #37, Pared Vertical - Norte #105; Pared Vertical - Este #117 absorbe Pared Vertical - Oeste #11, Descartado Vertical - Este #64, Descartado Vertical - Este #115, Descartado Vertical - Este #116, Pared Vertical - Este #121; Pared Vertical - Sur #109 absorbe Pared Vertical - Norte #2, Pared Vertical - Norte #3, Descartado Vertical - Sur #44, Descartado Vertical - Sur #45, Descartado Vertical - Sur #46, Pared Vertical - Sur #111, Pared Vertical - Sur #112; Pared Vertical - Oeste #126 absorbe Pared Vertical - Este #11, Pared Vertical - Este #12, Descartado Vertical - Oeste #59, Descartado Vertical - Oeste #124, Descartado Vertical - Oeste #125, Pared Vertical - Oeste #130, Pared Vertical - Oeste #131…"
+  ]
+ }
+}

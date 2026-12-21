@@ -24,6 +24,14 @@ import {
   type CorreccionInformada,
   type UnionTrasCorreccion,
 } from "./correcciones-borde";
+import {
+  parseEdiciones,
+  parseEdicionesInformadas,
+  parseMoverBorde,
+  type EdicionDeBorde,
+  type EdicionInformada,
+  type MoverBorde,
+} from "./ediciones-borde";
 import type { Vec2, Vec3 } from "./types";
 
 export type EstadoVerificacion = "ok" | "revisar" | "no_arma";
@@ -89,6 +97,8 @@ export interface AplicarAccion {
   operaciones?: OperacionesProyecto;
   /** §7.4, acciones `*_borde`: se fusiona por par `(grupo, contra)`. */
   correcciones_de_borde?: CorreccionDeBorde[];
+  /** §7.5, sugerencia `mover_borde` o edición a mano: se fusiona por borde. */
+  ediciones_de_borde?: EdicionDeBorde[];
 }
 
 export interface DecisionPorPar {
@@ -113,6 +123,8 @@ export interface AccionProblema {
   correcciones?: CambioDeBorde[];
   /** Cómo queda la unión con la acción aplicada. */
   resultado?: UnionTrasCorreccion | null;
+  /** §7.5, `mover_borde`: cómo está la unión ahora. */
+  antes?: UnionTrasCorreccion | null;
   /** Mostrar antes de aceptar (agrega material que el modelo no tiene). */
   aviso?: string | null;
   /** El backend la simuló: arregla de verdad. */
@@ -175,6 +187,8 @@ export interface ProblemaVerificacion {
   operacion: string | null;
   /** §2.10: el aviso del modelo que explica este problema. */
   avisoDelModelo: number | null;
+  /** §7.5: movimientos de borde comprobados. Vacía si no hay. */
+  moverBorde: MoverBorde[];
 }
 
 /** Una placa en el dibujo 2D de un nudo. Coordenadas `[a, b]` en metros de edificio. */
@@ -240,6 +254,8 @@ export interface NudoVerificacion {
   detalle: DetalleNudo | null;
   /** §2.10: el aviso del modelo que explica este nudo (su `id`). */
   avisoDelModelo: number | null;
+  /** §7.5: movimientos de borde comprobados. Vacía si no hay. */
+  moverBorde: MoverBorde[];
 }
 
 export interface UnionVerificacion {
@@ -269,6 +285,8 @@ export interface UnionVerificacion {
    * `pieza_b`. `null` si está bien, es una terminación o el backend no lo manda.
    */
   enPlancha: EnPlanchaPieza[] | null;
+  /** §7.5: movimientos de borde comprobados. Vacía si no hay. */
+  moverBorde: MoverBorde[];
 }
 
 /** `borde` (contorno o vano), `ranura` (encastre) o `cara` (no es un corte: donde llega la otra pieza). */
@@ -313,6 +331,8 @@ export interface PiezaVerificacion {
   estadoUniones: EstadoPieza | null;
   /** Ids en `uniones` de las que tienen problema. Vacío en backends anteriores. */
   unionesConProblema: number[];
+  /** §7.5: tiene algún borde corrido a mano (aplicado o no). */
+  editadaAMano: boolean;
 }
 
 /**
@@ -357,6 +377,9 @@ export interface ResumenVerificacion {
   contornosSinCortar: number;
   /** §7.4: correcciones de borde que se aplicaron. */
   correccionesDeBorde: number;
+  /** §7.5: ediciones a mano del estado, y cuántas no se aplicaron. */
+  edicionesDeBorde: number;
+  edicionesDeBordeSinAplicar: number;
   /** §2.10: avisos del modelo, y cuántos impiden armar. */
   avisosDelModelo: number;
   avisosDelModeloImpiden: number;
@@ -396,7 +419,9 @@ export type TipoFaltante =
   | "superficie_curva"
   | "superficie_descartada"
   /** §6.7: una franja entre dos piezas del mismo plano que ninguna llena (una ranura abierta). */
-  | "franja_sin_cortar";
+  | "franja_sin_cortar"
+  /** §7.5: lo que una edición a mano saca del modelo sin que otra pieza lo cubra. */
+  | "recorte_a_mano";
 
 /**
  * Algo del modelo que ninguna pieza reproduce (§2.7). Compara las piezas con
@@ -518,6 +543,8 @@ export interface Verificacion {
   avisosDelModeloTexto: string | null;
   /** §7.4: una entrada por corrección de borde del estado. */
   correccionesDeBorde: CorreccionInformada[];
+  /** §7.5: una entrada por edición a mano del estado, con su estado. */
+  edicionesDeBorde: EdicionInformada[];
   version: number;
   escala: number;
   espesorPlacaMm: number;
@@ -605,7 +632,10 @@ export function peorEstadoPieza(a: EstadoPieza, b: EstadoPieza): EstadoPieza {
 }
 
 function tipoFaltante(v: unknown): TipoFaltante {
-  return v === "superficie_curva" || v === "superficie_descartada" || v === "franja_sin_cortar"
+  return v === "superficie_curva" ||
+    v === "superficie_descartada" ||
+    v === "franja_sin_cortar" ||
+    v === "recorte_a_mano"
     ? v
     : "pieza_incompleta";
 }
@@ -794,6 +824,7 @@ function problema(p: Rec, i: number): ProblemaVerificacion {
     elemento: p.elemento == null ? null : str(p.elemento),
     operacion: p.operacion == null ? null : str(p.operacion),
     avisoDelModelo: idAviso(p.aviso_del_modelo),
+    moverBorde: parseMoverBorde(p.mover_borde),
   };
 }
 
@@ -819,6 +850,8 @@ function aplicar(v: unknown): AplicarAccion | null {
   if (ops && Object.keys(ops).length > 0) out.operaciones = ops;
   const bordes = parseCorrecciones(o.correcciones_de_borde);
   if (bordes.length > 0) out.correcciones_de_borde = bordes;
+  const ediciones = parseEdiciones(o.ediciones_de_borde);
+  if (ediciones.length > 0) out.ediciones_de_borde = ediciones;
   const caras = rec(o.caras);
   if (caras) {
     const validas = Object.entries(caras).filter(
@@ -852,6 +885,35 @@ export function fusionarCaras(
  * abiertas, van en acetato y no tienen pieza de MDF. `undefined` si no vino:
  * backend anterior.
  */
+/**
+ * §7.6: las aberturas que salen cerradas (el aviso de §0.4, como dato). `null`
+ * si no hay ninguna; `undefined` en backends anteriores (se cae al texto).
+ */
+export interface AberturasCerradas {
+  total: number;
+  vanosAbiertos: boolean;
+  /** `dentro_del_muro`, `reclasificado`, `se_pidio_cerrar`. */
+  porCausa: Record<string, number>;
+  muros: Array<{ grupo: number; nombre: string; cantidad: number }>;
+  texto: string;
+}
+
+export function parseAberturasCerradas(raw: unknown): AberturasCerradas | null | undefined {
+  if (raw === undefined) return undefined;
+  const o = rec(raw);
+  if (!o) return null;
+  return {
+    total: num(o.total),
+    vanosAbiertos: o.vanos_abiertos !== false,
+    porCausa: Object.fromEntries(Object.entries(rec(o.por_causa) ?? {}).map(([k, n]) => [k, num(n)])),
+    muros: (Array.isArray(o.muros) ? o.muros : [])
+      .map(rec)
+      .filter((m): m is Rec => m !== null)
+      .map((m) => ({ grupo: num(m.grupo, NaN), nombre: str(m.nombre), cantidad: num(m.cantidad) })),
+    texto: str(o.texto),
+  };
+}
+
 export function parseAcetato(raw: unknown): number[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   return raw.map((x) => Number(x)).filter((n) => Number.isInteger(n));
@@ -883,6 +945,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       estadoPropio: p.estado_propio == null ? null : estado(p.estado_propio),
       estadoUniones: p.estado_uniones == null ? null : estadoPieza(p.estado_uniones),
       unionesConProblema: numeros(p.uniones_con_problema),
+      editadaAMano: rec(p.editada_a_mano) !== null,
     });
   }
 
@@ -910,6 +973,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     acciones: acciones(n.acciones),
     detalle: detalle(n.detalle),
     avisoDelModelo: idAviso(n.aviso_del_modelo),
+    moverBorde: parseMoverBorde(n.mover_borde),
   }));
 
   const huecos: HuecoVerificacion[] = lista(o.huecos).map((h, i) => ({
@@ -961,6 +1025,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
   }));
 
   const correccionesDeBorde = parseCorreccionesInformadas(o.correcciones_de_borde);
+  const edicionesDeBorde = parseEdicionesInformadas(o.ediciones_de_borde);
   const sinMedir: SinMedir[] = lista(o.sin_medir)
     .map((x) => ({ parte: str(x.parte), texto: str(x.texto) }))
     .filter((x) => x.parte || x.texto);
@@ -1032,6 +1097,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       nudo: u.nudo == null || !Number.isFinite(Number(u.nudo)) ? null : Number(u.nudo),
       zonas: zonas(u.zonas),
       enPlancha: enPlancha(u.en_plancha),
+      moverBorde: parseMoverBorde(u.mover_borde),
     });
   }
 
@@ -1086,6 +1152,11 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
         r.correcciones_de_borde,
         correccionesDeBorde.filter((c) => c.aplicada).length,
       ),
+      edicionesDeBorde: num(r.ediciones_de_borde, edicionesDeBorde.length),
+      edicionesDeBordeSinAplicar: num(
+        r.ediciones_de_borde_sin_aplicar,
+        edicionesDeBorde.filter((e) => e.estado !== "aplicada").length,
+      ),
       avisosDelModelo: num(r.avisos_del_modelo, avisosDelModelo.length),
       sinMedir: num(r.sin_medir, sinMedir.length),
       avisosDelModeloImpiden: num(
@@ -1103,6 +1174,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     faltantes,
     noSeCortan,
     correccionesDeBorde,
+    edicionesDeBorde,
     avisosDelModelo,
     avisosDelModeloTexto: o.avisos_del_modelo_texto == null ? null : str(o.avisos_del_modelo_texto),
     inventado,
@@ -1568,4 +1640,38 @@ export function erroresEnPlancha(v: Verificacion | null | undefined): Map<number
     }
   }
   return out;
+}
+
+/**
+ * §7.5: las sugerencias `mover_borde` de un nudo o un problema (y de sus
+ * uniones), como acciones con `aplicar.ediciones_de_borde`: pasan por el mismo
+ * botón, el mismo "Recalculando…" y el mismo Deshacer. No son acciones de §3
+ * (no tienen efecto previsto) y van después de las del backend.
+ */
+export function accionesDeMoverBorde(
+  v: Verificacion,
+  lugar: { moverBorde: MoverBorde[]; uniones: number[] },
+): AccionProblema[] {
+  const vistas = new Set<string>();
+  const todas = [
+    ...lugar.moverBorde,
+    ...lugar.uniones.flatMap((id) => v.uniones.get(id)?.moverBorde ?? []),
+  ];
+  return todas
+    .filter((m) => {
+      const k = m.id || m.etiqueta;
+      if (vistas.has(k)) return false;
+      vistas.add(k);
+      return true;
+    })
+    .map((m) => ({
+      tipo: "mover_borde",
+      etiqueta: m.etiqueta,
+      id: null,
+      aplicar: { ediciones_de_borde: m.ediciones },
+      aviso: m.aviso,
+      antes: m.antes,
+      resultado: m.resultado,
+      verificada: m.verificada,
+    }));
 }

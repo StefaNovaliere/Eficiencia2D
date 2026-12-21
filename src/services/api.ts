@@ -9,6 +9,8 @@ import {
 } from "@/core/operaciones";
 import type { CorreccionDeBorde } from "@/core/correcciones-borde";
 export { correccionesParaApi } from "@/core/correcciones-borde";
+import { parseBordesDePlancha, type EdicionDeBorde } from "@/core/ediciones-borde";
+export { edicionesParaApi } from "@/core/ediciones-borde";
 import type {
   Phase1Result,
   NestingPreviewData,
@@ -36,6 +38,7 @@ import {
   parseNestingPlacements,
 } from "@/core/final-pieces";
 import {
+  parseAberturasCerradas,
   parseAcetato,
   parseEfectos,
   parseVerificacion,
@@ -306,6 +309,8 @@ export interface RecomputePayload {
    * las dos formas para la misma unión, el backend usa ésta.
    */
   wall_wall_decisions_by_pair?: DecisionPorPar[];
+  /** §7.1 / §6.20: sólo `false` ("Cerrar las aberturas"); sin el campo salen abiertas. */
+  vanos_abiertos?: boolean;
 }
 
 /** `[{ groupId, newCategory }]` → `{ groupId: categoría }` para el backend. */
@@ -345,12 +350,15 @@ export function topologySignature(input: {
   overrides: Record<number, string>;
   scaleDenom: number;
   wallWallDecisions: Record<number, number>;
+  /** §7.1: con las aberturas cerradas las piezas son otras (el vidrio va con el muro). */
+  vanosAbiertos?: boolean;
 }): string {
   const juntas = Object.entries(input.wallWallDecisions)
     .map(([joint, groupId]) => `${joint}>${groupId}`)
     .sort()
     .join(",");
-  return `${categorySignature(input.overrides)}#${input.scaleDenom}#${juntas}`;
+  const firma = `${categorySignature(input.overrides)}#${input.scaleDenom}#${juntas}`;
+  return input.vanosAbiertos === false ? `${firma}#cerradas` : firma;
 }
 
 /**
@@ -390,6 +398,8 @@ export interface RecomputeBase {
   wallWallDecisions: Record<number, number>;
   /** Las mismas decisiones expresadas por par de grupos (ver `decisionesPorPar`). */
   wallWallDecisionsByPair?: DecisionPorPar[];
+  /** §7.1: `false` = "Cerrar las aberturas". Sin el campo, abiertas. */
+  vanosAbiertos?: boolean;
 }
 
 /**
@@ -431,6 +441,9 @@ export function buildRecomputePayload(
     ...(next.wall_wall_decisions === undefined && base.wallWallDecisionsByPair
       ? { wall_wall_decisions_by_pair: base.wallWallDecisionsByPair }
       : {}),
+    // §6.20: `/recompute` también recibe las aberturas, para que el visor arme
+    // las mismas piezas que el instructivo. Abiertas es el valor por defecto.
+    ...(base.vanosAbiertos === false ? { vanos_abiertos: false } : {}),
   };
 }
 
@@ -476,7 +489,10 @@ export interface NestingPreviewPayload {
   /** Refuerzos estructurales (nervios/columnas). Ver CONTRATO_nervios_columnas_backend.md. */
   ribs?: Record<string, unknown>[];
   columns?: Record<string, unknown>[];
-  /** §7.1: vanos abiertos, carpintería en acetato. Se manda sólo en `true`. */
+  /**
+   * §7.1: sin el campo (o `true`) las aberturas salen abiertas y lo que hay en
+   * el vano va en acetato. Se manda sólo `false`: "Cerrar las aberturas".
+   */
   vanos_abiertos?: boolean;
   /** §7.2: con qué cara de su muro va cada placa. Se manda sólo si hay alguna. */
   caras?: Record<number, "exterior" | "interior">;
@@ -484,6 +500,8 @@ export interface NestingPreviewPayload {
   operaciones?: OperacionesProyecto;
   /** §7.4: correcciones de borde del estado. Se manda sólo si hay alguna. */
   correcciones_de_borde?: CorreccionDeBorde[];
+  /** §7.5: bordes corridos a mano. Se manda sólo si hay alguno. */
+  ediciones_de_borde?: EdicionDeBorde[];
 }
 
 /**
@@ -507,7 +525,8 @@ export function opcionesDeArmado(
   caras: Record<number, "exterior" | "interior">,
 ): Pick<NestingPreviewPayload, "vanos_abiertos" | "caras"> {
   return {
-    ...(vanosAbiertos ? { vanos_abiertos: true } : {}),
+    // §6.20: abiertas es el valor por defecto; sólo se avisa si se cerraron.
+    ...(vanosAbiertos ? {} : { vanos_abiertos: false }),
     ...(Object.keys(caras).length > 0 ? { caras } : {}),
   };
 }
@@ -550,7 +569,7 @@ export interface GenerateRequestPayload {
   bloquear_si_no_arma?: boolean;
   /** Generar igual aunque no arme: la segunda salida del 409. */
   forzar?: boolean;
-  /** §7.1: con `true`, `/generate` agrega los archivos `Acetato_*`. */
+  /** §7.1: con las aberturas abiertas (por defecto), `/generate` agrega los archivos `Acetato_*`. */
   vanos_abiertos?: boolean;
   /** §7.2: con qué cara de su muro va cada placa. */
   caras?: Record<number, "exterior" | "interior">;
@@ -558,6 +577,8 @@ export interface GenerateRequestPayload {
   operaciones?: OperacionesProyecto;
   /** §7.4: correcciones de borde del estado. Se manda sólo si hay alguna. */
   correcciones_de_borde?: CorreccionDeBorde[];
+  /** §7.5: bordes corridos a mano. El DXF sale con la pieza editada. */
+  ediciones_de_borde?: EdicionDeBorde[];
   /** Recortes manuales del usuario (panel-local, metros). Campo reservado: la
    *  herramienta de corte se re-implementará contra el backend. */
   user_cuts?: Record<string, unknown>[];
@@ -658,6 +679,7 @@ function camposDelCorte(
   | "absorbedGroups"
   | "warnings"
   | "acetato"
+  | "aberturasCerradas"
   | "operacionesIgnoradas"
   | "avisosDeOperaciones"
 > {
@@ -678,6 +700,7 @@ function camposDelCorte(
       ? raw.warnings.filter((w: unknown): w is string => typeof w === "string")
       : undefined,
     acetato: parseAcetato(raw.acetato),
+    aberturasCerradas: parseAberturasCerradas(raw.aberturas_cerradas),
     operacionesIgnoradas: parseOperacionesIgnoradas(raw.operaciones_ignoradas),
     avisosDeOperaciones: parseAvisosDeOperaciones(raw.avisos_de_operaciones),
   };
@@ -703,6 +726,7 @@ function piezasDeLaPlancha(n: NestingResult | undefined): NestingResult | undefi
       markSegments: Array.isArray(p.markSegments) ? p.markSegments.map(arista) : undefined,
       groupId: p.groupId == null || !Number.isFinite(g) ? null : g,
       elementos: parseElementos(p.elementos),
+      bordes: parseBordesDePlancha(p.bordes),
     };
   };
   return {

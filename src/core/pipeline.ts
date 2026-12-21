@@ -18,7 +18,7 @@ import type {
   FinalPiece,
   NestingPlacement,
 } from "./final-pieces";
-import type { EfectosVerificacion, Verificacion } from "./verificacion";
+import type { AberturasCerradas, EfectosVerificacion, Verificacion } from "./verificacion";
 import type { AvisoDeOperacion, OperacionIgnorada } from "./operaciones";
 
 /**
@@ -213,6 +213,8 @@ export interface NestingPreviewData {
    * `undefined` en backends anteriores.
    */
   acetato?: number[];
+  /** §7.6: las aberturas que salen cerradas. `null`: ninguna. `undefined`: backend anterior. */
+  aberturasCerradas?: AberturasCerradas | null;
   /** §7.3: decisiones de `operaciones` que no se pudieron aplicar. */
   operacionesIgnoradas?: OperacionIgnorada[];
   /** §7.3: lo que las operaciones elegidas rompen del armado (una ranura que no encastra). */

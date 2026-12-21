@@ -2,6 +2,7 @@
 
 import { conOperacion } from "@/core/operaciones";
 import { fusionarCorrecciones, sinCorreccion } from "@/core/correcciones-borde";
+import { fusionarEdiciones, sinEdicion } from "@/core/ediciones-borde";
 import { fusionarCaras, type AplicarAccion } from "@/core/verificacion";
 import { useEstadoRevision } from "@/hooks/useEstadoRevision";
 import SelectorModo, { type ModoRevision } from "@/components/SelectorModo";
@@ -605,6 +606,8 @@ export default function ReviewScreen({
     setOperaciones,
     correccionesDeBorde,
     setCorreccionesDeBorde,
+    edicionesDeBorde,
+    setEdicionesDeBorde,
     scale,
   } = useProjectContext();
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<number>>(
@@ -2353,6 +2356,7 @@ export default function ReviewScreen({
     vanosAbiertos: boolean;
     operaciones: typeof operaciones;
     correccionesDeBorde: typeof correccionesDeBorde;
+    edicionesDeBorde: typeof edicionesDeBorde;
   } | null>(null);
   const handleAplicarAccion = useCallback(
     async (aplicar: AplicarAccion) => {
@@ -2365,6 +2369,7 @@ export default function ReviewScreen({
         vanosAbiertos,
         operaciones,
         correccionesDeBorde,
+        edicionesDeBorde,
       };
       pushHistory();
       if (aplicar.overrides) {
@@ -2414,6 +2419,10 @@ export default function ReviewScreen({
       if (aplicar.correcciones_de_borde) {
         setCorreccionesDeBorde(fusionarCorrecciones(correccionesDeBorde, aplicar.correcciones_de_borde));
       }
+      // §7.5: sugerencia `mover_borde`; una edición por borde, la nueva reemplaza.
+      if (aplicar.ediciones_de_borde) {
+        setEdicionesDeBorde(fusionarEdiciones(edicionesDeBorde, aplicar.ediciones_de_borde));
+      }
       setRecargaVerificacion((n) => n + 1);
     },
     [
@@ -2430,6 +2439,8 @@ export default function ReviewScreen({
       setOperaciones,
       correccionesDeBorde,
       setCorreccionesDeBorde,
+      edicionesDeBorde,
+      setEdicionesDeBorde,
       phase1.wallWallJoints,
       onMergesDeInstructivo,
       onAddMerge,
@@ -2452,9 +2463,10 @@ export default function ReviewScreen({
     setVanosAbiertos(previo.vanosAbiertos);
     setOperaciones(previo.operaciones);
     setCorreccionesDeBorde(previo.correccionesDeBorde);
+    setEdicionesDeBorde(previo.edicionesDeBorde);
     setRecargaVerificacion((n) => n + 1);
     return true;
-  }, [merges, scale, onMergesDeInstructivo, onReplaceMerges, onPrintScaleChange, setCaras, setVanosAbiertos, setOperaciones, setCorreccionesDeBorde]);
+  }, [merges, scale, onMergesDeInstructivo, onReplaceMerges, onPrintScaleChange, setCaras, setVanosAbiertos, setOperaciones, setCorreccionesDeBorde, setEdicionesDeBorde]);
 
   useEffect(() => {
     if (recargaVerificacion === 0 || !assemblyWindowOpen) return;
@@ -4395,6 +4407,12 @@ export default function ReviewScreen({
             // §7.4: deshacer = quitar la entrada; el backend devuelve el reporte anterior.
             pushHistory();
             setCorreccionesDeBorde(sinCorreccion(correccionesDeBorde, par));
+            setRecargaVerificacion((n) => n + 1);
+          }}
+          onQuitarEdicion={(e) => {
+            // §7.5: deshacer = quitar la edición de ese borde y volver a medir.
+            pushHistory();
+            setEdicionesDeBorde(sinEdicion(edicionesDeBorde, e));
             setRecargaVerificacion((n) => n + 1);
           }}
           onPedirEfectos={pedirEfectos}

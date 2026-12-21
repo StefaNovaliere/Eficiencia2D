@@ -10,6 +10,7 @@ import type { AristaPieza, NestingSheet, PlacedNestingPanel, SheetConfig } from 
 import { rotateEdges } from "./sheet-nester";
 import { aPlancha, COLOR_MARCAR, distanciaASegmento } from "./operaciones";
 import type { ErrorEnPlancha } from "./verificacion";
+import type { BordeDePlancha } from "./ediciones-borde";
 
 /** Cómo se acomodan las planchas en el lienzo y cuánto mide un metro en pantalla. */
 export interface LayoutPlanchas {
@@ -222,4 +223,88 @@ export function errorTocado(
     if (d <= toleranciaPx && (!mejor || d < mejor.d)) mejor = { d, t };
   }
   return mejor?.t ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// §6.21: correr un borde a mano. Los bordes vienen en `panel.bordes`, en el
+// marco de la pieza (el de `panel.edges`); acá se llevan a la plancha.
+
+/** Un borde de una pieza, ya sobre la plancha (metros del lienzo). */
+export interface BordeEnLienzo {
+  a: Vec2;
+  b: Vec2;
+  panelId: string;
+  groupId: number | null;
+  indice: number;
+  borde: BordeDePlancha;
+}
+
+/** Los bordes de una pieza ubicada, en metros del lienzo. */
+export function bordesDePieza(placed: PlacedNestingPanel, origen: Vec2): BordeEnLienzo[] {
+  const ubic = { x: origen.x + placed.x, y: origen.y + placed.y, rotated: placed.rotated };
+  return (placed.panel.bordes ?? []).map((borde, indice) => ({
+    a: aPlancha(borde.a, ubic, placed.panel.widthM),
+    b: aPlancha(borde.b, ubic, placed.panel.widthM),
+    panelId: placed.panel.id,
+    groupId: placed.panel.groupId ?? null,
+    indice,
+    borde,
+  }));
+}
+
+/** El borde elegido para correrlo. */
+export interface BordeElegido {
+  panelId: string;
+  groupId: number;
+  indice: number;
+  borde: BordeDePlancha;
+}
+
+/** El borde más cercano al punto tocado (dentro de la tolerancia en píxeles), o `null`. */
+export function bordeTocado(
+  sheets: NestingSheet[],
+  layout: LayoutPlanchas,
+  punto: Vec2,
+  toleranciaPx = 6,
+): BordeElegido | null {
+  let mejor: { d: number; sel: BordeElegido } | null = null;
+  sheets.forEach((sheet, si) => {
+    const origen = layout.origen(si);
+    for (const placed of sheet.panels) {
+      for (const b of bordesDePieza(placed, origen)) {
+        if (b.groupId == null) continue;
+        const d = distanciaASegmento(punto, b.a, b.b) * layout.scale;
+        if (d <= toleranciaPx && (!mejor || d < mejor.d)) {
+          mejor = { d, sel: { panelId: b.panelId, groupId: b.groupId, indice: b.indice, borde: b.borde } };
+        }
+      }
+    }
+  });
+  return (mejor as { d: number; sel: BordeElegido } | null)?.sel ?? null;
+}
+
+/**
+ * Tramos a resaltar (las sugerencias `mover_borde`: `borde_en_plancha`), por
+ * grupo y en el marco de la pieza, llevados al lienzo.
+ */
+export function tramosResaltados(
+  sheets: NestingSheet[],
+  layout: LayoutPlanchas,
+  porGrupo: Map<number, Array<{ a: Vec2; b: Vec2 }>>,
+): Array<{ a: Vec2; b: Vec2 }> {
+  if (porGrupo.size === 0) return [];
+  const out: Array<{ a: Vec2; b: Vec2 }> = [];
+  sheets.forEach((sheet, si) => {
+    const origen = layout.origen(si);
+    for (const placed of sheet.panels) {
+      const g = placed.panel.groupId;
+      const tramos = g != null ? porGrupo.get(g) : undefined;
+      if (!tramos) continue;
+      const ubic = { x: origen.x + placed.x, y: origen.y + placed.y, rotated: placed.rotated };
+      for (const t of tramos) {
+        out.push({ a: aPlancha(t.a, ubic, placed.panel.widthM), b: aPlancha(t.b, ubic, placed.panel.widthM) });
+      }
+    }
+  });
+  return out;
 }

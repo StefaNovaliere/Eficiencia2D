@@ -209,6 +209,8 @@ export default function UploadForm() {
                   // con las recategorizaciones guardadas, no con la
                   // clasificación automática.
                   overrides: overridesToRecord(restored.savedOverrides ?? []),
+                  // §6.20: el visor arma con las mismas aberturas que el instructivo.
+                  ...(restored.vanosAbiertos === false ? { vanos_abiertos: false } : {}),
                 },
                 token,
               );

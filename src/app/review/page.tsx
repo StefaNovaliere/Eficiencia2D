@@ -17,6 +17,7 @@ import {
   opcionesDeArmado,
   operacionesParaApi,
   correccionesParaApi,
+  edicionesParaApi,
   fetchEfectosVerificacion,
   type NestingPreviewPayload,
   userCutsForApi,
@@ -98,6 +99,7 @@ function ReviewPageContent() {
     caras,
     operaciones,
     correccionesDeBorde,
+    edicionesDeBorde,
     isLoadingSession,
     resetProject,
   } = useProjectContext();
@@ -217,6 +219,7 @@ function ReviewPageContent() {
             savedWallWallDecisions,
             phase1Result.wallWallJoints ?? [],
           ),
+          vanosAbiertos,
         },
         next,
       );
@@ -228,6 +231,7 @@ function ReviewPageContent() {
           overrides: payload.overrides ?? {},
           scaleDenom: payload.scale_denom ?? scale,
           wallWallDecisions: payload.wall_wall_decisions ?? {},
+          vanosAbiertos: payload.vanos_abiertos !== false,
         });
         labelRefreshSeq.current += 1; // invalida cualquier refresco en vuelo
         mergesDeLaTopologia.current = null; // la topología ya refleja estas fusiones
@@ -249,7 +253,7 @@ function ReviewPageContent() {
         setIsRecomputing(false);
       }
     },
-    [fileId, projectFileName, phase1Result, minAreaM2, savedMerges, savedSplits, savedOverrides, scale, savedWallWallDecisions, setPhase1Result, token, saveGeometryState],
+    [fileId, projectFileName, phase1Result, minAreaM2, savedMerges, savedSplits, savedOverrides, scale, savedWallWallDecisions, vanosAbiertos, setPhase1Result, token, saveGeometryState],
   );
 
   /**
@@ -275,6 +279,7 @@ function ReviewPageContent() {
       overrides: overridesToRecord(savedOverrides),
       scaleDenom: scale,
       wallWallDecisions: decisionsToRecord(savedWallWallDecisions),
+      vanosAbiertos,
     });
     if (
       !needsTopologyRefresh({
@@ -314,6 +319,7 @@ function ReviewPageContent() {
           savedWallWallDecisions,
           phase1Result.wallWallJoints ?? [],
         ),
+        vanosAbiertos,
       });
 
       void recomputeTopology(payload, token)
@@ -350,6 +356,7 @@ function ReviewPageContent() {
     savedSplits,
     scale,
     savedWallWallDecisions,
+    vanosAbiertos,
     token,
     setPhase1Result,
     instructivoAbierto,
@@ -511,6 +518,7 @@ function ReviewPageContent() {
           ...opcionesDeArmado(vanosAbiertos, caras),
           ...operacionesParaApi(operaciones),
           ...correccionesParaApi(correccionesDeBorde),
+        ...edicionesParaApi(edicionesDeBorde),
         }, token);
         setNestingData(nesting);
         if (token && fileId) {
@@ -560,6 +568,7 @@ function ReviewPageContent() {
       caras,
       operaciones,
       correccionesDeBorde,
+      edicionesDeBorde,
       setSavedOverrides,
       setSavedWallWallDecisions,
       setSavedMarks,
@@ -624,12 +633,24 @@ function ReviewPageContent() {
   );
 
   /**
+   * §6.20: el proyecto guarda siempre si sus aberturas van abiertas o cerradas.
+   * Un proyecto sin el campo se toma como uno viejo (cerradas): uno nuevo que no
+   * lo guardara se volvería a abrir con las aberturas cerradas.
+   */
+  const vanosExplicitos = useRef(false);
+  useEffect(() => {
+    if (vanosExplicitos.current || isLoadingSession || !token || !fileId || !phase1Result) return;
+    vanosExplicitos.current = true;
+    queuePatch({ vanos_abiertos: vanosAbiertos });
+  }, [vanosAbiertos, isLoadingSession, token, fileId, phase1Result, queuePatch]);
+
+  /**
    * Ventanas y caras (§7.1, §7.2) son del proyecto: se guardan cuando cambian.
    * La primera pasada es la carga del proyecto, no un cambio.
    */
   const armadoGuardado = useRef<string | null>(null);
   useEffect(() => {
-    const clave = JSON.stringify({ vanosAbiertos, caras, operaciones, correccionesDeBorde });
+    const clave = JSON.stringify({ vanosAbiertos, caras, operaciones, correccionesDeBorde, edicionesDeBorde });
     if (armadoGuardado.current === null || isLoadingSession) {
       armadoGuardado.current = clave;
       return;
@@ -642,9 +663,10 @@ function ReviewPageContent() {
         caras: Object.fromEntries(Object.entries(caras).map(([g, c]) => [String(g), c])),
         operaciones,
         correcciones_de_borde: correccionesDeBorde,
+        ediciones_de_borde: edicionesDeBorde,
       });
     }
-  }, [vanosAbiertos, caras, operaciones, correccionesDeBorde, isLoadingSession, token, fileId, queuePatch]);
+  }, [vanosAbiertos, caras, operaciones, correccionesDeBorde, edicionesDeBorde, isLoadingSession, token, fileId, queuePatch]);
 
   /**
    * Cuerpo de `/verificacion` y `/verificacion/efectos`: el mismo que
@@ -687,6 +709,7 @@ function ReviewPageContent() {
         // una ranura de encastre marcada u omitida.
         ...operacionesParaApi(operaciones),
         ...correccionesParaApi(correccionesDeBorde),
+        ...edicionesParaApi(edicionesDeBorde),
       };
     },
     [
@@ -708,6 +731,7 @@ function ReviewPageContent() {
       caras,
       operaciones,
       correccionesDeBorde,
+      edicionesDeBorde,
     ],
   );
 
@@ -775,6 +799,7 @@ function ReviewPageContent() {
               overrides: payload.overrides,
               scaleDenom: payload.scale_denom,
               wallWallDecisions: payload.wall_wall_decisions,
+              vanosAbiertos: payload.vanos_abiertos !== false,
             }),
             panelIdByGroup: Object.fromEntries(
               [...setDeCorte].map(([g, pl]) => [g, pl.panelId] as const).filter(([, id]) => !!id),
