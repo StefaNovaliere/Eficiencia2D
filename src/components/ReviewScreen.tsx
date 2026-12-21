@@ -4120,7 +4120,7 @@ export default function ReviewScreen({
       }`}
     >
       {/* Con la hoja abierta el visor ocupa sólo lo de arriba: el modelo no queda debajo de la hoja. */}
-      <div className="flex min-h-0 min-w-0 flex-1">
+      <div className={hoja ? "flex min-h-0 min-w-0 flex-1" : "contents"}>
       <PanelGroup orientation="horizontal" id="review-screen-layout">
         {!hideSidebar && !hoja && (
           <>
