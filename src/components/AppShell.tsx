@@ -8,6 +8,7 @@ import CommandPalette from "@/components/command/CommandPalette";
 import CabeceraFlujo from "@/components/shell/CabeceraFlujo";
 import FlowBottomBar from "@/components/shell/FlowBottomBar";
 import StepIndicator from "@/components/StepIndicator";
+import Recorrido from "@/components/tour/Recorrido";
 import { useCommandHotkey } from "@/components/command/useCommandHotkey";
 
 // Rutas inmersivas del flujo: son pantallas full-screen (`fixed inset-0`) con su
@@ -117,6 +118,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {/* Barra de navegación constante + entrada visible al palette (sólo en el flujo). */}
       {(isFlow || esInicio) && <FlowBottomBar />}
       <CommandPalette />
+      {isFlow && <Recorrido />}
     </>
   );
 }

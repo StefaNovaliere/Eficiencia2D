@@ -2051,6 +2051,26 @@ export default function ReviewScreen({
 
   const armadoEnCurso = useUIStore((s) => s.armadoEnCurso);
 
+  // Recorrido guiado: cambia de solapa y, en el paso del panel, elige una pared grande.
+  const recorriendo = useUIStore((s) => s.recorrido?.fase === "andando");
+  const pantallaDelRecorrido = useUIStore((s) => s.pasoDelRecorrido?.pantalla ?? null);
+  const eligeUnaPared = useUIStore((s) => s.pasoDelRecorrido?.efecto === "elegir-pared");
+  useEffect(() => {
+    if (pantallaDelRecorrido === "armado" && onRequestAssemblyPreview) setModo("armado");
+    else if (pantallaDelRecorrido === "modelo") setModo("modelo");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pantallaDelRecorrido]);
+  useEffect(() => {
+    if (!eligeUnaPared) return;
+    const pared = displayGroups
+      .filter((g) => g.category === "wall")
+      .reduce<(typeof displayGroups)[number] | null>((a, g) => (a && a.totalArea >= g.totalArea ? a : g), null);
+    if (pared) setSelectedGroupIds(new Set([pared.id]));
+    return () => setSelectedGroupIds(new Set());
+    // Sólo al entrar y salir del paso.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eligeUnaPared]);
+
   // Navegación de flujo constante (barra del shell). Reemplaza el footer propio.
   useRegisterFlowNav({
     backLabel: "Volver",
@@ -4614,7 +4634,7 @@ export default function ReviewScreen({
 
       {/* Celular en vertical: el visor no da para trabajar así. Sugerimos girar
           (la barra de flujo queda debajo, accesible para volver). */}
-      {promptRotate && <RotateDevicePrompt />}
+      {promptRotate && !recorriendo && <RotateDevicePrompt />}
 
       {/* Tour guiado: invitación en primera visita + relanzable desde la palette */}
       <ReviewTour launchNonce={tourNonce} />

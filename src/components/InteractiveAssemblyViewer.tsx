@@ -1197,6 +1197,18 @@ export default function InteractiveAssemblyViewer({
     if (r.salirDelLugar) onSalirDelLugar?.();
   };
 
+  // Recorrido: muestra el paso a paso andando y al seguir deja el armado como estaba.
+  const recorriendoPasos = useUIStore((s) => s.pasoDelRecorrido?.efecto === "paso-a-paso");
+  const pasosAhora = useRef({ irAlPaso, estado: pasoAPaso });
+  pasosAhora.current = { irAlPaso, estado: pasoAPaso };
+  useEffect(() => {
+    if (!recorriendoPasos) return;
+    const antes = pasosAhora.current.estado;
+    pasosAhora.current.irAlPaso(Math.min(2, steps.length - 1));
+    return () => setPasoAPasoEstado(antes);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recorriendoPasos]);
+
   // La hoja de impresión pide la maqueta entera (el lugar ya lo soltó ella).
   const ordenPrevia = useRef(ordenVerTerminada);
   useEffect(() => {
@@ -1634,7 +1646,7 @@ export default function InteractiveAssemblyViewer({
             )}
           </div>
         ) : (
-        <div className="flex flex-col items-stretch gap-1 sm:gap-1.5 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-2 py-1 sm:px-4 sm:py-3 pointer-events-auto w-full max-w-md">
+        <div data-tour="armado-pasos" className="flex flex-col items-stretch gap-1 sm:gap-1.5 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-2 py-1 sm:px-4 sm:py-3 pointer-events-auto w-full max-w-md">
           <div className="flex items-center gap-2 sm:gap-3">
           <button
             type="button"

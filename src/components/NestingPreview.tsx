@@ -822,6 +822,11 @@ export default function NestingPreview({
       /* nada */
     }
   };
+  // El recorrido explica lo mismo: la ayuda no se le encima ni aparece al terminar.
+  const recorriendo = useUIStore((s) => s.recorrido?.fase === "andando");
+  useEffect(() => {
+    if (recorriendo) cerrarAyuda();
+  }, [recorriendo, ayuda]);
   const [panelAbierto, setPanelAbierto] = useState(true);
   // Pantallas bajas (celular de costado) o angostas: los controles se pliegan
   // en una franja de una línea y se abren con «Opciones», encima del dibujo.
@@ -1131,6 +1136,7 @@ export default function NestingPreview({
       {editable && (
         <button
           // En la computadora está en la barra de abajo: no se repite.
+          data-tour="flow-secondary"
           className={`btn btn-sm ${editando ? "btn-primary" : "btn-outline bg-base-100"} ${barraPlegada ? "" : "md:hidden"}`}
           onClick={() => (editando ? salirDeEdicion() : setEditando(true))}
         >
@@ -1398,7 +1404,7 @@ export default function NestingPreview({
     // un panel al costado (plegable). Celular: el visor primero y el panel abajo.
     <div className="fixed top-[var(--flow-top-h)] left-0 right-0 bottom-[var(--flow-bar-h,4.5rem)] z-50 bg-base-100 flex flex-col overflow-y-auto md:overflow-y-hidden">
       {/* A1: cómo se corta, en qué material y en qué planchas. Siempre a la vista, en una franja. */}
-      <div className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-base-300 bg-base-200/50 px-3 py-1.5 text-sm">
+      <div data-tour="planchas-opciones" className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-base-300 bg-base-200/50 px-3 py-1.5 text-sm">
         {barraPlegada && (
           // Con la barra de abajo a la vista, "Volver" ya está ahí.
           <button className="btn btn-ghost btn-sm px-2" onClick={onBack} title="Volver a revisión">
@@ -1540,7 +1546,7 @@ export default function NestingPreview({
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* El dibujo, protagonista. */}
-        <div className="relative h-[calc(100dvh-var(--flow-top-h)-var(--flow-bar-h,4.5rem)-3.5rem)] min-h-[16rem] shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink e2d-canvas-clean" data-testid="lienzo-planchas">
+        <div className="relative h-[calc(100dvh-var(--flow-top-h)-var(--flow-bar-h,4.5rem)-3.5rem)] min-h-[16rem] shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink e2d-canvas-clean" data-tour="planchas-visor" data-testid="lienzo-planchas">
           {totalSheets > 0 ? (
             <VisorPlanchas
               secciones={secciones}
@@ -1829,7 +1835,7 @@ export default function NestingPreview({
                 </details>
               )}
 
-              <section className="text-xs">
+              <section className="text-xs" data-tour="planchas-lineas">
                 <div className="font-semibold text-base-content/70">Qué es cada línea</div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-base-content/70">
                   {/* Cada línea sobre el color de la placa, como se ve en el dibujo. */}

@@ -936,7 +936,7 @@ export default function VisorPlanchas({
 
       {/* Índice de planchas: saltar a una. */}
       {n > 0 && (
-        <div ref={indiceRef} className="absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-12rem)] flex-wrap items-center gap-1 rounded-lg border border-base-300/60 bg-base-100/90 p-1 text-[11px] shadow-md backdrop-blur-sm">
+        <div ref={indiceRef} data-tour="planchas-buscar" className="absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-12rem)] flex-wrap items-center gap-1 rounded-lg border border-base-300/60 bg-base-100/90 p-1 text-[11px] shadow-md backdrop-blur-sm">
           <form
             className="flex items-center gap-1"
             role="search"

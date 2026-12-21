@@ -79,6 +79,7 @@ import EsperaProceso from "@/components/EsperaProceso";
 import { FRASES_INSTRUCTIVO, SEGUNDOS_DEMORA_LARGA } from "@/core/espera";
 import type { EdicionDeBorde } from "@/core/ediciones-borde";
 import { useColoresDeArmado } from "@/context/ThemeContext";
+import { useUIStore } from "@/stores/uiStore";
 
 /** Espesor del material físico de la maqueta. MDF 3 mm por defecto (futuro:
  *  selector MDF/cartón por proyecto). Se escala por la escala de impresión. */
@@ -577,7 +578,7 @@ function ReferenciaDeColores() {
     [c.sin_verificar, "sin comprobar"],
   ];
   return (
-    <ul className="assembly-no-print flex flex-wrap gap-x-4 gap-y-1 px-3 py-2 border-b border-base-300/30 text-xs bg-base-100" aria-label="Qué quiere decir cada color">
+    <ul data-tour="armado-referencia" className="assembly-no-print flex flex-wrap gap-x-4 gap-y-1 px-3 py-2 border-b border-base-300/30 text-xs bg-base-100" aria-label="Qué quiere decir cada color">
       {filas.map(([color, texto]) => (
         <li key={texto} className="flex items-center gap-1.5">
           <span className="h-3 w-3 rounded-[2px]" style={{ backgroundColor: color }} />
@@ -863,7 +864,10 @@ export default function AssemblyWindow({
   const carasAlineadas = Object.entries(caras).map(([g, cara]) => ({ grupo: Number(g), cara }));
   /** Clave de lo abierto en la lista: `n:<id>` un nudo, `p:<id>` un problema. */
   const [seleccion, setSeleccion] = useState<string | null>(null);
-  const [colorPorEstado, setColorPorEstado] = useState(false);
+  const [colorElegido, setColorPorEstado] = useState(false);
+  const efectoDelRecorrido = useUIStore((s) => s.pasoDelRecorrido?.efecto ?? null);
+  // En el paso del color, el recorrido lo muestra andando; al salir vuelve a lo elegido.
+  const colorPorEstado = colorElegido || efectoDelRecorrido === "color-estado";
   const problemaActivo = useMemo(() => focoDe(verificacion, seleccion), [verificacion, seleccion]);
   /**
    * Un faltante o una escalera (§2.7, §2.8) no tienen pieza: se muestra la
@@ -1236,6 +1240,13 @@ export default function AssemblyWindow({
     seleccionar(null);
     if (selectedPanelId) handleSelectPanel(null);
   }, [seleccionar, selectedPanelId, handleSelectPanel]);
+  // Recorrido: el lugar que se haya tocado en el paso de los avisos se suelta al seguir.
+  const soltarLugar = useRef(salirDelLugar);
+  soltarLugar.current = salirDelLugar;
+  useEffect(() => {
+    if (efectoDelRecorrido !== "avisos") return;
+    return () => soltarLugar.current();
+  }, [efectoDelRecorrido]);
   /** Lo que mira el visor: el lugar de la lista o, si no hay, la pieza elegida. */
   const focoPieza = useMemo(() => {
     if (!selectedPanelId) return null;
@@ -1431,6 +1442,7 @@ export default function AssemblyWindow({
             type="button"
             className="btn btn-primary btn-sm gap-1.5 max-sm:min-h-10"
             onClick={imprimir}
+            data-tour="armado-imprimir"
             disabled={preparandoImpresion || !displayData}
             title="Imprimir una hoja con el veredicto, lo que hay que revisar y la lista de piezas"
             aria-label="Imprimir"
@@ -1451,7 +1463,7 @@ export default function AssemblyWindow({
       <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
 
         {/* 3D Viewer panel — hidden on print */}
-        <div className="assembly-3d-panel assembly-no-print relative min-w-0 h-[46vh] shrink-0 border-b md:h-auto md:shrink md:flex-1 md:border-b-0 md:border-r border-base-300/30">
+        <div data-tour="armado-visor" className="assembly-3d-panel assembly-no-print relative min-w-0 h-[46vh] shrink-0 border-b md:h-auto md:shrink md:flex-1 md:border-b-0 md:border-r border-base-300/30">
           {/*
             Con datos ya cargados, re-verificar no tapa nada: puede tardar ~20 s
             en un modelo grande, y desmontar el visor perdía la cámara y la
@@ -1979,6 +1991,7 @@ export default function AssemblyWindow({
                   type="button"
                   className="btn btn-xs btn-ghost gap-1 ml-auto"
                   onClick={() => setColorPorEstado((v) => !v)}
+                  data-tour="armado-color"
                   aria-pressed={colorPorEstado}
                   title={colorPorEstado ? "Volver a ver la madera; los problemas siguen marcados" : "Pintar cada pieza según si encaja"}
                 >
@@ -2001,7 +2014,7 @@ export default function AssemblyWindow({
           {displayData && verificacion && colorPorEstado && <ReferenciaDeColores />}
 
           {/* Content */}
-          <div className="px-3 py-3 space-y-2 print:space-y-3">
+          <div data-tour="armado-piezas" className="px-3 py-3 space-y-2 print:space-y-3">
 
             {/* Loading / error inside sidebar */}
             {loading && !displayData && (

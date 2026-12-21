@@ -1,14 +1,17 @@
 /**
- * Tour guiado del visor de Revisión (coach marks / clicks guiados).
+ * Recorrido guiado: Armado → Modelo → Planchas.
  *
- * La primera vez que el usuario entra a /review se le ofrece un recorrido por
- * los puntos clave de la pantalla; cada paso ancla a un elemento real del DOM
- * vía atributos `data-tour="…"`, lo destaca con un spotlight y explica qué se
- * hace ahí. Este módulo es puro (pasos, storage y matemática de posición) para
- * poder testearlo aislado; el overlay React vive en components/tour/.
+ * Cada paso ancla a un elemento real del DOM vía atributos `data-tour="…"`, lo
+ * ilumina y explica qué se hace ahí. El recorrido cambia de pantalla solo y, en
+ * algunos pasos, muestra la función andando (`efecto`). Este módulo es puro
+ * (pasos, storage y posición); lo de React vive en components/tour/.
  */
 
 export type TourPlacement = "top" | "bottom" | "left" | "right";
+
+export type PantallaDelRecorrido = "armado" | "modelo" | "planchas";
+/** Lo que la pantalla muestra mientras dura el paso; al salir vuelve a como estaba. */
+export type EfectoDelRecorrido = "avisos" | "color-estado" | "paso-a-paso" | "elegir-pared";
 
 export interface TourStep {
   id: string;
@@ -19,11 +22,16 @@ export interface TourStep {
   /** Lado preferido para la tarjeta (se ajusta si no entra en pantalla). */
   placement?: TourPlacement;
   /**
-   * Otros `data-tour` que forman parte del paso cuando están en pantalla (el
-   * ribbon que abre una pestaña, el modal del buscador…). Se suman al área
-   * destacada para que la tarjeta no se les monte encima.
+   * Otros `data-tour` que quedan iluminados junto al ancla cuando están en
+   * pantalla (el visor donde se ve el efecto, el menú que abre una pestaña…).
    */
   companions?: string[];
+  /** La tarjeta esquiva sólo el ancla (los acompañantes ocupan casi toda la pantalla). */
+  tarjetaJuntoAlAncla?: boolean;
+  pantalla?: PantallaDelRecorrido;
+  efecto?: EfectoDelRecorrido;
+  /** Lo que señala no existe en pantallas angostas: ahí el paso no se cuenta. */
+  soloAncha?: boolean;
 }
 
 /** Selector CSS del ancla de un paso. */
@@ -32,80 +40,222 @@ export function tourTargetSelector(target: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Pasos del tour de Revisión
+// Pasos
 // ---------------------------------------------------------------------------
 
-export const REVIEW_TOUR_STEPS: TourStep[] = [
+export const NOMBRE_DE_PANTALLA: Record<PantallaDelRecorrido, string> = {
+  armado: "Armado",
+  modelo: "Modelo",
+  planchas: "Planchas",
+};
+
+export const PASOS_DEL_RECORRIDO: TourStep[] = [
   {
-    id: "viewer",
-    target: "viewer-3d",
-    title: "El visor 3D",
-    body: "Acá vive tu modelo. Hacé clic sobre cualquier pared o piso para seleccionarlo; con Ctrl+clic sumás varios. La rueda acerca y el botón derecho orbita.",
-    placement: "left",
-  },
-  {
-    id: "toolbar-capas",
-    target: "toolbar-visibility",
-    title: "Capas",
-    body: "Filtrá qué se ve: paredes, pisos o descartados. Si un componente te tapa, desde acá lo ocultás.",
-    placement: "bottom",
-    companions: ["toolbar-ribbon"],
-  },
-  {
-    id: "toolbar-camara",
-    target: "toolbar-nav",
-    title: "Cámara",
-    body: "Encuadrá la selección o todo el modelo, activá el modo caminar para recorrer el interior, o rotá el eje si el modelo quedó de costado.",
-    placement: "bottom",
-    companions: ["toolbar-ribbon"],
-  },
-  {
-    id: "toolbar-visualizacion",
-    target: "toolbar-visualizacion",
-    title: "Visualización",
-    body: "Cambiá cómo se ve el modelo: vista maciza, rayos X para ver a través, plano de corte y ejes de referencia.",
-    placement: "bottom",
-    companions: ["toolbar-ribbon"],
-  },
-  {
-    id: "toolbar-herramientas",
-    target: "toolbar-tools",
-    title: "Herramientas de edición",
-    body: "Cortar aberturas, medir, marcar en rojo para grabar, transportador y más. Cada herramienta tiene su atajo de teclado.",
-    placement: "bottom",
-    companions: ["toolbar-ribbon"],
-  },
-  {
-    id: "toolbar-config",
-    target: "toolbar-config",
-    title: "Configuraciones",
-    body: "Acá ajustás el descarte automático de capas chicas, los colores del modelo y si preferís dejar varias pestañas abiertas a la vez.",
-    placement: "bottom",
-    companions: ["toolbar-config-menu"],
-  },
-  {
-    id: "inspector",
-    target: "inspector",
-    title: "El inspector",
-    body: "Al seleccionar un componente, acá aparecen sus propiedades y acciones: notas, uniones, refuerzos, cortes. Abajo, «Explorar componentes» lista todo el modelo.",
+    id: "maqueta",
+    pantalla: "armado",
+    target: "armado-visor",
+    title: "Así queda tu maqueta",
+    body: "Es la maqueta armada con las piezas que salen de la plancha, no el dibujo de tu modelo. Arrastrá para girarla y acercate con la rueda o con dos dedos.",
     placement: "right",
   },
   {
-    id: "command-search",
+    id: "veredicto",
+    pantalla: "armado",
+    target: "armado-veredicto",
+    title: "¿Se puede cortar?",
+    body: "Es lo primero que hay que leer: medimos cada encuentro entre piezas y te decimos si arma. Con «Escala» ves si cambia algo al hacer la maqueta más grande o más chica.",
+    placement: "left",
+  },
+  {
+    id: "avisos",
+    pantalla: "armado",
+    target: "armado-avisos",
+    title: "Qué mirar y dónde",
+    body: "Cada aviso dice cuánto mide el problema y si impide armar. Probá tocar uno: el visor te lleva al lugar. Cuando hay un arreglo posible, aparece ahí mismo.",
+    placement: "left",
+    companions: ["armado-visor"],
+    tarjetaJuntoAlAncla: true,
+    efecto: "avisos",
+  },
+  {
+    id: "color",
+    pantalla: "armado",
+    target: "armado-color",
+    title: "Color: MDF o estado",
+    body: "La maqueta abre en color madera. Con este botón se pinta según si encaja, como la ves ahora: verde encaja, amarillo para mirar, magenta no arma y gris sin comprobar.",
+    placement: "top",
+    companions: ["armado-visor", "armado-referencia"],
+    tarjetaJuntoAlAncla: true,
+    efecto: "color-estado",
+  },
+  {
+    id: "piezas",
+    pantalla: "armado",
+    target: "armado-piezas",
+    title: "La lista de piezas",
+    body: "Cada pieza con su nombre, el objeto de tu modelo del que sale y cuánto mide en la maqueta. Tocá una y el visor te la muestra.",
+    placement: "left",
+  },
+  {
+    id: "paso-a-paso",
+    pantalla: "armado",
+    target: "armado-pasos",
+    title: "Armarla de a una pieza",
+    body: "«Empezar el armado» te muestra en qué orden va cada pieza. Con la barra saltás a cualquier paso y con «Ver terminada» volvés a la maqueta entera.",
+    placement: "right",
+    companions: ["armado-visor"],
+    tarjetaJuntoAlAncla: true,
+    efecto: "paso-a-paso",
+  },
+  {
+    id: "imprimir",
+    pantalla: "armado",
+    target: "armado-imprimir",
+    title: "Llevártelo en papel",
+    body: "Imprime una hoja con el resultado, lo que hay que revisar y la lista de piezas, para tenerla al lado mientras armás.",
+    placement: "bottom",
+  },
+  {
+    id: "modelo",
+    pantalla: "modelo",
+    target: "viewer-3d",
+    title: "Modelo: lo que entra a la maqueta",
+    body: "Pasamos a la solapa «Modelo»: acá está el archivo que subiste. Tocá una pared o un piso para elegirlo. En la computadora, con Ctrl+clic sumás varios.",
+    placement: "right",
+  },
+  {
+    id: "inspector",
+    pantalla: "modelo",
+    target: "inspector",
+    title: "Cambiar una pieza",
+    body: "Elegimos una pared para mostrarte: acá ves sus datos y lo que se puede hacer con ella, como descartarla, unirla con otra, curvarla o dejarle una nota. Todo se deshace con Ctrl+Z.",
+    placement: "right",
+    companions: ["viewer-3d"],
+    tarjetaJuntoAlAncla: true,
+    efecto: "elegir-pared",
+    soloAncha: true,
+  },
+  {
+    id: "capas",
+    pantalla: "modelo",
+    target: "toolbar-visibility",
+    title: "Capas",
+    body: "Elegí qué se ve: paredes, pisos o descartados. Sirve cuando algo te tapa lo que querés mirar.",
+    placement: "bottom",
+    companions: ["toolbar-ribbon"],
+  },
+  {
+    id: "ver-adentro",
+    pantalla: "modelo",
+    target: "toolbar-visualizacion",
+    title: "Mirar adentro",
+    body: "Con rayos X o un plano de corte ves el interior. Al lado, en «Cámara», encuadrás el modelo o lo recorrés caminando.",
+    placement: "bottom",
+    companions: ["toolbar-nav", "toolbar-ribbon"],
+  },
+  {
+    id: "herramientas",
+    pantalla: "modelo",
+    target: "toolbar-tools",
+    title: "Herramientas",
+    body: "Cortar aberturas, medir distancias y áreas, o marcar líneas rojas para que el láser las grabe sin cortar.",
+    placement: "bottom",
+    companions: ["toolbar-ribbon"],
+  },
+  {
+    id: "navegacion",
+    pantalla: "modelo",
+    target: "navegacion-mouse",
+    title: "El mouse, como en tu programa",
+    body: "Si venís de Blender o de un programa de CAD, elegí acá cómo girar y mover la vista para que se sienta igual.",
+    placement: "top",
+    soloAncha: true,
+  },
+  {
+    id: "buscador",
+    pantalla: "modelo",
     target: "command-search",
-    title: "Buscador de acciones",
-    body: "¿No encontrás algo? Con Ctrl+K buscás cualquier herramienta o acción por nombre, sin recorrer menús.",
+    title: "¿No encontrás algo?",
+    body: "Escribí lo que querés hacer y lo buscamos por vos. Acá también está este recorrido, como «Tutorial guiado».",
     placement: "top",
     companions: ["command-palette"],
   },
   {
-    id: "continue",
+    id: "continuar",
+    pantalla: "modelo",
     target: "flow-next",
-    title: "Continuar",
-    body: "Cuando el modelo esté revisado, seguí al paso de planchas: ahí ves cómo se acomodan las piezas para el corte.",
+    title: "De la maqueta a las planchas",
+    body: "Cuando el modelo está revisado, este botón acomoda las piezas en las placas que vas a cortar.",
+    placement: "top",
+  },
+  {
+    id: "planchas",
+    pantalla: "planchas",
+    target: "planchas-visor",
+    title: "Tus planchas",
+    body: "Cada rectángulo es una placa de verdad, con las piezas ya acomodadas. La regla de arriba está en centímetros. Acercate con la rueda o con dos dedos, y arrastrá para moverte.",
+    placement: "right",
+  },
+  {
+    id: "opciones",
+    pantalla: "planchas",
+    target: "planchas-opciones",
+    title: "Con qué vas a cortar",
+    body: "Láser o a mano, el tamaño de la placa y la escala. Al cambiar algo, las piezas se vuelven a acomodar y a medir.",
+    placement: "bottom",
+  },
+  {
+    id: "buscar-pieza",
+    pantalla: "planchas",
+    target: "planchas-buscar",
+    title: "Encontrar una pieza",
+    body: "Escribí su nombre, por ejemplo A3, y te la marca en la plancha. Al lado saltás de una placa a otra.",
+    placement: "top",
+  },
+  {
+    id: "lineas",
+    pantalla: "planchas",
+    target: "planchas-lineas",
+    title: "Qué hace el láser con cada línea",
+    body: "Cada línea se corta, se marca sin atravesar la placa o no sale en el archivo. Más abajo están los datos que te va a pedir el taller.",
+    placement: "left",
+  },
+  {
+    id: "editar",
+    pantalla: "planchas",
+    target: "flow-secondary",
+    title: "Editar planchas",
+    body: "Tocando una línea decidís si se corta, se marca o no sale, y también podés correr un borde. Después de cada cambio volvemos a medir si la maqueta arma.",
+    placement: "top",
+  },
+  {
+    id: "descargar",
+    pantalla: "planchas",
+    target: "flow-next",
+    title: "Generar y descargar",
+    body: "Antes de generar te mostramos lo que queda por mirar. Después bajás los archivos para el láser y una probeta para hacer antes una prueba de corte. ¡Eso es todo! Ya podés probar con tu modelo.",
     placement: "top",
   },
 ];
+
+/**
+ * `completo` = las tres pantallas (el modelo de ejemplo). `revision` = sin
+ * Planchas: en un modelo propio, pasar de pantalla lo decide la persona.
+ */
+export type AlcanceDelRecorrido = "completo" | "revision";
+
+export function pasosDelRecorrido(alcance: AlcanceDelRecorrido, ancha: boolean): TourStep[] {
+  return PASOS_DEL_RECORRIDO.filter(
+    (p) => (alcance === "completo" || p.pantalla !== "planchas") && (ancha || !p.soloAncha),
+  );
+}
+
+/** Primer paso de la pantalla que sigue a la del paso `i`, o null si es la última. */
+export function siguientePantalla(pasos: TourStep[], i: number): number | null {
+  const actual = pasos[i]?.pantalla;
+  const j = pasos.findIndex((p, k) => k > i && p.pantalla !== actual);
+  return j < 0 ? null : j;
+}
 
 // ---------------------------------------------------------------------------
 // Persistencia (primera visita)
@@ -131,15 +281,19 @@ export function markReviewTourSeen(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Resolución de pasos contra el DOM
+// Anclas en el DOM
 // ---------------------------------------------------------------------------
 
 /**
- * Filtra los pasos cuyo ancla existe en el documento. Un ancla ausente (p.ej.
- * sidebar oculto) no rompe el tour: ese paso simplemente se salta.
+ * El elemento de un ancla que se ve. Un botón puede estar dos veces (en la barra
+ * y, en celular, sobre el dibujo): el oculto mide 0×0 y no cuenta.
  */
-export function resolveTourSteps(steps: TourStep[], root: Document): TourStep[] {
-  return steps.filter((s) => root.querySelector(tourTargetSelector(s.target)) != null);
+export function anclaVisible(target: string, root: Document = document): Element | null {
+  for (const el of root.querySelectorAll(tourTargetSelector(target))) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return el;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -183,7 +337,7 @@ function clamp(n: number, lo: number, hi: number): number {
 
 /**
  * Ubica la tarjeta al lado `placement` del ancla; si no entra en el viewport,
- * prueba el lado opuesto y clampa a los márgenes. Determinista y testeable.
+ * prueba los otros y, si no hay lugar afuera, va contra un borde de la pantalla. Determinista y testeable.
  */
 export function computeTooltipPosition(
   target: Rect,
@@ -204,15 +358,27 @@ export function computeTooltipPosition(
     }
   };
 
-  const opposite: Record<TourPlacement, TourPlacement> = {
-    top: "bottom",
-    bottom: "top",
-    left: "right",
-    right: "left",
+  // El lado pedido, el opuesto y después los otros dos (en celular nunca entra al costado).
+  const orden: Record<TourPlacement, TourPlacement[]> = {
+    top: ["top", "bottom", "left", "right"],
+    bottom: ["bottom", "top", "right", "left"],
+    left: ["left", "right", "bottom", "top"],
+    right: ["right", "left", "bottom", "top"],
   };
+  const chosen = orden[placement].find(fits);
 
-  let chosen = placement;
-  if (!fits(chosen) && fits(opposite[chosen])) chosen = opposite[chosen];
+  if (!chosen) {
+    // No hay lugar afuera: contra el borde de la pantalla donde tape menos del ancla.
+    const abajo = viewport.height - card.height - MARGIN;
+    const tapa = (y: number) =>
+      Math.max(0, Math.min(y + card.height, target.top + target.height) - Math.max(y, target.top));
+    const top = tapa(MARGIN) < tapa(abajo) ? MARGIN : abajo;
+    return {
+      left: clamp(target.left + target.width / 2 - card.width / 2, MARGIN, Math.max(MARGIN, viewport.width - card.width - MARGIN)),
+      top: Math.max(MARGIN, top),
+      placement: top === MARGIN ? "top" : "bottom",
+    };
+  }
 
   let left: number;
   let top: number;

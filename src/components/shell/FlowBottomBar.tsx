@@ -140,6 +140,7 @@ export default function FlowBottomBar() {
             onClick={nav.onSecondary}
             disabled={nav.nextBusy || nav.backBusy}
             data-tono="magenta"
+            data-tour="flow-secondary"
             className="e2d-btn-neon hidden md:inline-flex"
           >
             {nav.secondaryLabel}

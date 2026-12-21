@@ -1,15 +1,13 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
-import GuidedTour from "@/components/tour/GuidedTour";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
+import { act, render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import ReviewTour from "@/components/tour/ReviewTour";
-import { REVIEW_TOUR_SEEN_KEY } from "@/core/guided-tour";
+import Recorrido, { ESPERA_ANCLA_MS } from "@/components/tour/Recorrido";
+import { PASOS_DEL_RECORRIDO, REVIEW_TOUR_SEEN_KEY } from "@/core/guided-tour";
 import { FLOW_BAR_SLOT_ID } from "@/components/shell/flowBarSlot";
-import type { TourStep } from "@/core/guided-tour";
+import { useUIStore } from "@/stores/uiStore";
 
-const STEPS: TourStep[] = [
-  { id: "s1", target: "t1", title: "Paso uno", body: "cuerpo 1" },
-  { id: "s2", target: "t2", title: "Paso dos", body: "cuerpo 2" },
-];
+let ruta = "/review";
+vi.mock("next/navigation", () => ({ usePathname: () => ruta }));
 
 const fetchFirstTime = vi.fn();
 const completarFirstTime = vi.fn();
@@ -34,13 +32,22 @@ vi.mock("@/services/users", async (importOriginal) => {
   };
 });
 
-function mountAnchors() {
-  const holder = document.createElement("div");
-  holder.innerHTML = `<div data-tour="t1"></div><div data-tour="t2"></div>
-    <div data-tour="viewer-3d"></div>`;
-  document.body.appendChild(holder);
-  return holder;
+/** Un ancla por cada paso, salvo las que se pidan sacar. */
+function montarAnclas(sin: string[] = []) {
+  for (const target of new Set(PASOS_DEL_RECORRIDO.map((p) => p.target))) {
+    if (sin.includes(target)) continue;
+    const el = document.createElement("div");
+    el.dataset.tour = target;
+    el.getBoundingClientRect = () => new DOMRect(10, 10, 100, 40);
+    document.body.appendChild(el);
+  }
 }
+
+const esperar = (ms = 200) => act(() => vi.advanceTimersByTime(ms));
+const siguiente = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  esperar();
+};
 
 beforeEach(() => {
   cleanup();
@@ -49,72 +56,128 @@ beforeEach(() => {
   mockToken = null;
   fetchFirstTime.mockReset();
   completarFirstTime.mockReset();
+  ruta = "/review";
+  useUIStore.setState({ recorrido: null, pasoDelRecorrido: null, armadoEnCurso: false, flowNav: {} });
 });
 
-describe("GuidedTour", () => {
-  it("navega Siguiente → Terminar y reporta completed", () => {
-    mountAnchors();
-    const onClose = vi.fn();
-    render(<GuidedTour steps={STEPS} onClose={onClose} />);
+describe("Recorrido", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
 
-    expect(screen.getByText("Paso uno")).toBeInTheDocument();
-    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+  it("con el ejemplo se ofrece recién cuando la maqueta está lista, y se puede omitir", () => {
+    montarAnclas();
+    useUIStore.setState({ armadoEnCurso: null });
+    useUIStore.getState().ofrecerRecorrido();
+    render(<Recorrido />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Siguiente"));
-    expect(screen.getByText("Paso dos")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("Terminar"));
-    expect(onClose).toHaveBeenCalledWith(true);
+    act(() => useUIStore.setState({ armadoEnCurso: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Omitir" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(useUIStore.getState().recorrido).toBeNull();
+    expect(localStorage.getItem(REVIEW_TOUR_SEEN_KEY)).toBe("1");
   });
 
-  it("salta anclas ausentes y cierra con la X sin completar", () => {
-    // Sólo existe t2 → el tour arranca directamente en el paso dos, 1/1.
-    const holder = document.createElement("div");
-    holder.innerHTML = `<div data-tour="t2"></div>`;
-    document.body.appendChild(holder);
+  it("recorre todos los pasos, pide pasar a planchas una sola vez y termina", () => {
+    montarAnclas();
+    const onNext = vi.fn();
+    useUIStore.setState({ flowNav: { onNext } });
+    useUIStore.getState().ofrecerRecorrido();
+    const { rerender } = render(<Recorrido />);
+    fireEvent.click(screen.getByRole("button", { name: /Hacer el recorrido/ }));
+    esperar();
 
-    const onClose = vi.fn();
-    render(<GuidedTour steps={STEPS} onClose={onClose} />);
-    expect(screen.getByText("Paso dos")).toBeInTheDocument();
-    expect(screen.getByText("1 / 1")).toBeInTheDocument();
+    const enRevision = PASOS_DEL_RECORRIDO.filter((p) => p.pantalla !== "planchas");
+    for (const p of enRevision) {
+      expect(screen.getByText(p.title)).toBeInTheDocument();
+      expect(useUIStore.getState().pasoDelRecorrido).toEqual({ pantalla: p.pantalla, efecto: p.efecto ?? null });
+      siguienteOEsperar(p === enRevision[enRevision.length - 1]);
+    }
+    // El cálculo tarda: se dice, se puede salir y no se vuelve a pedir ni se saltean pasos.
+    esperar(60_000);
+    expect(screen.getByRole("status")).toHaveTextContent("Acomodando las piezas");
+    expect(onNext).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByText("Salir del tour"));
-    expect(onClose).toHaveBeenCalledWith(false);
+    ruta = "/nesting";
+    rerender(<Recorrido />);
+    esperar();
+    const enPlanchas = PASOS_DEL_RECORRIDO.filter((p) => p.pantalla === "planchas");
+    expect(screen.queryByRole("button", { name: "Anterior" })).not.toBeInTheDocument();
+    for (const p of enPlanchas.slice(0, -1)) {
+      expect(screen.getByText(p.title)).toBeInTheDocument();
+      siguiente();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+    expect(useUIStore.getState().recorrido).toBeNull();
+    expect(useUIStore.getState().pasoDelRecorrido).toBeNull();
   });
 
-  it("no cierra al clickear el fondo ni con Escape", () => {
-    mountAnchors();
-    const onClose = vi.fn();
-    render(<GuidedTour steps={STEPS} onClose={onClose} />);
-
-    const dialog = screen.getByRole("dialog", { name: "Tour guiado" });
-    fireEvent.click(dialog.firstElementChild as HTMLElement);
-    fireEvent.keyDown(window, { key: "Escape" });
-
-    expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByText("Paso uno")).toBeInTheDocument();
+  it("saltea un paso si su lugar no está en pantalla, también yendo para atrás", () => {
+    montarAnclas(["armado-avisos"]);
+    useUIStore.getState().iniciarRecorrido("revision");
+    render(<Recorrido />);
+    esperar();
+    siguiente();
+    expect(screen.getByText("¿Se puede cortar?")).toBeInTheDocument();
+    siguiente();
+    esperar(ESPERA_ANCLA_MS + 200);
+    esperar();
+    expect(screen.getByText("Color: MDF o estado")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+    esperar(ESPERA_ANCLA_MS + 200);
+    esperar();
+    expect(screen.getByText("¿Se puede cortar?")).toBeInTheDocument();
   });
 
-  it("deja la app usable: el overlay no captura el mouse", () => {
-    const holder = mountAnchors();
-    const target = holder.querySelector<HTMLElement>('[data-tour="t1"]')!;
-    const onTargetClick = vi.fn();
-    target.addEventListener("click", onTargetClick);
+  it("en un modelo propio no pasa solo a planchas", () => {
+    montarAnclas();
+    const onNext = vi.fn();
+    useUIStore.setState({ flowNav: { onNext } });
+    useUIStore.getState().iniciarRecorrido("revision");
+    render(<Recorrido />);
+    esperar();
+    fireEvent.click(screen.getByRole("button", { name: "Saltar a Modelo" }));
+    esperar();
+    expect(screen.getByText("Modelo: lo que entra a la maqueta")).toBeInTheDocument();
+    expect(screen.queryByText(/Saltar a/)).not.toBeInTheDocument();
+    while (screen.queryByRole("button", { name: "Siguiente" })) siguiente();
+    fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+    expect(onNext).not.toHaveBeenCalled();
+    expect(useUIStore.getState().recorrido).toBeNull();
+  });
 
-    render(<GuidedTour steps={STEPS} onClose={vi.fn()} />);
+  it("si la persona sigue por su cuenta, el recorrido la acompaña; si sale del flujo, se cierra", () => {
+    montarAnclas();
+    useUIStore.getState().iniciarRecorrido("completo");
+    const { rerender } = render(<Recorrido />);
+    esperar();
+    ruta = "/nesting";
+    rerender(<Recorrido />);
+    esperar();
+    expect(screen.getByText("Tus planchas")).toBeInTheDocument();
+    ruta = "/payment";
+    rerender(<Recorrido />);
+    expect(useUIStore.getState().recorrido).toBeNull();
+  });
 
-    const dialog = screen.getByRole("dialog", { name: "Tour guiado" });
-    expect(dialog.className).toContain("pointer-events-none");
-
-    fireEvent.click(target);
-    expect(onTargetClick).toHaveBeenCalled();
-    expect(screen.getByText("Paso uno")).toBeInTheDocument();
+  it("deja la app usable: el oscurecido no captura el mouse", () => {
+    montarAnclas();
+    useUIStore.getState().iniciarRecorrido("revision");
+    render(<Recorrido />);
+    esperar();
+    expect(screen.getByRole("dialog", { name: "Recorrido guiado" }).className).toContain("pointer-events-none");
   });
 });
+
+/** El último paso antes de planchas no lleva a otro ancla sino a la espera. */
+function siguienteOEsperar(ultimo: boolean) {
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  if (!ultimo) esperar();
+}
 
 describe("ReviewTour (primera visita)", () => {
   it("sin sesión: invita la primera vez; 'Ahora no' marca localStorage", async () => {
-    mountAnchors();
+    montarAnclas();
     render(<ReviewTour />);
     expect(await screen.findByText("¿Primera vez en el visor?")).toBeInTheDocument();
 
@@ -129,16 +192,15 @@ describe("ReviewTour (primera visita)", () => {
     });
   });
 
-  it("'Ver el tour' arranca el tour con los pasos de Revisión", async () => {
-    mountAnchors();
+  it("'Ver el tour' arranca el recorrido de la revisión", async () => {
+    montarAnclas();
     render(<ReviewTour />);
     fireEvent.click(await screen.findByText("Ver el tour"));
-    // Con sólo el ancla del visor montada, arranca en "El visor 3D".
-    expect(screen.getByText("El visor 3D")).toBeInTheDocument();
+    expect(useUIStore.getState().recorrido).toEqual({ fase: "andando", alcance: "revision" });
   });
 
   it("si ya fue visto, no invita pero se relanza con launchNonce", async () => {
-    mountAnchors();
+    montarAnclas();
     localStorage.setItem(REVIEW_TOUR_SEEN_KEY, "1");
     const { rerender } = render(<ReviewTour launchNonce={0} />);
     await waitFor(() => {
@@ -146,39 +208,23 @@ describe("ReviewTour (primera visita)", () => {
     });
 
     rerender(<ReviewTour launchNonce={1} />);
-    expect(screen.getByText("El visor 3D")).toBeInTheDocument();
+    expect(useUIStore.getState().recorrido).toEqual({ fase: "andando", alcance: "revision" });
   });
 
-  it("con sesión: invita según first_time y completa en el backend al terminar", async () => {
+  it("con sesión: invita según first_time y completa en el backend al salir", async () => {
     mockToken = "tok";
     fetchFirstTime.mockResolvedValue({ first_time: true });
     completarFirstTime.mockResolvedValue({ first_time: false });
-    mountAnchors();
+    montarAnclas();
 
-    render(<ReviewTour />);
+    render(<><ReviewTour /><Recorrido /></>);
     expect(await screen.findByText("¿Primera vez en el visor?")).toBeInTheDocument();
     expect(fetchFirstTime).toHaveBeenCalledWith("tok");
 
     fireEvent.click(screen.getByText("Ver el tour"));
-    expect(screen.getByText("El visor 3D")).toBeInTheDocument();
+    expect(useUIStore.getState().recorrido).toEqual({ fase: "andando", alcance: "revision" });
 
-    fireEvent.click(screen.getByText("Terminar"));
-    await waitFor(() => {
-      expect(completarFirstTime).toHaveBeenCalledWith("tok");
-    });
-    expect(localStorage.getItem(REVIEW_TOUR_SEEN_KEY)).toBe("1");
-  });
-
-  it("con sesión: también marca first_time al salir del tour", async () => {
-    mockToken = "tok";
-    fetchFirstTime.mockResolvedValue({ first_time: true });
-    completarFirstTime.mockResolvedValue({ first_time: false });
-    mountAnchors();
-
-    render(<ReviewTour />);
-    fireEvent.click(await screen.findByText("Ver el tour"));
-    fireEvent.click(screen.getByText("Salir del tour"));
-
+    fireEvent.click(await screen.findByText("Omitir"));
     await waitFor(() => {
       expect(completarFirstTime).toHaveBeenCalledWith("tok");
     });
@@ -186,7 +232,7 @@ describe("ReviewTour (primera visita)", () => {
   });
 
   it("B15: con la barra de abajo, la invitación va DENTRO de la barra (no flota sobre nada)", async () => {
-    mountAnchors();
+    montarAnclas();
     const slot = document.createElement("div");
     slot.id = FLOW_BAR_SLOT_ID;
     document.body.appendChild(slot);
@@ -202,7 +248,7 @@ describe("ReviewTour (primera visita)", () => {
   });
 
   it("sin barra, la tarjeta se puede cerrar con la X", async () => {
-    mountAnchors();
+    montarAnclas();
     render(<ReviewTour />);
     await screen.findByText("¿Primera vez en el visor?");
     fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
@@ -214,7 +260,7 @@ describe("ReviewTour (primera visita)", () => {
     mockToken = "tok";
     fetchFirstTime.mockResolvedValue({ first_time: true });
     completarFirstTime.mockResolvedValue({ first_time: false });
-    mountAnchors();
+    montarAnclas();
 
     render(<ReviewTour />);
     fireEvent.click(await screen.findByText("Ahora no"));
@@ -236,7 +282,7 @@ describe("ReviewTour (primera visita)", () => {
   it("con sesión y first_time=false no invita", async () => {
     mockToken = "tok";
     fetchFirstTime.mockResolvedValue({ first_time: false });
-    mountAnchors();
+    montarAnclas();
 
     render(<ReviewTour />);
     await waitFor(() => {

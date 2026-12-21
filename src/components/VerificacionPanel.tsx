@@ -881,7 +881,7 @@ export default function VerificacionPanel({
 
   return (
     <div ref={raiz} className={`border-b border-base-300/30 ${NIVEL_FONDO[nivel]}`}>
-      <div className="flex items-start gap-2 px-3 pt-2.5 pb-2">
+      <div data-tour="armado-veredicto" className="flex items-start gap-2 px-3 pt-2.5 pb-2">
         {nivel === "arma" ? (
           <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
         ) : nivel === "mirar" ? (
@@ -971,7 +971,7 @@ export default function VerificacionPanel({
         )}
       </div>
 
-      <div className={`${scrollPropio ? "max-h-[55vh] overflow-y-auto custom-scrollbar" : ""} pb-2`}>
+      <div data-tour="armado-avisos" className={`${scrollPropio ? "max-h-[55vh] overflow-y-auto custom-scrollbar" : ""} pb-2`}>
         {verificacion.sinMedir.length > 0 && (
           // §2.11: arriba de todo y en amarillo. El veredicto ya no es "listo".
           <section className="px-2 pt-1" aria-label="Sin medir">

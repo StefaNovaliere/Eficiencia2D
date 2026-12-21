@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
+import { useUIStore } from "@/stores/uiStore";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileBox, RotateCcw, Trash2, Upload } from "lucide-react";
 import { uploadModelFile, uploadDemoObj, recomputeTopology, resolveOriginalFilename, overridesToRecord, type SplitOperation } from "@/services/api";
@@ -282,6 +283,7 @@ export default function UploadForm() {
       setPreviewObj(backendRes.preview_obj);
 
       setEspera((e) => (e ? { ...e, etapa: "abriendo" } : e));
+      useUIStore.getState().ofrecerRecorrido();
       router.push("/review");
     } catch (err: unknown) {
       setError(
@@ -294,6 +296,7 @@ export default function UploadForm() {
 
   const handleSubmit = async () => {
     if (!file) return;
+    useUIStore.getState().cerrarRecorrido();
     // Nunca se sube al backend algo que no sea .obj.
     if (!esObj(file.name)) {
       setOtroFormato(file.name);

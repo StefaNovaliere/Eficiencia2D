@@ -9,6 +9,7 @@
  */
 
 import { create } from "zustand";
+import type { AlcanceDelRecorrido, EfectoDelRecorrido, PantallaDelRecorrido } from "@/core/guided-tour";
 
 /** Pedido de la barra al visor de armado: empezar el paso a paso. */
 export const INTENCION_EMPEZAR_ARMADO = "empezar-armado";
@@ -98,6 +99,15 @@ export interface UIState {
   armadoEnCurso: boolean | null;
   setArmadoEnCurso: (enCurso: boolean | null) => void;
 
+  /** Recorrido guiado: ofrecido (con el modelo de ejemplo) o en marcha. */
+  recorrido: { fase: "oferta" | "andando"; alcance: AlcanceDelRecorrido } | null;
+  ofrecerRecorrido: () => void;
+  iniciarRecorrido: (alcance: AlcanceDelRecorrido) => void;
+  cerrarRecorrido: () => void;
+  /** Lo que el paso actual le pide a la pantalla (cada una mira lo suyo). */
+  pasoDelRecorrido: { pantalla: PantallaDelRecorrido; efecto: EfectoDelRecorrido | null } | null;
+  setPasoDelRecorrido: (p: UIState["pasoDelRecorrido"]) => void;
+
   /** La pantalla usa el encabezado del flujo pero no es un paso (pago de un plan). */
   sinPasos: boolean;
   setSinPasos: (sinPasos: boolean) => void;
@@ -153,6 +163,13 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   armadoEnCurso: null,
   setArmadoEnCurso: (enCurso) => set({ armadoEnCurso: enCurso }),
+
+  recorrido: null,
+  ofrecerRecorrido: () => set({ recorrido: { fase: "oferta", alcance: "completo" }, pasoDelRecorrido: null }),
+  iniciarRecorrido: (alcance) => set({ recorrido: { fase: "andando", alcance }, pasoDelRecorrido: null }),
+  cerrarRecorrido: () => set({ recorrido: null, pasoDelRecorrido: null }),
+  pasoDelRecorrido: null,
+  setPasoDelRecorrido: (p) => set({ pasoDelRecorrido: p }),
 
   sinPasos: false,
   setSinPasos: (sinPasos) => set({ sinPasos }),

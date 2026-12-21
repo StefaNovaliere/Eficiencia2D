@@ -81,7 +81,7 @@ export default function CameraNavigationSelect({
       : "btn btn-outline btn-sm rounded-xl border-base-300 gap-2 h-9 min-h-9 font-normal w-full sm:w-auto justify-between";
 
   return (
-    <div className={`flex items-center gap-2 ${className}`}>
+    <div data-tour={variant === "toolbar-bottom" ? "navegacion-mouse" : undefined} className={`flex items-center gap-2 ${className}`}>
       <div className={`dropdown dropdown-top ${open ? "dropdown-open" : ""}`}>
         <button
           type="button"

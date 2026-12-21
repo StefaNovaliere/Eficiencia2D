@@ -1,14 +1,15 @@
+import fs from "node:fs";
 import { describe, it, expect, beforeEach } from "vitest";
 import {
   computeTooltipPosition,
   hasSeenReviewTour,
   markReviewTourSeen,
-  resolveTourSteps,
+  anclaVisible,
+  PASOS_DEL_RECORRIDO,
+  pasosDelRecorrido,
+  siguientePantalla,
   REVIEW_TOUR_SEEN_KEY,
-  REVIEW_TOUR_STEPS,
-  tourTargetSelector,
   unionRects,
-  type TourStep,
 } from "@/core/guided-tour";
 
 const VIEWPORT = { width: 1280, height: 720 };
@@ -33,6 +34,18 @@ describe("computeTooltipPosition", () => {
     expect(pos.top + CARD.height).toBeLessThanOrEqual(low.top);
   });
 
+  it("en celular, sin lugar al costado, va abajo o arriba del ancla", () => {
+    const celular = { width: 390, height: 844 };
+    const pos = computeTooltipPosition({ left: 0, top: 110, width: 390, height: 390 }, CARD, celular, "right");
+    expect(pos.top).toBeGreaterThanOrEqual(500);
+  });
+
+  it("si el ancla ocupa todo, se apoya contra un borde y no en el medio", () => {
+    const celular = { width: 390, height: 844 };
+    const pos = computeTooltipPosition({ left: 0, top: 60, width: 390, height: 710 }, CARD, celular, "right");
+    expect(pos.top).toBe(844 - 170 - 8);
+  });
+
   it("clampa dentro del viewport", () => {
     const corner = { left: 0, top: 0, width: 40, height: 40 };
     const pos = computeTooltipPosition(corner, CARD, VIEWPORT, "left");
@@ -54,26 +67,46 @@ describe("persistencia de primera visita", () => {
   });
 });
 
-describe("resolveTourSteps", () => {
-  const steps: TourStep[] = [
-    { id: "a", target: "exists", title: "A", body: "…" },
-    { id: "b", target: "missing", title: "B", body: "…" },
-  ];
-
-  it("salta pasos cuyo ancla no está en el DOM", () => {
-    document.body.innerHTML = `<div data-tour="exists"></div>`;
-    const resolved = resolveTourSteps(steps, document);
-    expect(resolved.map((s) => s.id)).toEqual(["a"]);
-    document.body.innerHTML = "";
+describe("pasos del recorrido", () => {
+  it("cada ancla y acompañante existe en el código", () => {
+    const fuentes = fs
+      .readdirSync("src/components", { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".tsx") && !f.includes("tour/"))
+      .map((f) => fs.readFileSync(`src/components/${f}`, "utf8"))
+      .join("\n");
+    // Las solapas de la barra arman el suyo con el id del grupo.
+    const hay = (a: string) =>
+      new RegExp(`data-tour=[^>\\n]*"${a}"`).test(fuentes) ||
+      (a.startsWith("toolbar-") && fuentes.includes(`id: "${a.slice(8)}"`));
+    const anclas = PASOS_DEL_RECORRIDO.flatMap((p) => [p.target, ...(p.companions ?? [])]);
+    expect(anclas.filter((a) => !hay(a))).toEqual([]);
   });
 
-  it("los pasos del tour de Revisión usan selectores válidos", () => {
-    for (const s of REVIEW_TOUR_STEPS) {
-      expect(() => document.querySelector(tourTargetSelector(s.target))).not.toThrow();
-      for (const c of s.companions ?? []) {
-        expect(() => document.querySelector(tourTargetSelector(c))).not.toThrow();
-      }
-    }
+  it("las pantallas van en orden y sin volver atrás", () => {
+    const orden = PASOS_DEL_RECORRIDO.map((p) => p.pantalla).filter((p, i, l) => p !== l[i - 1]);
+    expect(orden).toEqual(["armado", "modelo", "planchas"]);
+  });
+
+  it("en un modelo propio no entra planchas; en pantalla angosta no van los pasos sin lugar", () => {
+    expect(pasosDelRecorrido("revision", true).some((p) => p.pantalla === "planchas")).toBe(false);
+    expect(pasosDelRecorrido("completo", false).some((p) => p.soloAncha)).toBe(false);
+    expect(pasosDelRecorrido("completo", true)).toHaveLength(PASOS_DEL_RECORRIDO.length);
+  });
+
+  it("saltar lleva al primer paso de la pantalla que sigue", () => {
+    const pasos = PASOS_DEL_RECORRIDO;
+    expect(pasos[siguientePantalla(pasos, 0)!].id).toBe("modelo");
+    expect(siguientePantalla(pasos, pasos.length - 1)).toBeNull();
+  });
+});
+
+describe("anclaVisible", () => {
+  it("entre dos iguales elige la que se ve", () => {
+    document.body.innerHTML = `<i data-tour="x" id="oculta"></i><i data-tour="x" id="visible"></i>`;
+    expect(anclaVisible("x")).toBeNull();
+    document.getElementById("visible")!.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10);
+    expect(anclaVisible("x")?.id).toBe("visible");
+    document.body.innerHTML = "";
   });
 });
 

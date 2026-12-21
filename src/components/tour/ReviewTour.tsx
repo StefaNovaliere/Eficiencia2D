@@ -3,14 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Bot, X } from "lucide-react";
-import GuidedTour from "./GuidedTour";
-import {
-  REVIEW_TOUR_STEPS,
-  hasSeenReviewTour,
-  markReviewTourSeen,
-} from "@/core/guided-tour";
+import { hasSeenReviewTour, markReviewTourSeen } from "@/core/guided-tour";
 import { useAuth } from "@/context/AuthContext";
 import { completarFirstTime, fetchFirstTime } from "@/services/users";
+import { useUIStore } from "@/stores/uiStore";
 import { FLOW_BAR_SLOT_ID } from "@/components/shell/flowBarSlot";
 
 export interface ReviewTourProps {
@@ -19,10 +15,9 @@ export interface ReviewTourProps {
 }
 
 /**
- * Tour guiado de la pantalla de Revisión. La PRIMERA vez (según el backend
- * `first_time`, o localStorage si no hay sesión) se ofrece el recorrido; al
- * salir o terminarlo se llama a `PATCH /api/users/me/first-time` con
- * `first_time: false`. Después queda disponible desde el Command Palette.
+ * Invitación al recorrido en un modelo propio. La PRIMERA vez (según el backend
+ * `first_time`, o localStorage si no hay sesión) se ofrece; después queda en el
+ * buscador. El recorrido en sí está en `Recorrido`, montado en el armazón.
  *
  * La invitación vive DENTRO de la barra de abajo (al lado del buscador), así no tapa
  * los botones Anterior/Siguiente ni el panel (B15). Cerrarla ("Ahora no" o la X) la
@@ -31,7 +26,8 @@ export interface ReviewTourProps {
 export default function ReviewTour({ launchNonce = 0 }: ReviewTourProps) {
   const { token } = useAuth();
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [tourOpen, setTourOpen] = useState(false);
+  const recorriendo = useUIStore((s) => s.recorrido !== null);
+  const iniciarRecorrido = useUIStore((s) => s.iniciarRecorrido);
   /** Evita invitar antes de saber si el backend ya marcó el onboarding. */
   const [ready, setReady] = useState(false);
 
@@ -68,9 +64,14 @@ export default function ReviewTour({ launchNonce = 0 }: ReviewTourProps) {
   useEffect(() => {
     if (launchNonce > 0) {
       setInviteOpen(false);
-      setTourOpen(true);
+      iniciarRecorrido("revision");
     }
-  }, [launchNonce]);
+  }, [launchNonce, iniciarRecorrido]);
+
+  // Con el recorrido en marcha (o ya visto con el ejemplo) la invitación sobra.
+  useEffect(() => {
+    if (recorriendo) setInviteOpen(false);
+  }, [recorriendo, inviteOpen]);
 
   const persistCompleted = useCallback(async () => {
     markReviewTourSeen();
@@ -84,7 +85,7 @@ export default function ReviewTour({ launchNonce = 0 }: ReviewTourProps) {
 
   const acceptInvite = () => {
     setInviteOpen(false);
-    setTourOpen(true);
+    iniciarRecorrido("revision");
   };
 
   const declineInvite = () => {
@@ -94,22 +95,7 @@ export default function ReviewTour({ launchNonce = 0 }: ReviewTourProps) {
     void persistCompleted();
   };
 
-  const handleTourClose = (_completed: boolean) => {
-    setTourOpen(false);
-    // Salir o terminar: ambos marcan first_time = false.
-    void persistCompleted();
-  };
-
-  if (tourOpen) {
-    return (
-      <GuidedTour
-        steps={REVIEW_TOUR_STEPS}
-        onClose={handleTourClose}
-      />
-    );
-  }
-
-  if (!ready || !inviteOpen || typeof document === "undefined") return null;
+  if (!ready || !inviteOpen || recorriendo || typeof document === "undefined") return null;
 
   const slot = document.getElementById(FLOW_BAR_SLOT_ID);
 
@@ -166,7 +152,7 @@ export default function ReviewTour({ launchNonce = 0 }: ReviewTourProps) {
             ¿Primera vez en el visor?
           </p>
           <p className="text-xs text-base-content/55 mt-0.5">
-            Te mostramos lo esencial de la barra y el visor, con clicks guiados.
+            Te mostramos qué hace cada cosa, paso a paso.
           </p>
           <div className="flex items-center gap-1.5 mt-2">
             <button
