@@ -48,15 +48,7 @@ es dueño de la geometría: el front muestra, decide y manda el estado.
 
 ## Estado al 21/12
 
-Hecho y en `main`: ENTREGA_FRONT §6.1–§6.14 (PR 272 a 277).
-
-En la rama `claude/great-keller-ov6ech`, SIN mergear (falta el OK del dueño):
-- §6.15 avisos_del_modelo: bloque "El modelo 3D trae estos errores" arriba, vínculos desde
-  nudos/huecos/etc., lugares recorribles, veredicto explicado.
-- §6.16 columnas/parantes en no_se_cortan (se recorren con la cámara) y §6.17 uniones
-  `en_angulo` (entran como terminación).
-- §6.18 `sin_medir`: textos arriba en amarillo, nunca "listo", la parte dice "sin medir".
-- §6.19 no pide cambios (escaleras por piso, otro texto de `pieza_fina`, menos `abierto`).
+Hecho y en `main`: ENTREGA_FRONT §6.1–§6.19 (PR 272 a 278). §6.19 no pidió cambios.
 
 Pendiente conocido (ENTREGA_FRONT §7, sin empezar): unificar visor 3D e instructivo en una
 sola pantalla con modos Modelo / Armado, empezando por un store único de decisiones.
