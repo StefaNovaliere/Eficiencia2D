@@ -26,7 +26,6 @@ import {
   erroresPorEncuentro,
   layoutPlanchas,
   resultadoDeCambio,
-  vistaParaEnfocar,
 } from "@/core/plancha-edicion";
 import type { ErrorEnPlancha } from "@/core/verificacion";
 
@@ -285,17 +284,6 @@ describe("B12: editar planchas", () => {
     expect(aristaTocada(r.sheets, layout, punto)?.panelId).toBe("A1");
   });
 
-  it("después de editar, encuadra la pieza donde haya quedado", () => {
-    const r = resultado([pieza("A1", "wall"), pieza("A2", "wall")]);
-    const dims = { w: 800, h: 300 };
-    const base = layoutPlanchas(1, r.config, dims);
-    const pl = r.sheets[0].panels[1];
-    const v = vistaParaEnfocar(base, 0, pl, dims);
-    expect(v.zoom).toBeGreaterThan(1);
-    const cx = (base.offsetX + (pl.x + pl.effectiveW / 2) * base.scale) * v.zoom + v.panX;
-    expect(Math.abs(cx - dims.w / 2)).toBeLessThan(1);
-  });
-
   it("antes y después, con la misma cuenta que el instructivo", () => {
     const antes = { resumen: { nudos: 2, unionesNoArma: 2 }, piezas: new Map() };
     const despues = { resumen: { nudos: 1, unionesNoArma: 1 }, piezas: new Map([["A1", { grupo: 4, estado: "ok" }]]) };
@@ -320,7 +308,7 @@ describe("B12: editar planchas", () => {
     };
     expect(cambiosDeOperacion(n.wallNesting.sheets)).toHaveLength(1);
     const { onOperacion } = renderPreview(n);
-    const fila = screen.getByText(/Cambios en las planchas/).parentElement!;
+    const fila = screen.getByText(/Cambios en las planchas/).closest("section")!;
     expect(fila.textContent).toContain("A1 · Contorno: Marcar");
     fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
     expect(onOperacion).toHaveBeenCalledWith(4, "contorno", null);

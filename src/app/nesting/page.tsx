@@ -9,7 +9,7 @@ import NestingPreview from "@/components/NestingPreview";
 import { fetchNestingPreview, resolveOriginalFilename, userCutsForApi, flexForApi, markLinesForApi, ribsForApi, columnsForApi, opcionesDeArmado, operacionesParaApi, type SplitOperation } from "@/services/api";
 import type { SheetConfig } from "@/core/types";
 import { useProjectStateAutosave } from "@/hooks/useProjectStateAutosave";
-import { conOperacion, sinIgnoradas, type Operacion, type OperacionesProyecto } from "@/core/operaciones";
+import { conOperacion, conOperaciones, sinIgnoradas, type Operacion, type OperacionesProyecto } from "@/core/operaciones";
 import type { ErrorEnPlancha } from "@/core/verificacion";
 import type { ClassificationOverride } from "@/core/pipeline";
 import {
@@ -252,6 +252,13 @@ export default function NestingPage() {
     [aplicarOperaciones, operaciones],
   );
 
+  // Selección múltiple: todas las decisiones juntas, un solo recálculo.
+  const handleOperaciones = useCallback(
+    (cambios: Array<{ grupo: number; elemento: string; operacion: Operacion | null }>) =>
+      aplicarOperaciones(conOperaciones(operaciones, cambios)),
+    [aplicarOperaciones, operaciones],
+  );
+
   const handleQuitarIgnoradas = useCallback(
     () => aplicarOperaciones(sinIgnoradas(operaciones, nestingData?.operacionesIgnoradas ?? [])),
     [aplicarOperaciones, operaciones, nestingData],
@@ -329,6 +336,7 @@ export default function NestingPage() {
       onCombineSheetsChange={handleCombineSheetsChange}
       isRecomputing={isRecomputing}
       onOperacion={handleOperacion}
+      onOperaciones={handleOperaciones}
       onQuitarIgnoradas={handleQuitarIgnoradas}
       onDescartarPieza={handleDescartarPieza}
       onCorregirBorde={handleCorregirBorde}

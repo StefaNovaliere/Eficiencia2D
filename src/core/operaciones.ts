@@ -155,6 +155,17 @@ export function conOperacion(
   return out;
 }
 
+/**
+ * Varias decisiones de una vez (selección múltiple, deshacer un grupo): el
+ * estado resultante va en UN solo pedido al backend.
+ */
+export function conOperaciones(
+  actuales: OperacionesProyecto,
+  cambios: Array<{ grupo: number; elemento: string; operacion: Operacion | null }>,
+): OperacionesProyecto {
+  return cambios.reduce((ops, c) => conOperacion(ops, c.grupo, c.elemento, c.operacion), actuales);
+}
+
 /** Saca del proyecto las decisiones que el backend no pudo aplicar. */
 export function sinIgnoradas(
   actuales: OperacionesProyecto,

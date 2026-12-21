@@ -1,40 +1,27 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useEffect, useState } from "react";
-import { Minus, Plus, Maximize2 } from "lucide-react";
+import { useCallback, useMemo, useEffect, useState } from "react";
+import { HelpCircle, PanelRightClose, PanelRightOpen } from "lucide-react";
 import type { NestingPreviewData } from "@/core/pipeline";
-import {
-  type CanvasView,
-  IDENTITY_VIEW,
-  applyView,
-  isZoomed as viewIsZoomed,
-  panBy,
-  wheelZoomFactor,
-  zoomAt,
-} from "@/core/canvas-view";
-import type { NestingPanel, NestingResult, NestingSheet, PlacedNestingPanel } from "@/core/sheet-nester";
+import type { NestingPanel } from "@/core/sheet-nester";
 import {
   ESTADO_DE_PIEZA,
-  aristaTocada,
-  bordeTocado,
-  bordesDePieza,
+  agruparCambios,
+  alternarEnSeleccion,
   cambiosDeOperacion,
+  claveDeElegido,
+  datosDeElegidos,
   dondeQuedo,
-  errorTocado,
+  elementosDelTipo,
   erroresPorEncuentro,
-  esDelElegido,
-  estiloDeTrazo,
-  layoutPlanchas,
+  medidaDeElemento,
+  pluralDeTipo,
   resultadoDeCambio,
-  trazosDePieza,
-  tramosDeErrores,
-  tramosResaltados,
-  vistaParaEnfocar,
+  sumarSeleccion,
   type BordeElegido,
+  type ElegidoConDatos,
   type ElementoElegido,
-  type LayoutPlanchas,
   type ResultadoDeCambio,
-  type TramoDeError,
 } from "@/core/plancha-edicion";
 import {
   MODOS_DE_CORTE,
@@ -58,9 +45,9 @@ import {
 import {
   COLOR_ERROR_PLANCHA,
   ETIQUETA_OPERACION,
+  OPERACIONES,
   decisionParaGuardar,
   nombreDeElemento,
-  type ElementoPieza,
   type Operacion,
 } from "@/core/operaciones";
 import { erroresEnPlancha, type ErrorEnPlancha } from "@/core/verificacion";
@@ -78,8 +65,17 @@ import { formatSheetSizeCm, smallestHoleMm, smallestPieceMm } from "@/core/cut-s
 import { getNestingCanvasColors, useTheme } from "@/context/ThemeContext";
 import type { PdfPageMode } from "@/context/ProjectContext";
 import StepIndicator from "./StepIndicator";
+import VisorPlanchas, { COLOR_EDICION, type Herramienta, type SeccionDePlanchas } from "./VisorPlanchas";
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
 import { pagoDesactivado, textoPrecio } from "@/core/pago";
+
+/** Un cambio de cortar / marcar / no sale para mandar al estado. */
+export interface CambioDeOperacionPedido {
+  grupo: number;
+  elemento: string;
+  /** `null`: vuelve a lo de siempre. */
+  operacion: Operacion | null;
+}
 
 export interface NestingPreviewProps {
   nesting: NestingPreviewData;
@@ -110,6 +106,12 @@ export interface NestingPreviewProps {
    * vuelve a lo que el backend hace por defecto (se borra la decisión).
    */
   onOperacion?: (grupo: number, elemento: string, operacion: Operacion | null) => void;
+  /**
+   * Varias decisiones juntas (selección múltiple, deshacer un grupo): UN solo
+   * pedido al backend y un solo recálculo. Sin esto, se llama a `onOperacion`
+   * por cada una.
+   */
+  onOperaciones?: (cambios: CambioDeOperacionPedido[]) => void;
   /** Borra del proyecto las decisiones que el backend no pudo aplicar. */
   onQuitarIgnoradas?: () => void;
   /** §6.13: no cortar la pieza (descartarla) en vez de omitir su contorno. */
@@ -132,579 +134,15 @@ export interface NestingPreviewProps {
   confirmando?: boolean;
 }
 
-/** Color de los bordes corridos a mano y del elegido para correrlo. */
-const COLOR_EDICION = "#0d9488";
-
 const PAPER_OPTIONS = ["A4", "A3", "A2", "A1"];
 
-function SheetCanvas({
-  sheets,
-  config,
-  color,
-  label,
-  sheetBg,
-  sheetStroke,
-  labelText,
-  flexStroke,
-  editando = false,
-  elegido = null,
-  onElegir,
-  errores,
-  onAbrirError,
-  anteriores,
-  bordeElegido = null,
-  onElegirBorde,
-  editadas,
-  resaltados,
-  enfoque = null,
-  afuera = [],
-}: {
-  sheets: NestingSheet[];
-  config: SheetConfig;
-  color: string;
-  label: string;
-  sheetBg: string;
-  sheetStroke: string;
-  labelText: string;
-  flexStroke: string;
-  /** §6.11: tocar una arista elige su elemento. */
-  editando?: boolean;
-  elegido?: ElementoElegido | null;
-  onElegir?: (e: ElementoElegido | null) => void;
-  /** §6.12: errores del instructivo por grupo, para dibujarlos sobre las piezas. */
-  errores?: Map<number, ErrorEnPlancha[]>;
-  /** Tocar un error (fuera del modo edición) abre su ficha. */
-  onAbrirError?: (e: ErrorEnPlancha) => void;
-  /** §6.14: el contorno de antes de una corrección de borde, por grupo, en gris. */
-  anteriores?: Map<number, NestingPanel>;
-  /** §6.21: el borde elegido para correrlo (editando). */
-  bordeElegido?: BordeElegido | null;
-  onElegirBorde?: (b: BordeElegido | null) => void;
-  /** §6.21: etiquetas de las piezas editadas a mano. */
-  editadas?: Set<string>;
-  /** §6.21: tramos de las sugerencias `mover_borde`, por grupo, en el marco de la pieza. */
-  resaltados?: Map<number, Array<{ a: { x: number; y: number }; b: { x: number; y: number } }>>;
-  /**
-   * B12: la pieza recién editada. El nesting se recalcula y la pieza puede
-   * cambiar de lugar: se la encuadra y se la marca donde haya quedado.
-   * `seq` cambia con cada edición, para volver a enfocar aunque sea la misma.
-   */
-  enfoque?: { grupo: number; seq: number } | null;
-  /** A2: las piezas de esta sección que no entran en la plancha (no salen). */
-  afuera?: string[];
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [dims, setDims] = useState({ w: 600, h: 300 });
-
-  const [view, setView] = useState<CanvasView>(IDENTITY_VIEW);
-  // El manejador nativo de la rueda se registra una sola vez: necesita leer la
-  // vista actual sin volver a suscribirse en cada zoom.
-  const viewRef = useRef(view);
-  viewRef.current = view;
-  const dimsRef = useRef(dims);
-  dimsRef.current = dims;
-  const dragRef = useRef<{ x: number; y: number } | null>(null);
-  /** Dónde empezó el gesto: un toque que no se movió es un clic, no un arrastre. */
-  const downRef = useRef<{ x: number; y: number } | null>(null);
-  const zoomed = viewIsZoomed(view);
-  /** El acomodo del último dibujo, para saber qué se tocó. */
-  const layoutRef = useRef<LayoutPlanchas | null>(null);
-  const [hover, setHover] = useState<{ x: number; y: number; tramo: TramoDeError } | null>(null);
-  /** Editando: el borde que se elegiría al tocar acá (se ve antes de tocar). */
-  const [bordeBajo, setBordeBajo] = useState<BordeElegido | null>(null);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      const { width, height } = entries[0].contentRect;
-      if (width > 0 && height > 0) setDims({ w: width, h: height });
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // Vuelve al encuadre completo cuando cambia lo dibujado (otra escala, otra
-  // plancha): quedarse con el zoom viejo apuntaría a una zona que ya no existe.
-  useEffect(() => {
-    setView(IDENTITY_VIEW);
-  }, [sheets.length, config.widthM, config.heightM]);
-
-  // B12: después de una edición, la pieza editada al centro, esté donde esté.
-  const enfocada = useMemo(
-    () => (enfoque ? dondeQuedo(sheets, enfoque.grupo) : null),
-    [enfoque, sheets],
-  );
-  useEffect(() => {
-    if (!enfocada) return;
-    const base = layoutPlanchas(sheets.length, config, dimsRef.current);
-    const v = vistaParaEnfocar(base, enfocada.plancha, enfocada.placed, dimsRef.current);
-    viewRef.current = v;
-    setView(v);
-    // Sólo al llegar una edición nueva (o el nesting con la pieza ya movida).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enfoque?.seq, enfocada]);
-
-  /**
-   * Zoom con la rueda, anclado en el cursor. Va como listener nativo porque
-   * React registra `wheel` en modo pasivo y ahí `preventDefault()` no corre.
-   */
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-
-    const onWheel = (e: WheelEvent) => {
-      const rect = el.getBoundingClientRect();
-      const next = zoomAt(
-        viewRef.current,
-        wheelZoomFactor(e.deltaY, e.deltaMode),
-        e.clientX - rect.left,
-        e.clientY - rect.top,
-        { w: rect.width, h: rect.height },
-      );
-      // Si el zoom ya está en el tope no secuestramos la rueda: alejar con el
-      // dibujo entero a la vista sigue scrolleando la página, como se espera.
-      if (next === viewRef.current) return;
-      e.preventDefault();
-      viewRef.current = next;
-      setView(next);
-    };
-
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, []);
-
-  const onPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    downRef.current = { x: e.clientX, y: e.clientY };
-    if (!viewIsZoomed(viewRef.current)) return; // sin zoom no hay nada que arrastrar
-    dragRef.current = { x: e.clientX, y: e.clientY };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  }, []);
-
-  const tramosRef = useRef<TramoDeError[]>([]);
-  /** Punto del lienzo (metros) bajo el puntero. */
-  const enMetros = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    const layout = layoutRef.current;
-    if (!layout) return null;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const cx = e.clientX - rect.left;
-    const cy = e.clientY - rect.top;
-    return {
-      cx,
-      cy,
-      m: { x: (cx - layout.offsetX) / layout.scale, y: (cy - layout.offsetY) / layout.scale },
-      scale: layout.scale,
-    };
-  }, []);
-
-  const onPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    const last = dragRef.current;
-    if (!last) {
-      if (editando && onElegirBorde && layoutRef.current) {
-        const q = enMetros(e);
-        const b = q ? bordeTocado(sheets, layoutRef.current, q.m) : null;
-        setBordeBajo((v) =>
-          v?.panelId === b?.panelId && v?.indice === b?.indice ? v : b,
-        );
-      }
-      // Sin arrastre: el texto del error bajo el puntero (§6.12.3).
-      const p = tramosRef.current.length > 0 ? enMetros(e) : null;
-      const t = p ? errorTocado(tramosRef.current, p.scale, p.m) : null;
-      setHover((h) => (t && p ? { x: p.cx, y: p.cy, tramo: t } : h ? null : h));
-      return;
-    }
-    const next = panBy(
-      viewRef.current,
-      e.clientX - last.x,
-      e.clientY - last.y,
-      dimsRef.current,
-    );
-    dragRef.current = { x: e.clientX, y: e.clientY };
-    viewRef.current = next;
-    setView(next);
-  }, [editando, enMetros, onElegirBorde, sheets]);
-
-  const endDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    dragRef.current = null;
-    const el = e.currentTarget;
-    if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
-  }, []);
-
-  /** Un toque sin arrastre: elegir un elemento (editando) o abrir un error. */
-  const onPointerUp = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      const down = downRef.current;
-      downRef.current = null;
-      endDrag(e);
-      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
-      const p = enMetros(e);
-      const layout = layoutRef.current;
-      if (!p || !layout) return;
-      if (editando) {
-        onElegir?.(aristaTocada(sheets, layout, p.m));
-        onElegirBorde?.(bordeTocado(sheets, layout, p.m));
-        return;
-      }
-      const t = errorTocado(tramosRef.current, p.scale, p.m);
-      if (t) onAbrirError?.(t.error);
-    },
-    [editando, enMetros, endDrag, onAbrirError, onElegir, onElegirBorde, sheets],
-  );
-
-  /** Zoom desde los botones: anclado en el centro del recuadro. */
-  const zoomFromCenter = useCallback((factor: number) => {
-    const { w, h } = dimsRef.current;
-    const next = zoomAt(viewRef.current, factor, w / 2, h / 2, dimsRef.current);
-    viewRef.current = next;
-    setView(next);
-  }, []);
-
-  const resetView = useCallback(() => {
-    viewRef.current = IDENTITY_VIEW;
-    setView(IDENTITY_VIEW);
-  }, []);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || sheets.length === 0) return;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = dims.w * dpr;
-    canvas.height = dims.h * dpr;
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, dims.w, dims.h);
-
-    const layout = layoutPlanchas(sheets.length, config, dims, (b) => applyView(b, view));
-    layoutRef.current = layout;
-    const { scale, offsetX, offsetY } = layout;
-
-    function toX(v: number) { return offsetX + v * scale; }
-    function toY(v: number) { return offsetY + v * scale; }
-
-    for (let si = 0; si < sheets.length; si++) {
-      const { x: sx, y: sy } = layout.origen(si);
-
-      // Sheet background
-      ctx.fillStyle = sheetBg;
-      ctx.fillRect(toX(sx), toY(sy), config.widthM * scale, config.heightM * scale);
-
-      // Sheet outline
-      ctx.strokeStyle = sheetStroke;
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([6, 4]);
-      ctx.strokeRect(toX(sx), toY(sy), config.widthM * scale, config.heightM * scale);
-      ctx.setLineDash([]);
-
-      // Sheet label
-      ctx.fillStyle = labelText;
-      ctx.font = "11px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(
-        `Plancha ${si + 1} (${(sheets[si].utilization * 100).toFixed(0)}%)`,
-        toX(sx + config.widthM / 2),
-        toY(sy) - 6,
-      );
-
-      // Panels — draw real cut contours (outer + holes), not just bounding boxes.
-      for (const placed of sheets[si].panels) {
-        const px = sx + placed.x;
-        const py = sy + placed.y;
-        const pw = placed.effectiveW;
-        const ph = placed.effectiveH;
-
-        ctx.fillStyle = color + "18";
-        ctx.beginPath();
-        ctx.rect(toX(px), toY(py), pw * scale, ph * scale);
-        ctx.fill();
-
-        // §6.11.4: negro = cortar, rojo = marcar, gris punteado = omitir. Sin
-        // `operacion` (backend anterior), como antes. El "negro" es el trazo de
-        // corte del tema: sobre una plancha oscura, el claro que contrasta.
-        const isMark = placed.panel.isMark === true;
-        const colores = { corte: flexStroke, pieza: color, flex: flexStroke, omitir: "#94a3b8" };
-        ctx.lineJoin = "round";
-        // §6.14.3: antes y después. El contorno anterior, en gris, debajo del nuevo.
-        const antes = placed.panel.groupId != null ? anteriores?.get(placed.panel.groupId) : undefined;
-        if (antes) {
-          ctx.strokeStyle = "#94a3b8";
-          ctx.globalAlpha = 0.8;
-          ctx.lineWidth = 2.5;
-          ctx.setLineDash([]);
-          for (const t of trazosDePieza({ ...placed, panel: antes }, { x: sx, y: sy })) {
-            ctx.beginPath();
-            ctx.moveTo(toX(t.a.x), toY(t.a.y));
-            ctx.lineTo(toX(t.b.x), toY(t.b.y));
-            ctx.stroke();
-          }
-          ctx.globalAlpha = 1;
-        }
-        for (const t of trazosDePieza(placed, { x: sx, y: sy })) {
-          const estilo = estiloDeTrazo(t, colores, isMark);
-          const elegida = esDelElegido(placed, t, elegido);
-          if (elegida) {
-            // El elemento elegido: un halo debajo, del mismo trazo.
-            ctx.strokeStyle = "#f59e0b";
-            ctx.lineWidth = 6;
-            ctx.setLineDash([]);
-            ctx.globalAlpha = 0.55;
-            ctx.beginPath();
-            ctx.moveTo(toX(t.a.x), toY(t.a.y));
-            ctx.lineTo(toX(t.b.x), toY(t.b.y));
-            ctx.stroke();
-            ctx.globalAlpha = 1;
-          }
-          ctx.strokeStyle = estilo.color;
-          ctx.lineWidth = elegida ? estilo.ancho + 0.75 : estilo.ancho;
-          ctx.setLineDash(estilo.punteado ? [4, 3] : []);
-          ctx.beginPath();
-          ctx.moveTo(toX(t.a.x), toY(t.a.y));
-          ctx.lineTo(toX(t.b.x), toY(t.b.y));
-          ctx.stroke();
-        }
-        ctx.setLineDash([]);
-        ctx.lineWidth = 1.25;
-
-        // §6.21: los bordes ya corridos a mano, y el elegido para correrlo.
-        for (const b of bordesDePieza(placed, { x: sx, y: sy })) {
-          const esElegido =
-            !!bordeElegido && bordeElegido.panelId === b.panelId && bordeElegido.indice === b.indice;
-          if (!esElegido && b.borde.moverM === 0) continue;
-          ctx.strokeStyle = esElegido && !b.borde.editable ? "#94a3b8" : COLOR_EDICION;
-          ctx.globalAlpha = esElegido ? 0.6 : 0.9;
-          ctx.lineWidth = esElegido ? 6 : 2.5;
-          ctx.beginPath();
-          ctx.moveTo(toX(b.a.x), toY(b.a.y));
-          ctx.lineTo(toX(b.b.x), toY(b.b.y));
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-        }
-        ctx.lineWidth = 1.25;
-
-        // Panel ID — fixed size in sheet space (8mm) so labels don't scale
-        // with panel size and overlap edges.
-        const LABEL_M = 0.008;
-        const targetPx = LABEL_M * scale;
-        const maxPx = Math.min(pw, ph) * scale * 0.7;
-        const fontSize = Math.max(7, Math.min(targetPx, maxPx));
-        if (fontSize >= 7) {
-          ctx.fillStyle = color;
-          ctx.font = `600 ${fontSize}px Inter, sans-serif`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          const editada = editadas?.has(placed.panel.id) === true;
-          if (editada) ctx.fillStyle = COLOR_EDICION;
-          const texto = editada ? `${placed.panel.id}*` : placed.panel.id;
-          // E8: si el nombre no entra en la pieza se pisaría con las vecinas:
-          // aparece al acercarse (el zoom agranda la pieza, no la letra).
-          if (ctx.measureText(texto).width <= pw * scale * 0.9) {
-            ctx.fillText(texto, toX(px + pw / 2), toY(py + ph / 2));
-          }
-        }
-      }
-    }
-
-    // B12: la pieza recién editada, con un recuadro ámbar alrededor.
-    if (enfocada) {
-      const { x: sx, y: sy } = layout.origen(enfocada.plancha);
-      const pl = enfocada.placed;
-      const m = 6;
-      ctx.strokeStyle = "#f59e0b";
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([6, 4]);
-      ctx.strokeRect(
-        toX(sx + pl.x) - m,
-        toY(sy + pl.y) - m,
-        pl.effectiveW * scale + 2 * m,
-        pl.effectiveH * scale + 2 * m,
-      );
-      ctx.setLineDash([]);
-    }
-
-    // Editando: el borde que se elegiría con un toque, antes de tocar.
-    if (editando && bordeBajo && !(bordeElegido && bordeElegido.panelId === bordeBajo.panelId && bordeElegido.indice === bordeBajo.indice)) {
-      sheets.forEach((sheet, si) => {
-        for (const placed of sheet.panels) {
-          if (placed.panel.id !== bordeBajo.panelId) continue;
-          const b = bordesDePieza(placed, layout.origen(si))[bordeBajo.indice];
-          if (!b) continue;
-          ctx.strokeStyle = COLOR_EDICION;
-          ctx.globalAlpha = 0.45;
-          ctx.lineWidth = 7;
-          ctx.lineCap = "round";
-          ctx.beginPath();
-          ctx.moveTo(toX(b.a.x), toY(b.a.y));
-          ctx.lineTo(toX(b.b.x), toY(b.b.y));
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-          ctx.lineCap = "butt";
-        }
-      });
-    }
-
-    // §6.12: los errores del instructivo encima de las piezas. Magenta (nunca
-    // negro, rojo ni azul) y con un ancho mínimo en pantalla: hay tramos de
-    // 0,1 mm. `cara` punteada: no es un corte, es donde llega la otra pieza.
-    const tramos = tramosDeErrores(sheets, layout, errores ?? new Map());
-    tramosRef.current = tramos;
-    ctx.lineCap = "round";
-    for (const t of tramos) {
-      const cara = t.error.tipoDeTramo === "cara";
-      const largoPx = Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y) * scale;
-      ctx.strokeStyle = COLOR_ERROR_PLANCHA;
-      ctx.globalAlpha = 0.9;
-      ctx.lineWidth = 3.5;
-      ctx.setLineDash(cara ? [5, 4] : []);
-      ctx.beginPath();
-      if (largoPx < 3) {
-        // Un tramo casi puntual: un círculo, para que se vea.
-        const cx = toX((t.a.x + t.b.x) / 2);
-        const cy = toY((t.a.y + t.b.y) / 2);
-        ctx.setLineDash([]);
-        ctx.arc(cx, cy, 4, 0, Math.PI * 2);
-      } else {
-        ctx.moveTo(toX(t.a.x), toY(t.a.y));
-        ctx.lineTo(toX(t.b.x), toY(t.b.y));
-      }
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    ctx.setLineDash([]);
-
-    // §6.21: el borde que una sugerencia propone mover, en ámbar.
-    for (const t of tramosResaltados(sheets, layout, resaltados ?? new Map())) {
-      ctx.strokeStyle = "#f59e0b";
-      ctx.globalAlpha = 0.85;
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(toX(t.a.x), toY(t.a.y));
-      ctx.lineTo(toX(t.b.x), toY(t.b.y));
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    ctx.lineCap = "butt";
-  }, [sheets, config, color, dims, view, sheetBg, sheetStroke, labelText, flexStroke, elegido, errores, anteriores, bordeElegido, editadas, resaltados, enfocada, editando, bordeBajo]);
-
-  // A2: si ninguna pieza de esta sección entra, la sección no desaparece:
-  // dice cuáles quedaron afuera.
-  if (sheets.length === 0) {
-    if (afuera.length === 0) return null;
-    return (
-      <div className="flex flex-col gap-2 mb-8">
-        <div className="flex items-center gap-2 font-medium">
-          <span className="w-3 h-3 rounded-full" style={{ background: color }} />
-          <span className="text-lg font-bold text-base-content">{label}</span>
-        </div>
-        <p className="rounded-lg border border-warning/50 bg-warning/10 px-3 py-2 text-sm">
-          Ninguna pieza entra en la plancha: <b>{listaDeNombres(afuera)}</b>{" "}
-          {afuera.length === 1 ? "no va a salir" : "no van a salir"} en los archivos. Mirá el aviso de
-          arriba para agrandar la plancha.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-4 mb-8">
-      <div className="flex items-center gap-2 mb-2 font-medium">
-        <span className="w-3 h-3 rounded-full" style={{ background: color }} />
-        <span className="text-lg font-bold text-base-content">{label}</span>
-        <span className="text-sm text-base-content/60">
-          {sheets.reduce((s, sh) => s + sh.panels.length, 0)} piezas en{" "}
-          {sheets.length} plancha{sheets.length !== 1 ? "s" : ""}
-        </span>
-      </div>
-      {afuera.length > 0 && (
-        <p className="-mt-2 text-sm text-warning">
-          No entran en la plancha y no van a salir: <b>{listaDeNombres(afuera)}</b>.
-        </p>
-      )}
-      <div
-        className={`group w-full h-[300px] bg-base-200/50 rounded-xl overflow-hidden relative ${
-          hover || editando
-            ? "cursor-pointer"
-            : zoomed
-              ? "cursor-grab active:cursor-grabbing"
-              : "cursor-zoom-in"
-        }`}
-        ref={containerRef}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={endDrag}
-        onPointerLeave={() => {
-          setHover(null);
-          setBordeBajo(null);
-        }}
-        onDoubleClick={resetView}
-        // Sin zoom, arrastrar sobre el lienzo scrollea la página como siempre;
-        // con zoom el gesto pasa a mover la vista.
-        style={{ touchAction: zoomed ? "none" : "auto" }}
-      >
-        <canvas
-          ref={canvasRef}
-          width={dims.w}
-          height={dims.h}
-          style={{ width: "100%", height: "100%" }}
-        />
-
-        {hover && (
-          <div
-            className="pointer-events-none absolute z-10 max-w-xs rounded-lg border border-fuchsia-500/50 bg-base-100/95 px-2.5 py-1.5 text-xs leading-snug shadow-lg"
-            style={{ left: Math.min(hover.x + 12, dims.w - 260), top: hover.y + 12 }}
-          >
-            <b className="font-semibold">{hover.tramo.error.pieza}</b>: {hover.tramo.error.texto}
-            {!editando && hover.tramo.error.nudo != null && (
-              <span className="block text-base-content/50">Tocá para ver cómo se arregla.</span>
-            )}
-          </div>
-        )}
-
-        <div
-          className={`absolute bottom-2 right-2 flex items-center gap-0.5 rounded-lg border border-base-300/60 bg-base-100/90 p-0.5 shadow-md backdrop-blur-sm transition-opacity ${
-            zoomed ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
-          }`}
-        >
-          <button
-            type="button"
-            className="btn btn-ghost btn-xs px-1.5"
-            onClick={() => zoomFromCenter(1 / 1.4)}
-            disabled={!zoomed}
-            aria-label={`Alejar ${label.toLowerCase()}`}
-            title="Alejar"
-          >
-            <Minus size={13} />
-          </button>
-          <span className="w-10 text-center text-[11px] font-mono tabular-nums text-base-content/60">
-            {Math.round(view.zoom * 100)}%
-          </span>
-          <button
-            type="button"
-            className="btn btn-ghost btn-xs px-1.5"
-            onClick={() => zoomFromCenter(1.4)}
-            aria-label={`Acercar ${label.toLowerCase()}`}
-            title="Acercar"
-          >
-            <Plus size={13} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-xs px-1.5"
-            onClick={resetView}
-            disabled={!zoomed}
-            aria-label={`Ver ${label.toLowerCase()} completo`}
-            title="Ver todo (doble clic)"
-          >
-            <Maximize2 size={13} />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+/** Saca de un texto los identificadores internos de elementos ("abertura@-2833,577" → "abertura"). */
+export function sinIds(texto: string): string {
+  return texto.replace(/\b([a-z_]+)@[-\d.,]+/gi, (_, tipo: string) => tipo.replace(/_/g, " ")).replace(/\s+/g, " ").trim();
 }
+
+/** Las preguntas de texto largo se pliegan después de la primera vez. */
+const CLAVE_AYUDA_VISTA = "e2d-planchas-ayuda-vista";
 
 const SCALE_OPTIONS = PRINT_SCALE_OPTIONS;
 
@@ -731,7 +169,10 @@ export function FichaDeBorde({
   onCerrar,
   onCorrer,
   onVolver,
+  incrustada = false,
 }: {
+  /** Dentro de la ficha de la selección: sin caja propia ni título. */
+  incrustada?: boolean;
   elegido: BordeElegido;
   escala: number;
   mmTexto: string;
@@ -748,21 +189,23 @@ export function FichaDeBorde({
   const valido = mmTexto.trim() !== "" && Number.isFinite(mm) && mm !== 0;
   return (
     <div
-      className="fixed right-4 bottom-24 z-20 w-80 rounded-xl border bg-base-100 p-4 shadow-xl text-sm"
-      style={{ borderColor: COLOR_EDICION }}
-      role="dialog"
+      className={incrustada ? "text-sm" : "w-80 rounded-xl border bg-base-100 p-4 shadow-xl text-sm"}
+      style={incrustada ? undefined : { borderColor: COLOR_EDICION }}
+      role={incrustada ? "group" : "dialog"}
       aria-label="Correr el borde"
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="text-xs text-base-content/50">Pieza {elegido.panelId}</div>
-          <div className="font-semibold">
+          {!incrustada && <div className="text-xs text-base-content/50">Pieza {elegido.panelId}</div>}
+          <div className={incrustada ? "text-xs text-base-content/70" : "font-semibold"}>
             {b.hueco ? "Borde de un vano" : "Borde"} de {fmtMm(largoMm)} mm
           </div>
         </div>
-        <button className="btn btn-ghost btn-xs" aria-label="Cerrar" onClick={onCerrar}>
-          ✕
-        </button>
+        {!incrustada && (
+          <button className="btn btn-ghost btn-xs" aria-label="Cerrar" onClick={onCerrar}>
+            ✕
+          </button>
+        )}
       </div>
       {yaMm !== 0 && (
         <p className="mt-1 text-xs text-base-content/70">
@@ -813,6 +256,233 @@ export function FichaDeBorde({
     </div>
   );
 }
+/** Una decisión pendiente de confirmar: sacar contornos deja piezas pegadas. */
+type Confirmacion = { operacion: Operacion; datos: ElegidoConDatos[] };
+
+/**
+ * La ficha de lo elegido en la plancha: UNA sola, al lado de la selección.
+ * Primero qué hace el láser con la línea (o las líneas); después, plegado,
+ * correr ese borde (sólo con una línea).
+ */
+function FichaDeSeleccion({
+  datos,
+  bordeElegido,
+  sheets,
+  planchaDe,
+  ocupado,
+  onAplicar,
+  onElegirMas,
+  onDejarSolo,
+  onCerrar,
+  onDescartarPieza,
+  bordeFicha,
+}: {
+  datos: ElegidoConDatos[];
+  bordeElegido: BordeElegido | null;
+  sheets: SeccionDePlanchas["sheets"];
+  /** Nombre de la plancha `i` de la lista completa ("Paredes · Plancha 2"). */
+  planchaDe: (i: number) => string;
+  ocupado: boolean;
+  onAplicar: (datos: ElegidoConDatos[], op: Operacion) => void;
+  onElegirMas: (mas: ElementoElegido[], reemplazar?: boolean) => void;
+  onDejarSolo: (tipo: string) => void;
+  onCerrar: () => void;
+  onDescartarPieza?: (grupo: number) => void;
+  /** El contenido de "Correr este borde" (la ficha de borde incrustada). */
+  bordeFicha: React.ReactNode;
+}) {
+  const [confirmar, setConfirmar] = useState<Confirmacion | null>(null);
+  // Otra selección: lo pendiente de confirmar no vale más.
+  const firma = datos.map((d) => claveDeElegido(d.sel)).join(",");
+  useEffect(() => setConfirmar(null), [firma]);
+
+  const uno = datos.length === 1 ? datos[0] : null;
+  const piezas = [...new Set(datos.map((d) => d.pieza))];
+  const tipos = [...new Set(datos.map((d) => d.elemento.tipo))];
+  const porTipo = tipos.map((t) => ({ tipo: t, n: datos.filter((d) => d.elemento.tipo === t).length }));
+  const permitidas = OPERACIONES.filter((op) => datos.some((d) => d.elemento.permitidas.includes(op)));
+  const cuantasHacen = (op: Operacion) => datos.filter((d) => d.elemento.operacion === op).length;
+  const aplicables = (op: Operacion) => datos.filter((d) => d.elemento.permitidas.includes(op));
+
+  const elegir = (op: Operacion) => {
+    const ds = aplicables(op).filter((d) => d.elemento.operacion !== op);
+    if (ds.length === 0) return;
+    if (op === "omitir" && ds.some((d) => d.elemento.tipo === "contorno")) {
+      setConfirmar({ operacion: op, datos: ds });
+      return;
+    }
+    onAplicar(ds, op);
+  };
+
+  // Atajos: más del mismo tipo, en la pieza, en la plancha y en toda la maqueta.
+  const tipo = tipos.length === 1 ? tipos[0] : null;
+  const atajos: Array<{ texto: string; mas: ElementoElegido[] }> = [];
+  if (tipo) {
+    const yaN = datos.length;
+    const deLaPieza = piezas.length === 1 ? elementosDelTipo(sheets, tipo, { pieza: piezas[0] }) : [];
+    const planchas = [...new Set(datos.map((d) => d.plancha))];
+    const deLaPlancha = planchas.length === 1 ? elementosDelTipo(sheets, tipo, { plancha: planchas[0] }) : [];
+    const deTodo = elementosDelTipo(sheets, tipo);
+    const plural = pluralDeTipo(tipo, 2);
+    const vistos = new Set<number>([yaN]);
+    const sumar = (texto: string, mas: ElementoElegido[]) => {
+      if (mas.length <= 1 || vistos.has(mas.length)) return;
+      vistos.add(mas.length);
+      atajos.push({ texto: `${texto} (${mas.length})`, mas });
+    };
+    sumar(`Todas las ${plural} de ${piezas[0]}`, deLaPieza);
+    if (planchas.length === 1) sumar(`Todas las ${plural} de esta plancha`, deLaPlancha);
+    sumar(`Todas las ${plural} de la maqueta`, deTodo);
+  }
+  const masculino = tipo === "contorno" || tipo === "corte_usuario" || tipo === "flex";
+  const fixAtajo = (t: string) => (masculino ? t.replace("Todas las", "Todos los") : t);
+
+  const titulo = uno
+    ? nombreDeElemento(uno.elemento)
+    : `${datos.length} líneas seleccionadas`;
+  const medida = uno && uno.elemento.tipo !== "contorno" ? medidaDeElemento(sheets, uno.pieza, uno.elemento.id) : null;
+  const fmt = (v: number) => v.toLocaleString("es-AR", { maximumFractionDigits: 1 });
+  const detalle = uno
+    ? `Pieza ${uno.pieza} · ${planchaDe(uno.plancha)}${medida ? ` · ${fmt(medida.anchoMm)} × ${fmt(medida.altoMm)} mm en la plancha` : ""}`
+    : `${porTipo.map((t) => `${t.n} ${pluralDeTipo(t.tipo, t.n)}`).join(" · ")} · en ${piezas.length === 1 ? `la pieza ${piezas[0]}` : `${piezas.length} piezas`}`;
+
+  return (
+    <div className="p-3.5 text-sm" role="dialog" aria-label="Lo elegido en la plancha">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-semibold leading-snug">{datos.length > 0 ? titulo : bordeElegido?.borde.hueco ? "Borde de un vano" : "Borde"}</div>
+          <div className="text-xs text-base-content/60">
+            {datos.length > 0 ? detalle : bordeElegido ? `Pieza ${bordeElegido.panelId}` : ""}
+          </div>
+        </div>
+        <button className="btn btn-ghost btn-xs" aria-label="Cerrar" title="Cerrar (Esc)" onClick={onCerrar}>
+          ✕
+        </button>
+      </div>
+
+      {datos.length > 0 && (
+        <>
+          <div className="mt-3 text-xs font-semibold text-base-content/80">
+            ¿Qué hace el láser con {uno ? "esta línea" : "estas líneas"}?
+          </div>
+          <div className="mt-1.5 grid grid-cols-3 gap-1" role="radiogroup" aria-label="Qué hace el láser">
+            {permitidas.map((op) => {
+              const actual = uno ? uno.elemento.operacion === op : cuantasHacen(op) === datos.length;
+              const n = aplicables(op).length;
+              return (
+                <button
+                  key={op}
+                  type="button"
+                  role="radio"
+                  aria-checked={actual}
+                  disabled={ocupado}
+                  className={`btn btn-sm h-auto min-h-9 [@media(pointer:coarse)]:min-h-12 flex-col gap-0 py-1 normal-case ${actual ? "btn-primary" : "btn-outline"}`}
+                  onClick={() => elegir(op)}
+                >
+                  <span>{ETIQUETA_OPERACION[op]}</span>
+                  {uno && uno.elemento.porDefecto === op && (
+                    <span className="text-[10px] font-normal opacity-70">lo de siempre</span>
+                  )}
+                  {!uno && n < datos.length && (
+                    <span className="text-[10px] font-normal opacity-70">a {n} de {datos.length}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {!uno && (
+            <p className="mt-1.5 text-xs text-base-content/60">
+              Ahora:{" "}
+              {OPERACIONES.filter((op) => cuantasHacen(op) > 0)
+                .map((op) => `${cuantasHacen(op)} ${ETIQUETA_OPERACION[op].toLowerCase()}`)
+                .join(" · ")}
+              . Se aplica a todas juntas, con un solo recálculo.
+            </p>
+          )}
+          {uno?.elemento.aviso && (
+            <p className="mt-2 rounded-lg bg-warning/15 px-2.5 py-1.5 text-xs">{uno.elemento.aviso}</p>
+          )}
+          {confirmar && (
+            <div className="mt-2 rounded-lg bg-base-200 px-2.5 py-2 text-xs">
+              <p>
+                Sin el contorno, {uno ? `${uno.pieza} queda pegada` : "esas piezas quedan pegadas"} a la plancha y
+                la maqueta no arma.
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <button className="btn btn-xs btn-ghost border border-base-300 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10" onClick={() => setConfirmar(null)}>
+                  Cancelar
+                </button>
+                <button
+                  className="btn btn-xs btn-outline"
+                  disabled={ocupado}
+                  onClick={() => {
+                    onAplicar(confirmar.datos, confirmar.operacion);
+                    setConfirmar(null);
+                  }}
+                >
+                  Que no salga igual
+                </button>
+                {uno && uno.elemento.tipo === "contorno" && onDescartarPieza && uno.sel.groupId != null && (
+                  <button
+                    className="btn btn-xs btn-outline"
+                    disabled={ocupado}
+                    onClick={() => {
+                      onDescartarPieza(uno.sel.groupId!);
+                      onCerrar();
+                    }}
+                  >
+                    No cortar {uno.pieza}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {(atajos.length > 0 || tipos.length > 1) && (
+            <div className="mt-3 border-t border-base-300 pt-2">
+              <div className="text-[11px] font-medium text-base-content/55">Elegir de una vez</div>
+              <div className="mt-1 flex flex-col items-start gap-0.5">
+                {atajos.map((a) => (
+                  <button
+                    key={a.texto}
+                    type="button"
+                    className="link link-primary text-left text-xs no-underline hover:underline"
+                    onClick={() => onElegirMas(a.mas)}
+                  >
+                    {fixAtajo(a.texto)}
+                  </button>
+                ))}
+                {tipos.length > 1 &&
+                  porTipo.map((t) => (
+                    <button
+                      key={t.tipo}
+                      type="button"
+                      className="link link-primary text-left text-xs no-underline hover:underline"
+                      onClick={() => onDejarSolo(t.tipo)}
+                    >
+                      Dejar sólo {t.tipo === "contorno" || t.tipo === "corte_usuario" || t.tipo === "flex" ? "los" : "las"}{" "}
+                      {pluralDeTipo(t.tipo, t.n)} ({t.n})
+                    </button>
+                  ))}
+              </div>
+              <p className="mt-1 text-[11px] text-base-content/45 [@media(pointer:coarse)]:hidden">
+                Shift+clic suma o quita una línea. Con «Seleccionar» (o Shift+arrastre) elegís todo lo que toca un
+                recuadro.
+              </p>
+            </div>
+          )}
+        </>
+      )}
+
+      {bordeElegido && datos.length <= 1 && (
+        <details className="mt-3 border-t border-base-300 pt-2" open={datos.length === 0}>
+          <summary className="cursor-pointer text-xs font-medium text-base-content/70">Correr este borde</summary>
+          <div className="mt-2">{bordeFicha}</div>
+        </details>
+      )}
+    </div>
+  );
+}
 
 export default function NestingPreview({
   nesting,
@@ -830,6 +500,7 @@ export default function NestingPreview({
   onCombineSheetsChange,
   isRecomputing = false,
   onOperacion,
+  onOperaciones,
   onQuitarIgnoradas,
   onDescartarPieza,
   onAbrirError,
@@ -846,8 +517,8 @@ export default function NestingPreview({
 
   // §6.11: editar las planchas. Sólo si el backend manda los elementos.
   const [editando, setEditando] = useState(false);
-  const [elegido, setElegido] = useState<ElementoElegido | null>(null);
-  const [propuesta, setPropuesta] = useState<Operacion | null>(null);
+  const [herramienta, setHerramienta] = useState<Herramienta>("mover");
+  const [seleccion, setSeleccion] = useState<ElementoElegido[]>([]);
   const conElementos =
     onOperacion != null &&
     [nesting.wallNesting, nesting.floorNesting].some((r) =>
@@ -866,25 +537,32 @@ export default function NestingPreview({
     setBordeElegido(b);
     setMmTexto("");
   }, []);
-  const elegir = useCallback((e: ElementoElegido | null) => {
-    setElegido(e);
-    setPropuesta(null);
-  }, []);
+  const limpiarSeleccion = useCallback(() => {
+    setSeleccion([]);
+    elegirBorde(null);
+  }, [elegirBorde]);
   // Con un reporte nuevo los bordes de la plancha son otros: la elección se suelta.
   useEffect(() => setBordeElegido(null), [nesting.wallNesting, nesting.floorNesting]);
-  const elementoElegido = useMemo((): { pieza: string; elemento: ElementoPieza } | null => {
-    if (!elegido) return null;
-    for (const r of [nesting.wallNesting, nesting.floorNesting]) {
-      for (const sh of r.sheets) {
-        for (const p of sh.panels) {
-          if (p.panel.id !== elegido.panelId) continue;
-          const el = p.panel.elementos?.find((x) => x.id === elegido.elemento);
-          if (el) return { pieza: p.panel.id, elemento: el };
-        }
-      }
-    }
-    return null;
-  }, [elegido, nesting.wallNesting, nesting.floorNesting]);
+
+  // Todas las planchas, en el orden del visor (paredes y después pisos).
+  const todasLasPlanchas = useMemo(
+    () => [...nesting.wallNesting.sheets, ...nesting.floorNesting.sheets],
+    [nesting.wallNesting.sheets, nesting.floorNesting.sheets],
+  );
+  // La selección sobrevive a un recálculo (los elementos tienen id estable):
+  // así se ve cómo quedaron. Lo que ya no existe se descarta.
+  const datosSeleccion = useMemo(
+    () => (conElementos ? datosDeElegidos(todasLasPlanchas, seleccion) : []),
+    [conElementos, todasLasPlanchas, seleccion],
+  );
+  const planchaDe = useCallback(
+    (i: number) => {
+      const nP = nesting.wallNesting.sheets.length;
+      if (combineSheets) return `Plancha ${i + 1}`;
+      return i < nP ? `Paredes · Plancha ${i + 1}` : `Pisos · Plancha ${i - nP + 1}`;
+    },
+    [nesting.wallNesting.sheets.length, combineSheets],
+  );
 
   // §6.14: la ficha del error tocado, con las correcciones que el backend ya simuló.
   const [errorAbierto, setErrorAbierto] = useState<ErrorEnPlancha | null>(null);
@@ -945,45 +623,51 @@ export default function NestingPreview({
   );
   // B12: un cambio en la plancha vuelve a calcular todo y las piezas se
   // reacomodan. Se recuerda qué se cambió y con qué reporte, para que al
-  // llegar el nesting nuevo se encuadre la pieza y se diga cómo quedó.
-  const [cambioEnCurso, setCambioEnCurso] = useState<{
+  // llegar el nesting nuevo se marque la pieza y se diga cómo quedó.
+  type Cambio = {
     grupo: number;
+    /** Todas las piezas tocadas (selección múltiple). */
+    grupos?: number[];
     pieza: string;
     etiqueta: string;
     ediciones?: EdicionDeBorde[];
     deshacer?: () => void;
-    nesting: NestingPreviewData;
-  } | null>(null);
-  const [ultimoCambio, setUltimoCambio] = useState<{
-    grupo: number;
-    pieza: string;
-    etiqueta: string;
-    ediciones?: EdicionDeBorde[];
-    deshacer?: () => void;
-    resultado: ResultadoDeCambio;
-    plancha: { seccion: string; numero: number } | null;
-  } | null>(null);
-  const [enfoque, setEnfoque] = useState<{ grupo: number; seq: number } | null>(null);
+  };
+  const [cambioEnCurso, setCambioEnCurso] = useState<(Cambio & { nesting: NestingPreviewData }) | null>(null);
+  const [ultimoCambio, setUltimoCambio] = useState<
+    (Cambio & { resultado: ResultadoDeCambio; plancha: { seccion: string; numero: number } | null }) | null
+  >(null);
+  const [enfoque, setEnfoque] = useState<{ grupos: number[]; seq: number } | null>(null);
   useEffect(() => {
     if (!cambioEnCurso || nesting === cambioEnCurso.nesting) return;
     const { nesting: previo, ...cambio } = cambioEnCurso;
+    const varias = (cambio.grupos?.length ?? 1) > 1;
     const enParedes = dondeQuedo(nesting.wallNesting.sheets, cambio.grupo);
     const enPisos = enParedes ? null : dondeQuedo(nesting.floorNesting.sheets, cambio.grupo);
     setUltimoCambio({
       ...cambio,
       resultado: resultadoDeCambio(previo.verificacion, nesting.verificacion, cambio.grupo),
-      plancha: enParedes
-        ? { seccion: combineSheets ? "" : "de paredes", numero: enParedes.plancha + 1 }
-        : enPisos
-          ? { seccion: "de pisos", numero: enPisos.plancha + 1 }
-          : null,
+      plancha: varias
+        ? null
+        : enParedes
+          ? { seccion: combineSheets ? "" : "de paredes", numero: enParedes.plancha + 1 }
+          : enPisos
+            ? { seccion: "de pisos", numero: enPisos.plancha + 1 }
+            : null,
     });
-    setEnfoque((e) => ({ grupo: cambio.grupo, seq: (e?.seq ?? 0) + 1 }));
+    setEnfoque((e) => ({ grupos: cambio.grupos ?? [cambio.grupo], seq: (e?.seq ?? 0) + 1 }));
     setCambioEnCurso(null);
   }, [nesting, cambioEnCurso, combineSheets]);
-  const empezarCambio = (c: Omit<NonNullable<typeof cambioEnCurso>, "nesting">) => {
+  const empezarCambio = (c: Cambio) => {
     setUltimoCambio(null);
     setCambioEnCurso({ ...c, nesting });
+  };
+
+  /** Manda varias decisiones en un solo pedido (o de a una, si no hay cómo). */
+  const mandarOperaciones = (cambios: CambioDeOperacionPedido[]) => {
+    if (cambios.length === 0) return;
+    if (onOperaciones) onOperaciones(cambios);
+    else for (const c of cambios) onOperacion?.(c.grupo, c.elemento, c.operacion);
   };
 
   const editarBordes = (ediciones: EdicionDeBorde[], etiqueta?: string) => {
@@ -1038,31 +722,69 @@ export default function NestingPreview({
     onCorregirBorde?.(correcciones);
   };
 
-  /** Cortar / marcar / no sale: se registra para encuadrar y decir cómo quedó. */
-  const cambiarOperacion = (
-    grupo: number,
-    pieza: string,
-    elemento: ElementoPieza,
-    nueva: Operacion,
-  ) => {
-    const previa = elemento.operacion;
+  /** Cortar / marcar / no sale a una o muchas líneas: un pedido, un recálculo. */
+  const aplicarOperacion = (datos: ElegidoConDatos[], nueva: Operacion) => {
+    const ds = datos.filter((d) => d.sel.groupId != null && d.elemento.operacion !== nueva && d.elemento.permitidas.includes(nueva));
+    if (ds.length === 0) return;
+    const cambios = ds.map((d) => ({ grupo: d.sel.groupId!, elemento: d.elemento.id, operacion: decisionParaGuardar(d.elemento, nueva) }));
+    const previos = ds.map((d) => ({ grupo: d.sel.groupId!, elemento: d.elemento.id, operacion: decisionParaGuardar(d.elemento, d.elemento.operacion) }));
+    const piezas = [...new Set(ds.map((d) => d.pieza))];
+    const tipos = [...new Set(ds.map((d) => d.elemento.tipo))];
+    const que =
+      ds.length === 1
+        ? `${ds[0].pieza} · ${nombreDeElemento(ds[0].elemento)}`
+        : `${piezas.length === 1 ? `${piezas[0]} · ` : ""}${ds.length} ${tipos.length === 1 ? pluralDeTipo(tipos[0], ds.length) : "líneas"}${piezas.length > 1 ? ` en ${piezas.length} piezas` : ""}`;
     empezarCambio({
-      grupo,
-      pieza,
-      etiqueta: `${pieza} · ${nombreDeElemento(elemento)}: ${ETIQUETA_OPERACION[nueva]}`,
-      deshacer: onOperacion
-        ? () => onOperacion(grupo, elemento.id, decisionParaGuardar(elemento, previa))
-        : undefined,
+      grupo: cambios[0].grupo,
+      grupos: [...new Set(cambios.map((c) => c.grupo))],
+      pieza: piezas.length === 1 ? piezas[0] : listaDeNombres(piezas),
+      etiqueta: `${que}: ${ETIQUETA_OPERACION[nueva]}`,
+      deshacer: onOperacion || onOperaciones ? () => mandarOperaciones(previos) : undefined,
     });
-    onOperacion?.(grupo, elemento.id, decisionParaGuardar(elemento, nueva));
+    mandarOperaciones(cambios);
+  };
+
+  // Tocar en el lienzo (editando).
+  const onTocar = (e: ElementoElegido | null, b: BordeElegido | null, sumar: boolean) => {
+    if (sumar) {
+      if (e) setSeleccion((s) => alternarEnSeleccion(s, e));
+      elegirBorde(null);
+      return;
+    }
+    setSeleccion(e ? [e] : []);
+    elegirBorde(b);
+  };
+  const onRecuadro = (els: ElementoElegido[], sumar: boolean) => {
+    setSeleccion((s) => (sumar ? sumarSeleccion(s, els) : els));
+    elegirBorde(null);
   };
 
   // §6.12: los errores del instructivo, por pieza.
   const errores = useMemo(() => erroresEnPlancha(nesting.verificacion ?? null), [nesting.verificacion]);
   const listaDeErrores = useMemo(() => [...errores.values()].flat(), [errores]);
   const encuentros = useMemo(() => erroresPorEncuentro(listaDeErrores), [listaDeErrores]);
-  const avisos = nesting.avisosDeOperaciones ?? [];
   const ignoradas = nesting.operacionesIgnoradas ?? [];
+  // Los textos nunca muestran identificadores internos ("abertura@-2833,577").
+  const textoDeIgnorada = (x: (typeof ignoradas)[number]): string => {
+    const pieza = Number.isFinite(x.groupId) ? piezaPorGrupo(x.groupId)?.id : undefined;
+    const tipo = x.elemento.split("@")[0];
+    const nombre = pluralDeTipo(tipo, 1);
+    const art = tipo === "contorno" || tipo === "corte_usuario" || tipo === "flex" ? "El" : "La";
+    const op = (ETIQUETA_OPERACION as Record<string, string>)[x.operacion]?.toLowerCase() ?? x.operacion;
+    const deQuien = pieza ? ` de ${pieza}` : "";
+    if (x.motivo === "no_existe") {
+      return `${art} ${nombre}${deQuien} que habías pasado a «${op}» cambió de lugar con una edición: volvé a elegirl${art === "El" ? "o" : "a"} y a pasarl${art === "El" ? "o" : "a"} a «${op}».`;
+    }
+    if (x.motivo === "sin_pieza") return `${art} ${nombre} que habías pasado a «${op}» es de una pieza que ya no sale.`;
+    return sinIds(x.mensaje) || `Una decisión${deQuien} («${op}») ya no se puede aplicar.`;
+  };
+  const textosIgnoradas = [...new Set(ignoradas.map(textoDeIgnorada))];
+  // Un aviso que repite lo mismo que una decisión ignorada no se muestra dos veces.
+  const avisos = (nesting.avisosDeOperaciones ?? []).filter(
+    (a, i, arr) =>
+      !ignoradas.some((x) => x.groupId === a.groupId && x.elemento === a.elemento) &&
+      arr.findIndex((b) => b.groupId === a.groupId && sinIds(b.mensaje) === sinIds(a.mensaje)) === i,
+  );
 
   // El tamaño "otro" se escribe en centímetros (ancho × alto).
   const cmTexto = (m: number) => String(Math.round(m * 1000) / 10);
@@ -1074,6 +796,44 @@ export default function NestingPreview({
     setLocalHeight(cmTexto(sheetConfig.heightM));
   }, [sheetConfig.widthM, sheetConfig.heightM]);
   const [showConfirm, setShowConfirm] = useState(false);
+
+  // Las explicaciones largas: a la vista la primera vez, después detrás del "?".
+  const [ayuda, setAyuda] = useState(false);
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem(CLAVE_AYUDA_VISTA)) setAyuda(true);
+    } catch {
+      /* sin almacenamiento: no se muestra sola */
+    }
+  }, []);
+  const cerrarAyuda = () => {
+    setAyuda(false);
+    try {
+      localStorage.setItem(CLAVE_AYUDA_VISTA, "1");
+    } catch {
+      /* nada */
+    }
+  };
+  const [panelAbierto, setPanelAbierto] = useState(true);
+  // Pantallas bajas (celular de costado) o angostas: los controles se pliegan
+  // en una franja de una línea y se abren con «Opciones», encima del dibujo.
+  const [compacto, setCompacto] = useState(false);
+  const [opcionesAbiertas, setOpcionesAbiertas] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(max-height: 599px), (max-width: 767px)");
+    const costado = window.matchMedia("(max-height: 599px) and (min-width: 768px)");
+    const ver = () => {
+      setCompacto(mq.matches);
+      // De costado no hay lugar para el panel al lado del dibujo: se cierra.
+      if (costado.matches) setPanelAbierto(false);
+    };
+    ver();
+    mq.addEventListener?.("change", ver);
+    return () => mq.removeEventListener?.("change", ver);
+  }, []);
+  /** Renglón de la lista de cambios bajo el puntero: se resalta en el dibujo. */
+  const [resaltarLista, setResaltarLista] = useState<Set<string> | undefined>(undefined);
 
   // Navegación de flujo constante (barra del shell) — reemplaza el footer propio.
   useRegisterFlowNav({
@@ -1120,9 +880,7 @@ export default function NestingPreview({
     onSheetConfigChange({ widthM: t.widthM, heightM: t.heightM, gapM: sheetConfig.gapM });
   };
 
-  const totalWallSheets = nesting.wallNesting.sheets.length;
-  const totalFloorSheets = nesting.floorNesting.sheets.length;
-  const totalSheets = totalWallSheets + totalFloorSheets;
+  const totalSheets = todasLasPlanchas.length;
   // Contar por la categoría REAL de cada panel: con planchas combinadas todas las
   // piezas viajan en `wallNesting`, así que sumar por lista etiquetaría pisos como paredes.
   const panelCountByCategory = (category: "wall" | "floor") =>
@@ -1148,8 +906,6 @@ export default function NestingPreview({
   ];
   let suggestedScale = scaleDenom;
   for (const p of allUnplaced) {
-    // p dimensions are already at the current scale (real / scaleDenom).
-    // Largest side must fit in the largest sheet side (rotation allowed).
     const pieceMax = Math.max(p.widthM, p.heightM);
     const pieceMin = Math.min(p.widthM, p.heightM);
     const sheetMax = Math.max(plancha.widthM, plancha.heightM);
@@ -1187,11 +943,16 @@ export default function NestingPreview({
   const [antesDeCombinar, setAntesDeCombinar] = useState<{ combinadas: boolean; total: number } | null>(null);
   useEffect(() => setAntesDeCombinar(null), [scaleDenom, pageMode, paper, sheetConfig.widthM, sheetConfig.heightM]);
 
-  // B12 (c): los cambios de cortar / marcar / no sale, con deshacer.
-  const cambiosOps = useMemo(
-    () => cambiosDeOperacion([...nesting.wallNesting.sheets, ...nesting.floorNesting.sheets]),
-    [nesting.wallNesting.sheets, nesting.floorNesting.sheets],
-  );
+  // B12 (c): los cambios de cortar / marcar / no sale, agrupados por pieza y tipo.
+  const cambiosOps = useMemo(() => cambiosDeOperacion(todasLasPlanchas), [todasLasPlanchas]);
+  const gruposDeCambios = useMemo(() => agruparCambios(todasLasPlanchas, cambiosOps), [todasLasPlanchas, cambiosOps]);
+  const deshacerCambios = (cs: Array<{ grupo: number; pieza: string; elemento: { id: string } }>, etiqueta: string) => {
+    if (cs.length === 0) return;
+    const grupos = [...new Set(cs.map((c) => c.grupo))];
+    const piezas = [...new Set(cs.map((c) => c.pieza))];
+    empezarCambio({ grupo: grupos[0], grupos, pieza: listaDeNombres(piezas), etiqueta });
+    mandarOperaciones(cs.map((c) => ({ grupo: c.grupo, elemento: c.elemento.id, operacion: null })));
+  };
   // B12 (a): el texto del reporte para las ediciones del último cambio.
   const edicionesDelUltimo = useMemo(
     () =>
@@ -1201,46 +962,303 @@ export default function NestingPreview({
     [ultimoCambio, nesting.verificacion],
   );
 
-  // Lo que el taller necesita saber antes de cortar: cuánto mide el recuadro
-  // exterior y cuál es el detalle más chico del archivo. Salía todo en metros,
-  // que es la unidad del modelo, no la del taller.
-  const todasLasPlanchas = useMemo(
-    () => [...nesting.wallNesting.sheets, ...nesting.floorNesting.sheets],
-    [nesting.wallNesting.sheets, nesting.floorNesting.sheets],
-  );
+  // Lo que el taller necesita saber antes de cortar.
   const detalleMm = useMemo(() => smallestHoleMm(todasLasPlanchas), [todasLasPlanchas]);
   const piezaMm = useMemo(() => smallestPieceMm(todasLasPlanchas), [todasLasPlanchas]);
 
-  return (
-    // En celular la pantalla entera se desplaza (los bloques de arriba no le
-    // comen el lugar al dibujo); en escritorio sólo se desplaza el dibujo.
-    <div className="fixed top-0 left-0 right-0 bottom-[var(--flow-bar-h,3.5rem)] z-50 bg-base-100 flex flex-col overflow-y-auto md:overflow-y-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 border-b border-base-300 bg-base-200/50 shrink-0">
-        <button className="btn btn-ghost btn-sm" onClick={onBack}>
-          &larr; Volver a revisión
-        </button>
-        <div className="hidden md:block w-64">
-          <StepIndicator current="nesting" variant="compact" />
-        </div>
-        <label className="flex items-center gap-2 text-sm whitespace-nowrap">
-          <span className="font-medium text-base-content/70">Escala de la maqueta</span>
-          <select
-            className="select select-bordered select-sm w-24 bg-base-100"
-            value={scaleDenom}
-            onChange={(e) => onScaleChange(Number(e.target.value))}
-          >
-            {SCALE_OPTIONS.map((s) => (
-              <option key={s} value={s}>1:{s}</option>
-            ))}
-          </select>
-        </label>
-      </div>
+  // El visor: una sola grilla; "ver todo" de nuevo sólo si cambia la grilla.
+  const secciones: SeccionDePlanchas[] = useMemo(
+    () =>
+      combineSheets
+        ? [{ nombre: null, color: canvasColors.wall, sheets: nesting.wallNesting.sheets }]
+        : [
+            { nombre: "Paredes", color: canvasColors.wall, sheets: nesting.wallNesting.sheets },
+            { nombre: "Pisos", color: canvasColors.floor, sheets: nesting.floorNesting.sheets },
+          ],
+    [combineSheets, canvasColors.wall, canvasColors.floor, nesting.wallNesting.sheets, nesting.floorNesting.sheets],
+  );
+  const encuadreKey = `${displayScale}|${pageMode}|${plancha.widthM}|${plancha.heightM}|${combineSheets}`;
+  const coloresVisor = useMemo(
+    () => ({
+      sheetBg: canvasColors.sheetBg,
+      sheetStroke: canvasColors.sheetStroke,
+      labelText: canvasColors.labelText,
+      flexStroke: canvasColors.flexStroke,
+    }),
+    [canvasColors.sheetBg, canvasColors.sheetStroke, canvasColors.labelText, canvasColors.flexStroke],
+  );
+  const salirDeEdicion = () => {
+    setEditando(false);
+    limpiarSeleccion();
+    // Sin recuadros ámbar que queden de la edición.
+    setEnfoque(null);
+  };
+  const onEscape = () => {
+    if (seleccion.length > 0 || bordeElegido) limpiarSeleccion();
+    else if (errorAbierto) setErrorAbierto(null);
+  };
 
-      {/* A1: cómo se corta, en qué material y en qué planchas. Siempre a la vista. */}
-      <div className="shrink-0 border-b border-base-300 bg-base-100 px-4 py-3 text-sm space-y-2">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="font-semibold">¿Cómo vas a cortar?</span>
-          <div className="join join-vertical sm:join-horizontal" role="radiogroup" aria-label="Cómo vas a cortar">
+  const fichaBorde = bordeElegido ? (
+    <FichaDeBorde
+      incrustada
+      elegido={bordeElegido}
+      escala={displayScale}
+      mmTexto={mmTexto}
+      onMm={setMmTexto}
+      ocupado={isRecomputing}
+      onCerrar={() => elegirBorde(null)}
+      onCorrer={(mm) => {
+        editarBordes(
+          [edicionDesdePlancha(bordeElegido.groupId, bordeElegido.borde, mm, displayScale)],
+          `Correr ${fmtMm(Math.abs(mm))} mm hacia ${mm > 0 ? "afuera" : "adentro"} un borde de ${bordeElegido.panelId}`,
+        );
+        elegirBorde(null);
+      }}
+      onVolver={
+        onQuitarEdicion && bordeElegido.borde.moverM !== 0
+          ? () => {
+              const p = piezaPorGrupo(bordeElegido.groupId);
+              setAnteriores(p ? new Map([[bordeElegido.groupId, p]]) : undefined);
+              empezarCambio({
+                grupo: bordeElegido.groupId,
+                pieza: bordeElegido.panelId,
+                etiqueta: `Volver a su lugar un borde de ${bordeElegido.panelId}`,
+              });
+              onQuitarEdicion({ grupo: bordeElegido.groupId, borde: bordeElegido.borde.borde });
+              elegirBorde(null);
+            }
+          : undefined
+      }
+    />
+  ) : null;
+
+  // UNA ficha a la vez: editando, la de lo elegido; si no, la del error.
+  const fichaDeError = !editando && errorAbierto && (
+    <div className="p-3.5 text-sm" style={{ borderColor: COLOR_ERROR_PLANCHA }}>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="text-xs text-base-content/50">Pieza {errorAbierto.pieza}</div>
+          <div className="font-semibold">{conComaDecimal(nudoAbierto?.titulo ?? errorAbierto.texto)}</div>
+        </div>
+        <button className="btn btn-ghost btn-xs" aria-label="Cerrar" onClick={() => setErrorAbierto(null)}>
+          ✕
+        </button>
+      </div>
+      {nudoAbierto && <p className="mt-1 text-xs text-base-content/70">{errorAbierto.texto}</p>}
+      {correccionesDelNudo.length > 0 ? (
+        <div className="mt-3 flex flex-col gap-2">
+          {correccionesDelNudo.map((a, i) => (
+            <div key={a.id ?? i} className="flex flex-col items-start gap-1">
+              {a.aviso && (
+                <p className="rounded-md bg-amber-500/15 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">{a.aviso}</p>
+              )}
+              <button
+                className="btn btn-primary btn-sm h-auto min-h-8 py-1 text-left normal-case"
+                disabled={isRecomputing || !onCorregirBorde}
+                onClick={() => corregir(a.aplicar?.correcciones_de_borde ?? [])}
+              >
+                {a.etiqueta}
+              </button>
+              {a.resultado?.estado === "ok" && (
+                <span className="text-[11px] text-success">El backend lo probó: con esto la unión encaja.</span>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : moverDelNudo.length === 0 ? (
+        <p className="mt-3 text-xs text-base-content/60">Este lugar no tiene una corrección desde la plancha. Miralo en el 3D.</p>
+      ) : null}
+      {moverDelNudo.length > 0 && (
+        <div className="mt-3 flex flex-col gap-2">
+          {moverDelNudo.map((m, i) => (
+            <div key={m.id || i} className="flex flex-col items-start gap-1">
+              {m.aviso && (
+                <p className="rounded-md bg-amber-500/15 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">{m.aviso}</p>
+              )}
+              <button
+                className="btn btn-outline btn-sm h-auto min-h-8 py-1 text-left normal-case"
+                disabled={isRecomputing || !onEditarBorde}
+                onClick={() => editarBordes(m.ediciones, m.etiqueta)}
+              >
+                {m.etiqueta}
+              </button>
+              {m.antes && m.resultado && (
+                <span className="text-[11px] text-base-content/60">
+                  {textoDeUnion(m.antes)} → {textoDeUnion(m.resultado)}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {onAbrirError && errorAbierto.nudo != null && (
+        <button className="btn btn-ghost btn-xs mt-3" onClick={() => onAbrirError(errorAbierto)}>
+          Ver en 3D
+        </button>
+      )}
+    </div>
+  );
+  const hayFichaSeleccion = editando && (datosSeleccion.length > 0 || bordeElegido != null);
+  const ficha = hayFichaSeleccion ? (
+    <FichaDeSeleccion
+      datos={datosSeleccion}
+      bordeElegido={datosSeleccion.length <= 1 ? bordeElegido : null}
+      sheets={todasLasPlanchas}
+      planchaDe={planchaDe}
+      ocupado={isRecomputing}
+      onAplicar={aplicarOperacion}
+      onElegirMas={(mas) => {
+        setSeleccion((s) => sumarSeleccion(s, mas));
+        elegirBorde(null);
+      }}
+      onDejarSolo={(tipo) => setSeleccion(datosSeleccion.filter((d) => d.elemento.tipo === tipo).map((d) => d.sel))}
+      onCerrar={limpiarSeleccion}
+      onDescartarPieza={onDescartarPieza}
+      bordeFicha={fichaBorde}
+    />
+  ) : fichaDeError ? (
+    fichaDeError
+  ) : null;
+
+  const barraEdicion = (editable || listaDeErrores.length > 0) && (
+    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-base-300/60 bg-base-100/90 p-1 text-xs shadow-md backdrop-blur-sm">
+      {editable && (
+        <button
+          className={`btn btn-sm ${editando ? "btn-primary" : "btn-outline bg-base-100"}`}
+          onClick={() => (editando ? salirDeEdicion() : setEditando(true))}
+        >
+          {editando ? "Listo" : "Editar planchas"}
+        </button>
+      )}
+      {editando && (
+        <>
+          <div className="join" role="radiogroup" aria-label="Qué hace arrastrar">
+            {(["mover", "seleccionar"] as const).map((h) => (
+              <button
+                key={h}
+                type="button"
+                role="radio"
+                aria-checked={herramienta === h}
+                className={`join-item btn btn-sm normal-case ${herramienta === h ? "btn-neutral" : "btn-ghost border border-base-300"}`}
+                onClick={() => setHerramienta(h)}
+                title={h === "mover" ? "Arrastrar mueve la vista (Shift+arrastre: seleccionar)" : "Arrastrar un recuadro elige todo lo que toca (la rueda o Espacio+arrastre mueven)"}
+              >
+                {h === "mover" ? "Mover" : "Seleccionar"}
+              </button>
+            ))}
+          </div>
+          <span className="hidden px-1 text-base-content/60 lg:inline">
+            {seleccion.length > 1
+              ? `${seleccion.length} líneas elegidas · Esc limpia`
+              : herramienta === "seleccionar"
+                ? "Arrastrá un recuadro sobre las líneas · Shift+clic suma o quita"
+                : "Tocá una línea · Shift+clic suma · Shift+arrastre elige varias"}
+          </span>
+        </>
+      )}
+    </div>
+  );
+
+  const aviso = (cambioEnCurso || ultimoCambio) && (
+    <div className="rounded-lg border border-amber-500/50 bg-base-100/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm" role="status">
+      {cambioEnCurso ? (
+        <span className="flex items-center gap-2">
+          <span className="loading loading-spinner loading-xs" />
+          <b className="font-medium">{cambioEnCurso.etiqueta}</b>: volviendo a acomodar las planchas y a medir el armado…
+        </span>
+      ) : ultimoCambio ? (
+        <div className="flex items-start gap-2">
+          <div className="flex-1 space-y-0.5">
+            <p>
+              <b className="font-medium">{ultimoCambio.etiqueta}</b>
+              {ultimoCambio.plancha && (
+                <span className="text-base-content/60">
+                  {" "}· {ultimoCambio.pieza} quedó en la plancha {ultimoCambio.plancha.numero}
+                  {ultimoCambio.plancha.seccion ? ` ${ultimoCambio.plancha.seccion}` : ""} (recuadro ámbar).
+                </span>
+              )}
+            </p>
+            {edicionesDelUltimo.map((e, i) => (
+              <p key={i} className={e.estado === "aplicada" ? "text-base-content/80" : "text-amber-700 dark:text-amber-300"}>
+                {e.texto || `${e.pieza}: no se aplicó${e.motivo ? ` (${MOTIVOS_EDICION[e.motivo] ?? e.motivo})` : ""}.`}
+                {e.aviso && e.estado === "aplicada" && <span className="ml-1 text-amber-700 dark:text-amber-300">{e.aviso}</span>}
+              </p>
+            ))}
+            <p className="text-base-content/80">
+              {!ultimoCambio.resultado.medido ? (
+                "No se pudo volver a medir el armado: no sabemos si este cambio sirvió."
+              ) : (
+                <>
+                  Cómo quedó:{" "}
+                  {ultimoCambio.resultado.estadoPieza && !(ultimoCambio.grupos && ultimoCambio.grupos.length > 1) && (
+                    <>
+                      {ultimoCambio.pieza} {ESTADO_DE_PIEZA[ultimoCambio.resultado.estadoPieza] ?? ultimoCambio.resultado.estadoPieza}
+                      {" · "}
+                    </>
+                  )}
+                  {ultimoCambio.resultado.resueltos > 0
+                    ? `resolvió ${ultimoCambio.resultado.resueltos} ${ultimoCambio.resultado.resueltos === 1 ? "lugar" : "lugares"}`
+                    : "no resolvió ningún lugar"}
+                  {" · "}
+                  {ultimoCambio.resultado.nuevos > 0 ? (
+                    <span className="text-error">
+                      {ultimoCambio.resultado.nuevos === 1
+                        ? "apareció 1 unión nueva que no arma"
+                        : `aparecieron ${ultimoCambio.resultado.nuevos} uniones nuevas que no arman`}
+                    </span>
+                  ) : (
+                    "no apareció ninguna unión nueva que no arme"
+                  )}
+                  .
+                </>
+              )}
+            </p>
+          </div>
+          <div className="flex items-center gap-1">
+            {ultimoCambio.deshacer && (
+              <button
+                className="btn btn-xs btn-ghost border border-base-300 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10"
+                disabled={isRecomputing}
+                onClick={() => {
+                  const u = ultimoCambio;
+                  empezarCambio({ grupo: u.grupo, grupos: u.grupos, pieza: u.pieza, etiqueta: `Deshacer: ${u.etiqueta}` });
+                  u.deshacer?.();
+                }}
+              >
+                Deshacer
+              </button>
+            )}
+            <button
+              className="btn btn-xs btn-ghost btn-square"
+              aria-label="Cerrar el resultado"
+              onClick={() => {
+                setUltimoCambio(null);
+                setEnfoque(null);
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+
+  // Con el panel al costado, el resultado del último cambio va arriba del panel
+  // (no tapa el dibujo); sin panel (celular, panel cerrado), encima del dibujo.
+  const avisoEnPanel = panelAbierto && !compacto;
+  const modoActual = MODOS_DE_CORTE.find((m) => m.valor === pageMode) ?? MODOS_DE_CORTE[0];
+  const textoCombinar = combineSheets
+    ? "Se acomodan juntos: suele sobrar menos material. Sale un solo juego de archivos (Piezas)."
+    : "Apagado: paredes y pisos salen en planchas y archivos separados. Prendelo si querés aprovechar más el material.";
+
+  // Los controles de cómo se corta: en una franja (escritorio) o detrás de
+  // «Opciones» (pantallas bajas o angostas).
+  const controles = (
+    <>
+        <span className="flex items-center gap-2">
+          <span className="font-semibold whitespace-nowrap">¿Cómo vas a cortar?</span>
+          <span className="join" role="radiogroup" aria-label="Cómo vas a cortar">
             {MODOS_DE_CORTE.map((m) => {
               const activo = m.valor === pageMode;
               const titulo = m.valor === "one_per_sheet" ? `A mano · cartón, hojas ${paper}` : m.titulo;
@@ -1250,6 +1268,7 @@ export default function NestingPreview({
                   type="button"
                   role="radio"
                   aria-checked={activo}
+                  title={m.detalle(espesor)}
                   className={`join-item btn btn-sm normal-case ${activo ? "btn-primary" : "btn-outline"}`}
                   onClick={() => !activo && onPageModeChange(m.valor)}
                 >
@@ -1257,95 +1276,85 @@ export default function NestingPreview({
                 </button>
               );
             })}
-          </div>
-        </div>
-        <p className="text-xs text-base-content/60 max-w-3xl">
-          {(MODOS_DE_CORTE.find((m) => m.valor === pageMode) ?? MODOS_DE_CORTE[0]).detalle(espesor)}
-        </p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {isCardboard ? (
-            <span className="flex flex-wrap items-center gap-2 whitespace-nowrap">
-              <label className="flex items-center gap-2">
-                <span className="font-medium text-base-content/70">Hoja</span>
-                <select
-                  className="select select-bordered select-sm w-20 bg-base-100"
-                  value={paper}
-                  onChange={(e) => onPaperChange(e.target.value)}
-                >
-                  {PAPER_OPTIONS.map((p) => (
-                    <option key={p} value={p}>{p}</option>
-                  ))}
-                </select>
-              </label>
-              <span className="text-base-content/60">
-                plancha de <b className="text-base-content/90 tabular-nums">{formatSheetSizeCm(plancha.widthM, plancha.heightM)}</b>{" "}
-                (la hoja menos el margen)
-              </span>
-            </span>
-          ) : (
-            <span className="flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-2 whitespace-nowrap">
-                <span className="font-medium text-base-content/70">Plancha</span>
-                <select
-                  className="select select-bordered select-sm bg-base-100"
-                  aria-label="Tamaño de plancha"
-                  value={otroTamano || tamanoComun(sheetConfig) < 0 ? "otro" : String(tamanoComun(sheetConfig))}
-                  onChange={(e) => elegirTamano(e.target.value)}
-                >
-                  {TAMANOS_COMUNES.map((t, i) => (
-                    <option key={i} value={String(i)}>{textoTamano(t)}</option>
-                  ))}
-                  <option value="otro">Otro tamaño…</option>
-                </select>
-              </label>
-              {(otroTamano || tamanoComun(sheetConfig) < 0) && (
-                <span className="flex flex-wrap items-center gap-2 whitespace-nowrap">
-                  <label className="flex items-center gap-1">
-                    <span className="text-xs text-base-content/60">ancho</span>
-                    <input
-                      className={`input input-bordered input-sm w-20 bg-base-100 ${sizeInvalid ? "input-error" : ""}`}
-                      type="number"
-                      inputMode="decimal"
-                      step="1"
-                      min="10"
-                      aria-label="Ancho de la plancha en cm"
-                      value={localWidth}
-                      onChange={(e) => setLocalWidth(e.target.value)}
-                      onBlur={handleApplySize}
-                    />
-                  </label>
-                  <span className="text-base-content/40">&times;</span>
-                  <label className="flex items-center gap-1">
-                    <span className="text-xs text-base-content/60">alto</span>
-                    <input
-                      className={`input input-bordered input-sm w-20 bg-base-100 ${sizeInvalid ? "input-error" : ""}`}
-                      type="number"
-                      inputMode="decimal"
-                      step="1"
-                      min="10"
-                      aria-label="Alto de la plancha en cm"
-                      value={localHeight}
-                      onChange={(e) => setLocalHeight(e.target.value)}
-                      onBlur={handleApplySize}
-                    />
-                  </label>
-                  <span className="text-base-content/60">cm</span>
-                  <button className="btn btn-primary btn-sm" onClick={handleApplySize} disabled={sizeInvalid}>
-                    Aplicar
-                  </button>
-                  {sizeInvalid && (
-                    <span className="text-error text-xs">El ancho y el alto tienen que ser de al menos 10 cm.</span>
-                  )}
-                </span>
-              )}
-            </span>
-          )}
-          <span className="rounded-md bg-base-200 px-2 py-1 text-xs" data-testid="resumen-material">
-            Material: <b>{material}</b> · Salen <b>{textoPlanchas(cuenta, plancha)}</b>
-            {hayAcetato && <> · y los vidrios en acetato, aparte</>}
           </span>
-        </div>
-        <label className="flex flex-wrap cursor-pointer items-center gap-x-2 gap-y-1">
+        </span>
+        {isCardboard ? (
+          <label className="flex items-center gap-1.5 whitespace-nowrap" title="La plancha es la hoja menos el margen">
+            <span className="font-medium text-base-content/70">Hoja</span>
+            <select
+              className="select select-bordered select-sm w-20 bg-base-100"
+              value={paper}
+              onChange={(e) => onPaperChange(e.target.value)}
+            >
+              {PAPER_OPTIONS.map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <span className="flex flex-wrap items-center gap-1.5">
+            <label className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="font-medium text-base-content/70">Plancha</span>
+              <select
+                className="select select-bordered select-sm bg-base-100"
+                aria-label="Tamaño de plancha"
+                value={otroTamano || tamanoComun(sheetConfig) < 0 ? "otro" : String(tamanoComun(sheetConfig))}
+                onChange={(e) => elegirTamano(e.target.value)}
+              >
+                {TAMANOS_COMUNES.map((t, i) => (
+                  <option key={i} value={String(i)}>{textoTamano(t)}</option>
+                ))}
+                <option value="otro">Otro tamaño…</option>
+              </select>
+            </label>
+            {(otroTamano || tamanoComun(sheetConfig) < 0) && (
+              <span className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
+                <input
+                  className={`input input-bordered input-sm w-16 bg-base-100 ${sizeInvalid ? "input-error" : ""}`}
+                  type="number"
+                  inputMode="decimal"
+                  step="1"
+                  min="10"
+                  aria-label="Ancho de la plancha en cm"
+                  value={localWidth}
+                  onChange={(e) => setLocalWidth(e.target.value)}
+                  onBlur={handleApplySize}
+                />
+                <span className="text-base-content/40">&times;</span>
+                <input
+                  className={`input input-bordered input-sm w-16 bg-base-100 ${sizeInvalid ? "input-error" : ""}`}
+                  type="number"
+                  inputMode="decimal"
+                  step="1"
+                  min="10"
+                  aria-label="Alto de la plancha en cm"
+                  value={localHeight}
+                  onChange={(e) => setLocalHeight(e.target.value)}
+                  onBlur={handleApplySize}
+                />
+                <span className="text-base-content/60">cm</span>
+                <button className="btn btn-primary btn-sm" onClick={handleApplySize} disabled={sizeInvalid}>
+                  Aplicar
+                </button>
+                {sizeInvalid && <span className="text-error text-xs">Mínimo 10 cm de ancho y de alto.</span>}
+              </span>
+            )}
+          </span>
+        )}
+        <label className="flex items-center gap-1.5 whitespace-nowrap">
+          <span className="font-medium text-base-content/70">Escala</span>
+          <select
+            className="select select-bordered select-sm w-24 bg-base-100"
+            aria-label="Escala de la maqueta"
+            value={scaleDenom}
+            onChange={(e) => onScaleChange(Number(e.target.value))}
+          >
+            {SCALE_OPTIONS.map((s) => (
+              <option key={s} value={s}>1:{s}</option>
+            ))}
+          </select>
+        </label>
+        <label className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap" title={textoCombinar}>
           <input
             type="checkbox"
             className="toggle toggle-sm toggle-primary"
@@ -1356,31 +1365,125 @@ export default function NestingPreview({
             }}
           />
           <span className="font-medium text-base-content/70">Paredes y pisos en las mismas planchas</span>
-          <span className="text-xs text-base-content/50">
-            {combineSheets
-              ? "Se acomodan juntos: suele sobrar menos material. Sale un solo juego de archivos (Piezas)."
-              : "Apagado: paredes y pisos salen en planchas y archivos separados. Prendelo si querés aprovechar más el material."}
-          </span>
-          {antesDeCombinar && antesDeCombinar.combinadas !== combineSheets && !isRecomputing && (
-            <span className="text-xs font-medium text-base-content/80" data-testid="comparacion-combinar">
-              {antesDeCombinar.combinadas ? "Juntas" : "Separadas"}: {antesDeCombinar.total} plancha
-              {antesDeCombinar.total === 1 ? "" : "s"} · {combineSheets ? "juntas" : "separadas"}: {cuenta.total} plancha
-              {cuenta.total === 1 ? "" : "s"}
-              {cuenta.total < antesDeCombinar.total
-                ? ` (ahorrás ${antesDeCombinar.total - cuenta.total})`
-                : cuenta.total > antesDeCombinar.total
-                  ? ` (${cuenta.total - antesDeCombinar.total} más)`
-                  : " (las mismas)"}
-              .
-            </span>
-          )}
         </label>
+        <span className="rounded-md bg-base-100 px-2 py-1 text-xs" data-testid="resumen-material">
+          Material: <b>{material}</b> · Salen <b>{textoPlanchas(cuenta, plancha)}</b>
+          {hayAcetato && <> · y los vidrios en acetato, aparte</>}
+        </span>
+        {antesDeCombinar && antesDeCombinar.combinadas !== combineSheets && !isRecomputing && (
+          <span className="text-xs font-medium text-base-content/80" data-testid="comparacion-combinar">
+            {antesDeCombinar.combinadas ? "Juntas" : "Separadas"}: {antesDeCombinar.total} plancha
+            {antesDeCombinar.total === 1 ? "" : "s"} · {combineSheets ? "juntas" : "separadas"}: {cuenta.total} plancha
+            {cuenta.total === 1 ? "" : "s"}
+            {cuenta.total < antesDeCombinar.total
+              ? ` (ahorrás ${antesDeCombinar.total - cuenta.total})`
+              : cuenta.total > antesDeCombinar.total
+                ? ` (${cuenta.total - antesDeCombinar.total} más)`
+                : " (las mismas)"}
+            .
+          </span>
+        )}
+    </>
+  );
+
+  return (
+    // Escritorio: una franja de controles arriba y el visor ocupa el resto, con
+    // un panel al costado (plegable). Celular: el visor primero y el panel abajo.
+    <div className="fixed top-0 left-0 right-0 bottom-[var(--flow-bar-h,3.5rem)] z-50 bg-base-100 flex flex-col overflow-y-auto md:overflow-y-hidden">
+      {/* A1: cómo se corta, en qué material y en qué planchas. Siempre a la vista, en una franja. */}
+      <div className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-base-300 bg-base-200/50 px-3 py-1.5 text-sm">
+        <button className="btn btn-ghost btn-sm px-2" onClick={onBack} title="Volver a revisión">
+          &larr; <span className="hidden sm:inline">Revisión</span>
+        </button>
+        {compacto ? (
+          <>
+            <span className="min-w-0 flex-1 truncate text-xs text-base-content/70">
+              {esLaser(pageMode) ? "Láser" : `A mano · ${paper}`} · 1:{scaleDenom} · <b>{cuenta.total}</b> plancha{cuenta.total === 1 ? "" : "s"}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10"
+              aria-expanded={opcionesAbiertas}
+              onClick={() => setOpcionesAbiertas((v) => !v)}
+            >
+              Opciones {opcionesAbiertas ? "▴" : "▾"}
+            </button>
+          </>
+        ) : (
+          controles
+        )}
+        <span className="ml-auto flex items-center gap-1">
+          <span className="hidden 2xl:block w-56">
+            <StepIndicator current="nesting" variant="compact" />
+          </span>
+          <button
+            type="button"
+            className={`btn btn-ghost btn-sm btn-square ${ayuda ? "btn-active" : ""}`}
+            aria-label="Qué es cada cosa"
+            aria-expanded={ayuda}
+            title="Qué es cada cosa"
+            onClick={() => (ayuda ? cerrarAyuda() : setAyuda(true))}
+          >
+            <HelpCircle size={18} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-square hidden md:inline-flex"
+            aria-label={panelAbierto ? "Ocultar el panel" : "Mostrar el panel"}
+            title={panelAbierto ? "Ocultar el panel (más lugar para las planchas)" : "Mostrar el panel"}
+            onClick={() => setPanelAbierto((v) => !v)}
+          >
+            {panelAbierto ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
+          </button>
+        </span>
+        {compacto && opcionesAbiertas && (
+          <div className="absolute inset-x-0 top-full z-40 flex max-h-[80dvh] flex-wrap items-center gap-x-3 gap-y-2 overflow-y-auto border-b border-base-300 bg-base-100 px-3 py-2 shadow-2xl">
+            {controles}
+            <button className="btn btn-sm btn-primary ml-auto" onClick={() => setOpcionesAbiertas(false)}>
+              Listo
+            </button>
+          </div>
+        )}
+        {ayuda && (
+          <div className="absolute right-3 top-full z-40 mt-1 w-[min(28rem,calc(100vw-1.5rem))] rounded-xl border border-base-300 bg-base-100 p-4 text-xs leading-relaxed shadow-2xl" role="note">
+            <div className="flex items-start justify-between gap-2">
+              <b className="text-sm">Cómo leer esta pantalla</b>
+              <button className="btn btn-ghost btn-xs" aria-label="Cerrar la ayuda" onClick={cerrarAyuda}>
+                ✕
+              </button>
+            </div>
+            <p className="mt-2"><b>{modoActual.valor === "one_per_sheet" ? `A mano · cartón, hojas ${paper}` : modoActual.titulo}:</b> {modoActual.detalle(espesor)}</p>
+            {isCardboard && (
+              <p className="mt-1.5">
+                Plancha de <b>{formatSheetSizeCm(plancha.widthM, plancha.heightM)}</b>: la hoja menos el margen.
+              </p>
+            )}
+            <p className="mt-1.5"><b>Paredes y pisos en las mismas planchas:</b> {textoCombinar}</p>
+            <p className="mt-1.5">
+              <b>Las líneas:</b> corta = el láser atraviesa la placa; marca (rojo) = quema la línea sin cortar; no sale
+              (gris punteado) = no va en el archivo
+              {listaDeErrores.length > 0 && "; a revisar (magenta) = una unión con problema, tocala para ver cómo se arregla"}.
+            </p>
+            <p className="mt-1.5">
+              <b>Moverse:</b> la rueda acerca o aleja hacia el cursor; arrastrar mueve; doble clic en una plancha la
+              encuadra; «Ver todo» o la tecla 0 vuelven a mostrar todas. En el celular, dos dedos.
+            </p>
+            {editable && (
+              <p className="mt-1.5">
+                <b>Editar:</b> con «Editar planchas» tocás una línea para decidir si se corta, se marca o no sale.
+                Shift+clic suma líneas; «Seleccionar» (o Shift+arrastre) elige todo lo que toca un recuadro.
+              </p>
+            )}
+            <button className="btn btn-sm btn-primary mt-3" onClick={cerrarAyuda}>
+              Entendido
+            </button>
+          </div>
+        )}
       </div>
 
       {afuera.length > 0 && (
-        <div className="alert alert-warning rounded-none border-x-0 shrink-0 flex-wrap items-start gap-x-3 gap-y-2 py-3" role="alert">
-          <svg xmlns="http://www.w3.org/2000/svg" className="stroke-current shrink-0 h-5 w-5" fill="none" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-          <div className="text-sm flex-1 min-w-[16rem] space-y-1">
+        <div className="alert alert-warning rounded-none border-x-0 shrink-0 flex-wrap items-start gap-x-3 gap-y-1 py-2" role="alert">
+          <div className="text-sm flex-1 min-w-[16rem]">
             <p>
               <strong>
                 {afuera.length === 1 ? "1 pieza no entra" : `${afuera.length} piezas no entran`} en la plancha de{" "}
@@ -1390,19 +1493,17 @@ export default function NestingPreview({
               <b>{listaDeNombres(afuera.map((p) => p.id))}</b>
               {afueraPisos.length > 0 && afueraParedes.length === 0 && " (pisos)"}
               {afueraParedes.length > 0 && afueraPisos.length === 0 && " (paredes)"}.
-              {masGrande && (
-                <> La más grande mide {formatSheetSizeCm(masGrande.widthM, masGrande.heightM)}.</>
-              )}
-            </p>
-            <p className="text-base-content/80">
-              {planchaSugerida
-                ? <>Agrandá la plancha a <b>{textoTamano(planchaSugerida)}</b>: ahí entran todas.</>
-                : isCardboard
-                  ? hojaSiguiente
-                    ? <>Probá con una hoja más grande ({hojaSiguiente}).</>
-                    : <>No entran ni en una hoja A1.</>
-                  : <>No entran en ninguna plancha común: elegí una plancha más grande en «Otro tamaño».</>}
-              {nextScaleOption > scaleDenom && <> Si no, achicá la escala a 1:{nextScaleOption} (cambia el tamaño de toda la maqueta).</>}
+              {masGrande && <> La más grande mide {formatSheetSizeCm(masGrande.widthM, masGrande.heightM)}.</>}{" "}
+              <span className="text-base-content/80">
+                {planchaSugerida
+                  ? <>Agrandá la plancha a <b>{textoTamano(planchaSugerida)}</b>: ahí entran todas.</>
+                  : isCardboard
+                    ? hojaSiguiente
+                      ? <>Probá con una hoja más grande ({hojaSiguiente}).</>
+                      : <>No entran ni en una hoja A1.</>
+                    : <>No entran en ninguna plancha común: elegí una plancha más grande en «Otro tamaño».</>}
+                {nextScaleOption > scaleDenom && <> Si no, achicá la escala a 1:{nextScaleOption} (cambia el tamaño de toda la maqueta).</>}
+              </span>
             </p>
           </div>
           <div className="flex flex-wrap gap-2 ml-auto">
@@ -1430,593 +1531,371 @@ export default function NestingPreview({
         </div>
       )}
 
-      {correccionesDelEstado.length > 0 && (
-        <div className="shrink-0 border-b border-base-300 bg-base-200/40 px-4 py-2 text-sm">
-          <div className="text-xs font-semibold text-base-content/60">Bordes corregidos</div>
-          <ul className="mt-1 space-y-1">
-            {correccionesDelEstado.map((c) => (
-              <li key={`${c.grupo}:${c.contra}`} className="flex flex-wrap items-center gap-x-3">
-                <span className={c.aplicada ? "" : "text-warning"}>{c.texto}</span>
-                {c.aviso && c.aplicada && <span className="text-xs text-amber-600 dark:text-amber-400">{c.aviso}</span>}
-                {onQuitarCorreccion && (
-                  <button
-                    className="btn btn-xs btn-ghost border border-base-300"
-                    disabled={isRecomputing}
-                    onClick={() => {
-                      const antes = new Map<number, NestingPanel>();
-                      for (const g of [c.grupo, c.contra]) {
-                        const p = piezaPorGrupo(g);
-                        if (p) antes.set(g, p);
-                      }
-                      setAnteriores(antes);
-                      onQuitarCorreccion({ grupo: c.grupo, contra: c.contra });
-                    }}
-                  >
-                    {c.aplicada ? "Deshacer" : "Quitar"}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        {/* El dibujo, protagonista. */}
+        <div className="relative h-[calc(100dvh-var(--flow-bar-h,3.5rem)-3.5rem)] min-h-[16rem] shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink e2d-canvas-clean" data-testid="lienzo-planchas">
+          {totalSheets > 0 ? (
+            <VisorPlanchas
+              secciones={secciones}
+              config={nesting.config}
+              colores={coloresVisor}
+              encuadreKey={encuadreKey}
+              editando={editando}
+              herramienta={herramienta}
+              seleccion={editando ? seleccion : []}
+              onTocar={onTocar}
+              onRecuadro={onRecuadro}
+              bordeElegido={editando ? bordeElegido : null}
+              conBordes={conBordes}
+              errores={errores}
+              onAbrirError={setErrorAbierto}
+              errorAbierto={editando ? null : errorAbierto}
+              anteriores={anteriores}
+              editadas={editadas}
+              resaltados={errorAbierto && !editando ? resaltados : undefined}
+              resaltarLista={resaltarLista}
+              enfoque={enfoque}
+              ficha={ficha}
+              barra={barraEdicion}
+              aviso={avisoEnPanel ? null : aviso}
+              onEscape={onEscape}
+              ocupado={isRecomputing}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center p-6 text-sm text-base-content/60">
+              {isRecomputing ? "Recalculando planchas…" : "No hay planchas para mostrar."}
+            </div>
+          )}
         </div>
-      )}
 
-      {edicionesDelEstado.length > 0 && (
-        <div className="shrink-0 border-b border-base-300 bg-base-200/40 px-4 py-2 text-sm">
-          <div className="text-xs font-semibold text-base-content/60">
-            Bordes editados a mano{" "}
-            <span className="font-normal">· se vuelve a medir con la pieza editada</span>
-          </div>
-          <ul className="mt-1 space-y-1">
-            {edicionesDelEstado.map((e, i) => {
-              const aplicada = e.estado === "aplicada";
-              return (
-                <li key={`${e.grupo}:${i}`} className="flex flex-wrap items-center gap-x-3">
-                  <span className={aplicada ? "" : "text-amber-700 dark:text-amber-300"}>
-                    {e.texto ||
-                      `${e.pieza}: no se aplicó${e.motivo ? ` (${MOTIVOS_EDICION[e.motivo] ?? e.motivo})` : ""}.`}
-                  </span>
-                  {onQuitarEdicion && (
-                    <button
-                      className="btn btn-xs btn-ghost border border-base-300"
-                      disabled={isRecomputing}
-                      onClick={() => {
-                        const p = piezaPorGrupo(e.grupo);
-                        setAnteriores(p ? new Map([[e.grupo, p]]) : undefined);
-                        empezarCambio({ grupo: e.grupo, pieza: e.pieza, etiqueta: `Deshacer el borde de ${e.pieza}` });
-                        onQuitarEdicion({ grupo: e.grupo, borde: e.borde });
-                      }}
-                    >
-                      {aplicada ? "Deshacer" : "Quitar"}
-                    </button>
+        {/* Panel: cambios, avisos, leyenda y datos. */}
+        {panelAbierto && (
+          <aside className="shrink-0 border-t border-base-300 bg-base-200/30 text-sm md:w-80 md:overflow-y-auto md:border-l md:border-t-0" aria-label="Detalle de las planchas">
+            <div className="space-y-3 p-3">
+              {avisoEnPanel && aviso}
+              {/* A2: si ninguna pieza de una sección entra, la sección no desaparece. */}
+              {!combineSheets && nesting.wallNesting.sheets.length === 0 && afueraParedes.length > 0 && (
+                <p className="rounded-lg border border-warning/50 bg-warning/10 px-2.5 py-1.5 text-xs">
+                  Paredes: Ninguna pieza entra en la plancha: <b>{listaDeNombres(afueraParedes)}</b>{" "}
+                  {afueraParedes.length === 1 ? "no va a salir" : "no van a salir"} en los archivos.
+                </p>
+              )}
+              {!combineSheets && nesting.floorNesting.sheets.length === 0 && afueraPisos.length > 0 && (
+                <p className="rounded-lg border border-warning/50 bg-warning/10 px-2.5 py-1.5 text-xs">
+                  Pisos: Ninguna pieza entra en la plancha: <b>{listaDeNombres(afueraPisos)}</b>{" "}
+                  {afueraPisos.length === 1 ? "no va a salir" : "no van a salir"} en los archivos.
+                </p>
+              )}
+
+              {(avisos.length > 0 || ignoradas.length > 0) && (
+                <div className="rounded-lg bg-warning/10 px-2.5 py-2 text-xs space-y-1.5">
+                  {avisos.map((a) => (
+                    <p key={`a:${a.groupId}:${a.elemento}`}>
+                      <b className="font-semibold">{a.pieza}</b>: {sinIds(a.mensaje)}
+                    </p>
+                  ))}
+                  {ignoradas.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="text-base-content/70">
+                        {ignoradas.length === 1
+                          ? "Una decisión guardada ya no se aplica"
+                          : `${ignoradas.length} decisiones guardadas ya no se aplican`}
+                        : {textosIgnoradas.join(" ")}
+                      </span>
+                      {onQuitarIgnoradas && (
+                        <button className="btn btn-xs btn-ghost border border-base-300 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10" onClick={onQuitarIgnoradas}>
+                          Quitar del proyecto
+                        </button>
+                      )}
+                    </div>
                   )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
+                </div>
+              )}
 
-      {cambiosOps.length > 0 && (
-        <div className="shrink-0 border-b border-base-300 bg-base-200/40 px-4 py-2 text-sm">
-          <div className="text-xs font-semibold text-base-content/60">
-            Cambios en las planchas{" "}
-            <span className="font-normal">· cortar / marcar / no sale, distintos de lo de siempre</span>
-          </div>
-          <ul className="mt-1 space-y-1">
-            {cambiosOps.map((c) => (
-              <li key={`${c.grupo}:${c.elemento.id}`} className="flex flex-wrap items-center gap-x-3">
-                <span>
-                  <b className="font-semibold">{c.pieza}</b> · {nombreDeElemento(c.elemento)}:{" "}
-                  {ETIQUETA_OPERACION[c.operacion]}{" "}
-                  <span className="text-base-content/50">(lo de siempre: {ETIQUETA_OPERACION[c.porDefecto].toLowerCase()})</span>
-                </span>
-                {onOperacion && (
-                  <button
-                    className="btn btn-xs btn-ghost border border-base-300"
-                    disabled={isRecomputing}
-                    onClick={() => {
-                      empezarCambio({
-                        grupo: c.grupo,
-                        pieza: c.pieza,
-                        etiqueta: `${c.pieza} · ${nombreDeElemento(c.elemento)}: volver a ${ETIQUETA_OPERACION[c.porDefecto].toLowerCase()}`,
-                      });
-                      onOperacion(c.grupo, c.elemento.id, null);
-                    }}
-                  >
-                    Deshacer
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+              {gruposDeCambios.length > 0 && (
+                <section>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-base-content/70">
+                      Cambios en las planchas <span className="font-normal text-base-content/50">· distintos de lo de siempre</span>
+                    </div>
+                    {cambiosOps.length > 1 && (onOperacion || onOperaciones) && (
+                      <button
+                        className="btn btn-xs btn-ghost border border-base-300 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10"
+                        disabled={isRecomputing}
+                        onClick={() => deshacerCambios(cambiosOps, "Deshacer todos los cambios de cortar / marcar")}
+                      >
+                        Deshacer todo
+                      </button>
+                    )}
+                  </div>
+                  <ul className="mt-1 space-y-1">
+                    {gruposDeCambios.map((g) => {
+                      const clavesDe = (ls: typeof g.lineas) => new Set(ls.map((l) => `${l.pieza}|${l.elemento.id}`));
+                      const nombre =
+                        g.lineas.length === 1
+                          ? nombreDeElemento(g.lineas[0].elemento)
+                          : `${g.lineas.length} ${pluralDeTipo(g.tipo, g.lineas.length)}`;
+                      const elegirEstas = (ls: typeof g.lineas) => {
+                        setEditando(true);
+                        elegirBorde(null);
+                        setSeleccion(ls.map((l) => ({ panelId: l.pieza, groupId: l.grupo, elemento: l.elemento.id })));
+                      };
+                      return (
+                        <li
+                          key={g.clave}
+                          className="rounded-md px-1.5 py-1 hover:bg-sky-500/10"
+                          onMouseEnter={() => setResaltarLista(clavesDe(g.lineas))}
+                          onMouseLeave={() => setResaltarLista(undefined)}
+                        >
+                          <div className="flex items-start gap-2">
+                            <button
+                              type="button"
+                              className="flex-1 text-left text-xs"
+                              title="Elegir estas líneas en el dibujo"
+                              onClick={() => elegirEstas(g.lineas)}
+                            >
+                              <b className="font-semibold">{g.pieza}</b> · {nombre}: {ETIQUETA_OPERACION[g.operacion]}{" "}
+                              <span className="text-base-content/50">(lo de siempre: {ETIQUETA_OPERACION[g.porDefecto].toLowerCase()})</span>
+                            </button>
+                            {(onOperacion || onOperaciones) && (
+                              <button
+                                className="btn btn-xs btn-ghost border border-base-300 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10"
+                                disabled={isRecomputing}
+                                onClick={() =>
+                                  deshacerCambios(
+                                    g.lineas,
+                                    `${g.pieza} · ${nombre}: volver a ${ETIQUETA_OPERACION[g.porDefecto].toLowerCase()}`,
+                                  )
+                                }
+                              >
+                                Deshacer
+                              </button>
+                            )}
+                          </div>
+                          {g.lineas.length > 1 && (
+                            <ul className="mt-0.5 flex flex-wrap gap-1 pl-3">
+                              {g.lineas.map((l) => (
+                                <li
+                                  key={l.elemento.id}
+                                  className="flex items-center gap-0.5 rounded border border-base-300 bg-base-100 pl-1.5 text-[11px]"
+                                  onMouseEnter={(e) => {
+                                    e.stopPropagation();
+                                    setResaltarLista(clavesDe([l]));
+                                  }}
+                                  onMouseLeave={() => setResaltarLista(clavesDe(g.lineas))}
+                                >
+                                  <button type="button" onClick={() => elegirEstas([l])} title="Elegir esta línea">
+                                    {pluralDeTipo(g.tipo, 1)} {l.numero}
+                                  </button>
+                                  {(onOperacion || onOperaciones) && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-ghost btn-xs h-5 min-h-5 px-1"
+                                      disabled={isRecomputing}
+                                      aria-label={`Deshacer ${pluralDeTipo(g.tipo, 1)} ${l.numero} de ${g.pieza}`}
+                                      title="Deshacer sólo esta"
+                                      onClick={() =>
+                                        deshacerCambios(
+                                          [l],
+                                          `${g.pieza} · ${pluralDeTipo(g.tipo, 1)} ${l.numero}: volver a ${ETIQUETA_OPERACION[g.porDefecto].toLowerCase()}`,
+                                        )
+                                      }
+                                    >
+                                      ↶
+                                    </button>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
 
-      {(cambioEnCurso || ultimoCambio) && (
-        <div className="shrink-0 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm" role="status">
-          {cambioEnCurso ? (
-            <span className="flex items-center gap-2">
-              <span className="loading loading-spinner loading-xs" />
-              <b className="font-medium">{cambioEnCurso.etiqueta}</b>: volviendo a acomodar las planchas y a medir el armado…
-            </span>
-          ) : ultimoCambio ? (
-            <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
-              <div className="flex-1 min-w-[16rem] space-y-0.5">
-                <p>
-                  <b className="font-medium">{ultimoCambio.etiqueta}</b>
-                  {ultimoCambio.plancha && (
-                    <span className="text-base-content/60">
-                      {" "}· {ultimoCambio.pieza} quedó en la plancha {ultimoCambio.plancha.numero}
-                      {ultimoCambio.plancha.seccion ? ` ${ultimoCambio.plancha.seccion}` : ""} (recuadro ámbar): las piezas se reacomodan con cada cambio.
+              {correccionesDelEstado.length > 0 && (
+                <section>
+                  <div className="text-xs font-semibold text-base-content/70">Bordes corregidos</div>
+                  <ul className="mt-1 space-y-1 text-xs">
+                    {correccionesDelEstado.map((c) => (
+                      <li key={`${c.grupo}:${c.contra}`} className="flex flex-wrap items-center gap-x-2">
+                        <span className={c.aplicada ? "" : "text-warning"}>{c.texto}</span>
+                        {c.aviso && c.aplicada && <span className="text-amber-600 dark:text-amber-400">{c.aviso}</span>}
+                        {onQuitarCorreccion && (
+                          <button
+                            className="btn btn-xs btn-ghost border border-base-300 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10"
+                            disabled={isRecomputing}
+                            onClick={() => {
+                              const antes = new Map<number, NestingPanel>();
+                              for (const g of [c.grupo, c.contra]) {
+                                const p = piezaPorGrupo(g);
+                                if (p) antes.set(g, p);
+                              }
+                              setAnteriores(antes);
+                              onQuitarCorreccion({ grupo: c.grupo, contra: c.contra });
+                            }}
+                          >
+                            {c.aplicada ? "Deshacer" : "Quitar"}
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {edicionesDelEstado.length > 0 && (
+                <section>
+                  <div className="text-xs font-semibold text-base-content/70">
+                    Bordes editados a mano <span className="font-normal">· se vuelve a medir con la pieza editada</span>
+                  </div>
+                  <ul className="mt-1 space-y-1 text-xs">
+                    {edicionesDelEstado.map((e, i) => {
+                      const aplicada = e.estado === "aplicada";
+                      return (
+                        <li key={`${e.grupo}:${i}`} className="flex flex-wrap items-center gap-x-2">
+                          <span className={aplicada ? "" : "text-amber-700 dark:text-amber-300"}>
+                            {e.texto || `${e.pieza}: no se aplicó${e.motivo ? ` (${MOTIVOS_EDICION[e.motivo] ?? e.motivo})` : ""}.`}
+                          </span>
+                          {onQuitarEdicion && (
+                            <button
+                              className="btn btn-xs btn-ghost border border-base-300 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10"
+                              disabled={isRecomputing}
+                              onClick={() => {
+                                const p = piezaPorGrupo(e.grupo);
+                                setAnteriores(p ? new Map([[e.grupo, p]]) : undefined);
+                                empezarCambio({ grupo: e.grupo, pieza: e.pieza, etiqueta: `Deshacer el borde de ${e.pieza}` });
+                                onQuitarEdicion({ grupo: e.grupo, borde: e.borde });
+                              }}
+                            >
+                              {aplicada ? "Deshacer" : "Quitar"}
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
+
+              {listaDeErrores.length > 0 && (
+                <details className="text-xs" open>
+                  <summary className="cursor-pointer font-semibold text-base-content/70">
+                    {encuentros.length === 1 ? "1 encuentro con problema" : `${encuentros.length} encuentros con problema`}{" "}
+                    <span className="font-normal text-base-content/60">
+                      ({new Set(listaDeErrores.map((e) => e.pieza)).size} piezas en magenta)
+                    </span>
+                  </summary>
+                  <ul className="mt-1.5 max-h-64 space-y-1.5 overflow-y-auto">
+                    {encuentros.map((enc) => (
+                      <li key={enc.union} className="rounded-lg border border-base-300/60 px-2 py-1.5">
+                        <div className="flex items-center gap-2">
+                          <i className="inline-block h-1 w-3 shrink-0 rounded" style={{ background: COLOR_ERROR_PLANCHA }} />
+                          <b className="flex-1 font-semibold">{listaDeNombres([...new Set(enc.lados.map((e) => e.pieza))])}</b>
+                          {onAbrirError && enc.nudo != null && (
+                            <button className="btn btn-ghost btn-xs" onClick={() => onAbrirError(enc.lados[0])}>
+                              Ver en 3D
+                            </button>
+                          )}
+                        </div>
+                        <ul className="mt-0.5 space-y-0.5 pl-5">
+                          {enc.lados.map((e) => (
+                            <li key={e.clave}>
+                              <button
+                                className="text-left hover:underline"
+                                onClick={() => {
+                                  if (editando) salirDeEdicion();
+                                  setErrorAbierto(e);
+                                }}
+                              >
+                                <b className="font-medium">{e.pieza}</b>: {e.texto}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+
+              <section className="text-xs">
+                <div className="font-semibold text-base-content/70">Qué es cada línea</div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-base-content/70">
+                  <span className="flex items-center gap-1">
+                    <i className="inline-block h-0.5 w-4" style={{ background: canvasColors.flexStroke }} /> corta
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <i className="inline-block h-0.5 w-4 bg-red-600" /> marca
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <i className="inline-block w-4 border-t-2 border-dashed border-slate-400" /> no sale
+                  </span>
+                  {listaDeErrores.length > 0 && (
+                    <span className="flex items-center gap-1">
+                      <i className="inline-block h-1 w-4 rounded" style={{ background: COLOR_ERROR_PLANCHA }} /> a revisar
                     </span>
                   )}
-                </p>
-                {edicionesDelUltimo.map((e, i) => (
-                  <p key={i} className={e.estado === "aplicada" ? "text-base-content/80" : "text-amber-700 dark:text-amber-300"}>
-                    {e.texto ||
-                      `${e.pieza}: no se aplicó${e.motivo ? ` (${MOTIVOS_EDICION[e.motivo] ?? e.motivo})` : ""}.`}
-                    {e.aviso && e.estado === "aplicada" && <span className="ml-1 text-amber-700 dark:text-amber-300">{e.aviso}</span>}
-                  </p>
-                ))}
-                <p className="text-base-content/80">
-                  {!ultimoCambio.resultado.medido ? (
-                    "No se pudo volver a medir el armado: no sabemos si este cambio sirvió."
-                  ) : (
-                    <>
-                      Cómo quedó:{" "}
-                      {ultimoCambio.resultado.estadoPieza && (
-                        <>
-                          {ultimoCambio.pieza} {ESTADO_DE_PIEZA[ultimoCambio.resultado.estadoPieza] ?? ultimoCambio.resultado.estadoPieza}
-                          {" · "}
-                        </>
-                      )}
-                      {ultimoCambio.resultado.resueltos > 0
-                        ? `resolvió ${ultimoCambio.resultado.resueltos} ${ultimoCambio.resultado.resueltos === 1 ? "lugar" : "lugares"}`
-                        : "no resolvió ningún lugar"}
-                      {" · "}
-                      {ultimoCambio.resultado.nuevos > 0 ? (
-                        <span className="text-error">
-                          {ultimoCambio.resultado.nuevos === 1
-                            ? "apareció 1 unión nueva que no arma"
-                            : `aparecieron ${ultimoCambio.resultado.nuevos} uniones nuevas que no arman`}
-                        </span>
-                      ) : (
-                        "no apareció ninguna unión nueva que no arme"
-                      )}
-                      .
-                    </>
+                  {editadas.size > 0 && (
+                    <span className="flex items-center gap-1" style={{ color: COLOR_EDICION }}>
+                      <b>A1*</b> editada a mano
+                    </span>
                   )}
+                </div>
+                <p className="mt-1 text-base-content/50">
+                  Corta: el láser atraviesa la placa. Marca: quema la línea sin cortar (queda dibujada). No sale: esa
+                  línea no va en el archivo.
                 </p>
-              </div>
-              <div className="flex items-center gap-1">
-                {ultimoCambio.deshacer && (
-                  <button
-                    className="btn btn-xs btn-ghost border border-base-300"
-                    disabled={isRecomputing}
-                    onClick={() => {
-                      const u = ultimoCambio;
-                      empezarCambio({ grupo: u.grupo, pieza: u.pieza, etiqueta: `Deshacer: ${u.etiqueta}` });
-                      u.deshacer?.();
-                    }}
-                  >
-                    Deshacer
-                  </button>
-                )}
-                <button
-                  className="btn btn-xs btn-ghost btn-square"
-                  aria-label="Cerrar el resultado"
-                  onClick={() => {
-                    setUltimoCambio(null);
-                    setEnfoque(null);
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </div>
-      )}
+              </section>
 
-      {(avisos.length > 0 || ignoradas.length > 0) && (
-        <div className="shrink-0 border-b border-base-300 bg-warning/10 px-4 py-2.5 text-sm space-y-1.5">
-          {avisos.map((a) => (
-            <p key={`a:${a.groupId}:${a.elemento}`}>
-              <b className="font-semibold">{a.pieza}</b>: {a.mensaje}
-            </p>
-          ))}
-          {ignoradas.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="text-base-content/70">
-                {ignoradas.length === 1
-                  ? "Una decisión guardada ya no se aplica"
-                  : `${ignoradas.length} decisiones guardadas ya no se aplican`}
-                : {ignoradas.map((x) => x.mensaje).join(" · ")}
-              </span>
-              {onQuitarIgnoradas && (
-                <button className="btn btn-xs btn-ghost border border-base-300" onClick={onQuitarIgnoradas}>
-                  Quitar del proyecto
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="shrink-0 min-h-[70vh] md:min-h-0 md:shrink md:flex-1 md:overflow-y-auto p-4 md:p-8 bg-base-100 relative e2d-canvas-clean">
-        {(editable || listaDeErrores.length > 0) && (
-          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-            {editable && (
-              <button
-                className={`btn btn-sm ${editando ? "btn-primary" : "btn-outline"}`}
-                onClick={() => {
-                  setEditando((v) => !v);
-                  elegir(null);
-                }}
-              >
-                {editando ? "Listo" : "Editar planchas"}
-              </button>
-            )}
-            {editando && (
-              <span className="text-base-content/60">
-                {conBordes
-                  ? "Tocá una línea para elegir qué hacer con ella, o para correr ese borde (al pasar por encima se resalta el borde que vas a elegir)."
-                  : "Tocá una línea para elegir qué hacer con ella."}
-              </span>
-            )}
-            <span className="flex items-center gap-3 text-base-content/60">
-              <span className="flex items-center gap-1">
-                <i className="inline-block h-0.5 w-4" style={{ background: canvasColors.flexStroke }} /> corta
-              </span>
-              <span className="flex items-center gap-1">
-                <i className="inline-block h-0.5 w-4 bg-red-600" /> marca
-              </span>
-              <span className="flex items-center gap-1">
-                <i className="inline-block w-4 border-t-2 border-dashed border-slate-400" /> no sale
-              </span>
-              {listaDeErrores.length > 0 && (
-                <span className="flex items-center gap-1">
-                  <i className="inline-block h-1 w-4 rounded" style={{ background: COLOR_ERROR_PLANCHA }} /> a revisar
-                </span>
-              )}
-              {editadas.size > 0 && (
-                <span className="flex items-center gap-1" style={{ color: COLOR_EDICION }}>
-                  <b>A1*</b> editada a mano
-                </span>
-              )}
-            </span>
-            <span className="basis-full text-base-content/50">
-              Corta: el láser atraviesa la placa. Marca: quema la línea sin cortar (queda dibujada).
-              No sale: esa línea no va en el archivo.
-              {listaDeErrores.length > 0 && " A revisar: una unión con problema, tocala para ver cómo se arregla."}
-            </span>
-          </div>
-        )}
-
-        {!editando && errorAbierto && (
-          <div className="fixed right-4 top-40 z-20 w-80 rounded-xl border border-fuchsia-500/40 bg-base-100 p-4 shadow-xl text-sm">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="text-xs text-base-content/50">Pieza {errorAbierto.pieza}</div>
-                <div className="font-semibold">{conComaDecimal(nudoAbierto?.titulo ?? errorAbierto.texto)}</div>
-              </div>
-              <button className="btn btn-ghost btn-xs" aria-label="Cerrar" onClick={() => setErrorAbierto(null)}>
-                ✕
-              </button>
-            </div>
-            {nudoAbierto && <p className="mt-1 text-xs text-base-content/70">{errorAbierto.texto}</p>}
-            {correccionesDelNudo.length > 0 ? (
-              <div className="mt-3 flex flex-col gap-2">
-                {correccionesDelNudo.map((a, i) => (
-                  <div key={a.id ?? i} className="flex flex-col items-start gap-1">
-                    {a.aviso && (
-                      <p className="rounded-md bg-amber-500/15 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
-                        {a.aviso}
-                      </p>
-                    )}
-                    <button
-                      className="btn btn-primary btn-sm h-auto min-h-8 py-1 text-left normal-case"
-                      disabled={isRecomputing || !onCorregirBorde}
-                      onClick={() => corregir(a.aplicar?.correcciones_de_borde ?? [])}
-                    >
-                      {a.etiqueta}
-                    </button>
-                    {a.resultado?.estado === "ok" && (
-                      <span className="text-[11px] text-success">El backend lo probó: con esto la unión encaja.</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : moverDelNudo.length === 0 ? (
-              <p className="mt-3 text-xs text-base-content/60">
-                Este lugar no tiene una corrección desde la plancha. Miralo en el 3D.
-              </p>
-            ) : null}
-            {moverDelNudo.length > 0 && (
-              <div className="mt-3 flex flex-col gap-2">
-                {moverDelNudo.map((m, i) => (
-                  <div key={m.id || i} className="flex flex-col items-start gap-1">
-                    {m.aviso && (
-                      <p className="rounded-md bg-amber-500/15 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
-                        {m.aviso}
-                      </p>
-                    )}
-                    <button
-                      className="btn btn-outline btn-sm h-auto min-h-8 py-1 text-left normal-case"
-                      disabled={isRecomputing || !onEditarBorde}
-                      onClick={() => editarBordes(m.ediciones, m.etiqueta)}
-                    >
-                      {m.etiqueta}
-                    </button>
-                    {m.antes && m.resultado && (
-                      <span className="text-[11px] text-base-content/60">
-                        {textoDeUnion(m.antes)} → {textoDeUnion(m.resultado)}
+              <section className="text-xs text-base-content/60">
+                <div className="font-semibold text-base-content/70">Datos para el taller</div>
+                <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                  <dt>Recuadro exterior</dt>
+                  <dd className="font-semibold tabular-nums text-base-content/90">{formatSheetSizeCm(plancha.widthM, plancha.heightM)}</dd>
+                  <dt>Escala</dt>
+                  <dd className="font-semibold tabular-nums text-base-content/80">1:{displayScale}</dd>
+                  <dt>Planchas</dt>
+                  <dd className="font-semibold tabular-nums text-base-content/80">{totalSheets}</dd>
+                  <dt>Material</dt>
+                  <dd className="font-semibold text-base-content/80">{material}</dd>
+                  <dt>Piezas</dt>
+                  <dd>
+                    {wallPanels > 0 && (
+                      <span className="font-semibold tabular-nums" style={{ color: canvasColors.wall }}>
+                        {wallPanels} pared{wallPanels !== 1 ? "es" : ""}
                       </span>
                     )}
-                  </div>
-                ))}
-              </div>
-            )}
-            {onAbrirError && errorAbierto.nudo != null && (
-              <button className="btn btn-ghost btn-xs mt-3" onClick={() => onAbrirError(errorAbierto)}>
-                Ver en 3D
-              </button>
-            )}
-          </div>
-        )}
-
-        {editando && elementoElegido && (
-          <div className="fixed right-4 top-40 z-20 w-72 rounded-xl border border-base-300 bg-base-100 p-4 shadow-xl text-sm">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="text-xs text-base-content/50">Pieza {elementoElegido.pieza}</div>
-                <div className="font-semibold">{nombreDeElemento(elementoElegido.elemento)}</div>
-              </div>
-              <button className="btn btn-ghost btn-xs" aria-label="Cerrar" onClick={() => elegir(null)}>
-                ✕
-              </button>
-            </div>
-            <div className="mt-3 flex flex-col gap-1.5" role="radiogroup">
-              {elementoElegido.elemento.permitidas.map((op) => {
-                const actual = (propuesta ?? elementoElegido.elemento.operacion) === op;
-                return (
-                  <label key={op} className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="radio"
-                      className="radio radio-sm"
-                      name="operacion-elemento"
-                      checked={actual}
-                      onChange={() => setPropuesta(op)}
-                    />
-                    <span>{ETIQUETA_OPERACION[op]}</span>
-                    {elementoElegido.elemento.porDefecto === op && (
-                      <span className="text-xs text-base-content/45">(lo de siempre)</span>
+                    {wallPanels > 0 && floorPanels > 0 && " · "}
+                    {floorPanels > 0 && (
+                      <span className="font-semibold tabular-nums" style={{ color: canvasColors.floor }}>
+                        {floorPanels} piso{floorPanels !== 1 ? "s" : ""}
+                      </span>
                     )}
-                  </label>
-                );
-              })}
-            </div>
-            {elementoElegido.elemento.aviso && propuesta == null && (
-              <p className="mt-3 rounded-lg bg-warning/15 px-2.5 py-1.5 text-xs">
-                {elementoElegido.elemento.aviso}
-              </p>
-            )}
-            {propuesta === "omitir" &&
-              elementoElegido.elemento.tipo === "contorno" &&
-              onDescartarPieza &&
-              elegido?.groupId != null && (
-                <div className="mt-3 rounded-lg bg-base-200 px-2.5 py-2 text-xs">
-                  <p>
-                    Sin el contorno, {elementoElegido.pieza} queda pegada a la plancha y la maqueta no
-                    arma. ¿Querés no cortar la pieza?
+                  </dd>
+                </dl>
+                {piezaMm != null && (
+                  <p className="mt-1" title="Lado menor de la pieza más chica del trabajo">
+                    Pieza más chica{" "}
+                    <b className="font-semibold tabular-nums text-base-content/80">{String(piezaMm).replace(".", ",")} mm</b>{" "}
+                    <span className={textoPiezaMasChica(piezaMm, espesor).mirar ? "text-warning" : ""}>
+                      · {textoPiezaMasChica(piezaMm, espesor).texto}
+                    </span>
                   </p>
-                  <button
-                    className="btn btn-xs btn-outline mt-1.5"
-                    disabled={isRecomputing}
-                    onClick={() => {
-                      const g = elegido.groupId;
-                      if (g == null) return;
-                      onDescartarPieza(g);
-                      elegir(null);
-                    }}
-                  >
-                    No cortar {elementoElegido.pieza}
-                  </button>
-                </div>
-              )}
-            {propuesta != null && propuesta !== elementoElegido.elemento.operacion && (
-              <div className="mt-3 flex gap-2">
-                <button className="btn btn-ghost btn-sm flex-1" onClick={() => setPropuesta(null)}>
-                  Cancelar
-                </button>
-                <button
-                  className="btn btn-primary btn-sm flex-1"
-                  disabled={isRecomputing || elegido?.groupId == null}
-                  onClick={() => {
-                    if (elegido?.groupId == null) return;
-                    cambiarOperacion(elegido.groupId, elementoElegido.pieza, elementoElegido.elemento, propuesta);
-                    setPropuesta(null);
-                  }}
-                >
-                  Aplicar
-                </button>
-              </div>
-            )}
-          </div>
+                )}
+                {detalleMm != null && (
+                  <p className="mt-1" title="Lado menor del hueco más chico (ventanas, puertas, calados).">
+                    Hueco más chico{" "}
+                    <b className="font-semibold tabular-nums text-base-content/80">{String(detalleMm).replace(".", ",")} mm</b>{" "}
+                    · si es de pocos mm, preguntá en el taller si su láser lo resuelve
+                  </p>
+                )}
+              </section>
+            </div>
+          </aside>
         )}
-
-        {editando && bordeElegido && (
-          <FichaDeBorde
-            elegido={bordeElegido}
-            escala={displayScale}
-            mmTexto={mmTexto}
-            onMm={setMmTexto}
-            ocupado={isRecomputing}
-            onCerrar={() => elegirBorde(null)}
-            onCorrer={(mm) => {
-              editarBordes(
-                [edicionDesdePlancha(bordeElegido.groupId, bordeElegido.borde, mm, displayScale)],
-                `Correr ${fmtMm(Math.abs(mm))} mm hacia ${mm > 0 ? "afuera" : "adentro"} un borde de ${bordeElegido.panelId}`,
-              );
-              elegirBorde(null);
-            }}
-            onVolver={
-              onQuitarEdicion && bordeElegido.borde.moverM !== 0
-                ? () => {
-                    const p = piezaPorGrupo(bordeElegido.groupId);
-                    setAnteriores(p ? new Map([[bordeElegido.groupId, p]]) : undefined);
-                    empezarCambio({
-                      grupo: bordeElegido.groupId,
-                      pieza: bordeElegido.panelId,
-                      etiqueta: `Volver a su lugar un borde de ${bordeElegido.panelId}`,
-                    });
-                    onQuitarEdicion({ grupo: bordeElegido.groupId, borde: bordeElegido.borde.borde });
-                    elegirBorde(null);
-                  }
-                : undefined
-            }
-          />
-        )}
-
-        {isRecomputing && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center gap-3 bg-base-100/60 backdrop-blur-[1px] text-base-content/70">
-            <span className="loading loading-spinner text-primary" />
-            <span className="text-sm font-medium">Recalculando planchas…</span>
-          </div>
-        )}
-        <SheetCanvas
-          sheets={nesting.wallNesting.sheets}
-          config={nesting.config}
-          color={canvasColors.wall}
-          label={combineSheets ? "Piezas (paredes + pisos)" : "Paredes"}
-          sheetBg={canvasColors.sheetBg}
-          sheetStroke={canvasColors.sheetStroke}
-          labelText={canvasColors.labelText}
-          flexStroke={canvasColors.flexStroke}
-          editando={editando}
-          elegido={elegido}
-          onElegir={elegir}
-          errores={errores}
-          onAbrirError={setErrorAbierto}
-          anteriores={anteriores}
-          bordeElegido={bordeElegido}
-          onElegirBorde={conBordes ? elegirBorde : undefined}
-          editadas={editadas}
-          resaltados={errorAbierto ? resaltados : undefined}
-          enfoque={enfoque}
-          afuera={combineSheets ? afuera.map((p) => p.id) : afueraParedes}
-        />
-        <SheetCanvas
-          sheets={nesting.floorNesting.sheets}
-          config={nesting.config}
-          color={canvasColors.floor}
-          label="Pisos"
-          sheetBg={canvasColors.sheetBg}
-          sheetStroke={canvasColors.sheetStroke}
-          labelText={canvasColors.labelText}
-          flexStroke={canvasColors.flexStroke}
-          editando={editando}
-          elegido={elegido}
-          onElegir={elegir}
-          errores={errores}
-          onAbrirError={setErrorAbierto}
-          anteriores={anteriores}
-          bordeElegido={bordeElegido}
-          onElegirBorde={conBordes ? elegirBorde : undefined}
-          editadas={editadas}
-          resaltados={errorAbierto ? resaltados : undefined}
-          enfoque={enfoque}
-          afuera={combineSheets ? [] : afueraPisos}
-        />
-      </div>
-
-      {listaDeErrores.length > 0 && (
-        <details className="shrink-0 border-t border-base-300 bg-base-200/30 px-4 py-2 text-sm">
-          <summary className="cursor-pointer font-medium">
-            {encuentros.length === 1 ? "1 encuentro con problema" : `${encuentros.length} encuentros con problema`}{" "}
-            <span className="font-normal text-base-content/60">
-              ({new Set(listaDeErrores.map((e) => e.pieza)).size} piezas marcadas en magenta)
-            </span>
-          </summary>
-          <ul className="mt-2 max-h-48 space-y-2 overflow-y-auto">
-            {encuentros.map((enc) => (
-              <li key={enc.union} className="rounded-lg border border-base-300/60 px-2 py-1.5">
-                <div className="flex items-center gap-2">
-                  <i className="inline-block h-1 w-3 shrink-0 rounded" style={{ background: COLOR_ERROR_PLANCHA }} />
-                  <b className="flex-1 font-semibold">{listaDeNombres([...new Set(enc.lados.map((e) => e.pieza))])}</b>
-                  {onAbrirError && enc.nudo != null && (
-                    <button className="btn btn-ghost btn-xs" onClick={() => onAbrirError(enc.lados[0])}>
-                      Ver en 3D
-                    </button>
-                  )}
-                </div>
-                <ul className="mt-0.5 space-y-0.5 pl-5">
-                  {enc.lados.map((e) => (
-                    <li key={e.clave}>
-                      <button className="text-left hover:underline" onClick={() => setErrorAbierto(e)}>
-                        <b className="font-medium">{e.pieza}</b>: {e.texto}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      <div className="mt-auto border-t border-base-300 p-4 bg-base-200/30 flex flex-col sm:flex-row items-center justify-between gap-4 shrink-0">
-        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-1 text-xs">
-          <span className="text-base-content/55">
-            Recuadro exterior{" "}
-            <b className="text-base-content/90 font-semibold tabular-nums">
-              {formatSheetSizeCm(plancha.widthM, plancha.heightM)}
-            </b>
-          </span>
-          <span className="text-base-content/55">
-            Escala <b className="text-base-content/80 font-semibold tabular-nums">1:{displayScale}</b>
-          </span>
-          {piezaMm != null && (
-            <span className="text-base-content/55" title="Lado menor de la pieza más chica del trabajo">
-              Pieza más chica{" "}
-              <b className="text-base-content/80 font-semibold tabular-nums">
-                {String(piezaMm).replace(".", ",")} mm
-              </b>{" "}
-              <span className={textoPiezaMasChica(piezaMm, espesor).mirar ? "text-warning" : ""}>
-                · {textoPiezaMasChica(piezaMm, espesor).texto}
-              </span>
-            </span>
-          )}
-          {detalleMm != null && (
-            <span
-              className="text-base-content/55"
-              title="Lado menor del hueco más chico (ventanas, puertas, calados)."
-            >
-              Hueco más chico{" "}
-              <b className="text-base-content/80 font-semibold tabular-nums">
-                {String(detalleMm).replace(".", ",")} mm
-              </b>{" "}
-              · si es de pocos mm, preguntá en el taller si su láser lo resuelve
-            </span>
-          )}
-          <span className="text-base-content/55">
-            <b className="text-base-content/80 font-semibold tabular-nums">{totalSheets}</b> plancha{totalSheets !== 1 ? "s" : ""}
-          </span>
-          <span className="text-base-content/55">
-            Material <b className="text-base-content/80 font-semibold">{material}</b>
-          </span>
-          {wallPanels > 0 && (
-            <span className="font-semibold tabular-nums" style={{ color: canvasColors.wall }}>
-              {wallPanels} pared{wallPanels !== 1 ? "es" : ""}
-            </span>
-          )}
-          {floorPanels > 0 && (
-            <span className="font-semibold tabular-nums" style={{ color: canvasColors.floor }}>
-              {floorPanels} piso{floorPanels !== 1 ? "s" : ""}
-            </span>
-          )}
-        </div>
       </div>
 
       {showConfirm && (

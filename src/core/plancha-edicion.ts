@@ -8,9 +8,17 @@
 import type { Vec2 } from "./types";
 import type { AristaPieza, NestingSheet, PlacedNestingPanel, SheetConfig } from "./sheet-nester";
 import { rotateEdges } from "./sheet-nester";
-import { aPlancha, COLOR_MARCAR, distanciaASegmento, type Operacion } from "./operaciones";
+import { aPlancha, COLOR_MARCAR, distanciaASegmento, type ElementoPieza, type Operacion } from "./operaciones";
 import type { ErrorEnPlancha } from "./verificacion";
 import type { BordeDePlancha } from "./ediciones-borde";
+import {
+  columnasParaEncuadrar,
+  encuadrar,
+  grillaDePlanchas,
+  type Caja,
+  type Grilla,
+  type Vista,
+} from "./visor-planchas";
 
 /** Cómo se acomodan las planchas en el lienzo y cuánto mide un metro en pantalla. */
 export interface LayoutPlanchas {
@@ -22,47 +30,26 @@ export interface LayoutPlanchas {
   origen: (i: number) => Vec2;
 }
 
-/** El mismo acomodo que dibuja `SheetCanvas`: hasta 4 planchas por fila. */
+/**
+ * El acomodo que dibuja el visor: las planchas en grilla (`grillaDePlanchas`),
+ * con las columnas que mejor llenan el recuadro, y "ver todo" como vista
+ * (`aplicarVista` la cambia; por defecto, la de ver todo).
+ */
 export function layoutPlanchas(
   cantidad: number,
   config: Pick<SheetConfig, "widthM" | "heightM">,
   dims: { w: number; h: number },
-  aplicarVista: (base: { scale: number; offsetX: number; offsetY: number }) => {
-    scale: number;
-    offsetX: number;
-    offsetY: number;
-  } = (b) => b,
+  aplicarVista: (base: Vista) => Vista = (b) => b,
+  cols?: number,
 ): LayoutPlanchas {
-  const cols = Math.max(1, Math.min(cantidad, 4));
-  const rows = Math.max(1, Math.ceil(cantidad / cols));
-  const spacing = 0.05;
-  const totalW = cols * config.widthM + (cols - 1) * spacing;
-  const padding = 40;
-  const availW = dims.w - padding * 2;
-  const availH = dims.h - padding * 2;
-  // E8: entre filas queda siempre lugar para el rótulo "Plancha N" (22 px a la
-  // vista completa); con 5 cm fijos, en planchas grandes el rótulo de la fila
-  // de abajo se pisaba con la de arriba.
-  const ROTULO_PX = 22;
-  const fitW = availW / totalW;
-  const fitH = Math.max(availH - (rows - 1) * ROTULO_PX, 1) / (rows * config.heightM);
-  const fitScale = Math.min(fitW, fitH);
-  const spacingY = Math.max(spacing, ROTULO_PX / fitScale);
-  const totalH = rows * config.heightM + (rows - 1) * spacingY;
-  const { scale, offsetX, offsetY } = aplicarVista({
-    scale: fitScale,
-    offsetX: padding + (availW - totalW * fitScale) / 2,
-    offsetY: padding + (availH - totalH * fitScale) / 2,
-  });
-  return {
-    scale,
-    offsetX,
-    offsetY,
-    origen: (i) => ({
-      x: (i % cols) * (config.widthM + spacing),
-      y: Math.floor(i / cols) * (config.heightM + spacingY),
-    }),
-  };
+  const c = cols ?? columnasParaEncuadrar(cantidad, config, dims.w / Math.max(dims.h, 1));
+  const g = grillaDePlanchas(cantidad, config, c);
+  return layoutConVista(g, aplicarVista(encuadrar(g.caja, dims)));
+}
+
+/** El acomodo de una grilla con una vista dada. */
+export function layoutConVista(g: Grilla, v: Vista): LayoutPlanchas {
+  return { scale: v.scale, offsetX: v.offsetX, offsetY: v.offsetY, origen: g.origen };
 }
 
 /** Un trazo listo para el lienzo, en metros del lienzo. */
@@ -341,30 +328,6 @@ export function dondeQuedo(
   return null;
 }
 
-/**
- * La vista (zoom y desplazamiento, `CanvasView`) que deja la pieza `placed` de
- * la plancha `plancha` en el centro del recuadro, ocupando cerca de la mitad.
- * `base` es el acomodo sin zoom (`layoutPlanchas` con la vista identidad).
- */
-export function vistaParaEnfocar(
-  base: LayoutPlanchas,
-  plancha: number,
-  placed: Pick<PlacedNestingPanel, "x" | "y" | "effectiveW" | "effectiveH">,
-  dims: { w: number; h: number },
-  maxZoom = 8,
-): { zoom: number; panX: number; panY: number } {
-  const o = base.origen(plancha);
-  const cx = base.offsetX + (o.x + placed.x + placed.effectiveW / 2) * base.scale;
-  const cy = base.offsetY + (o.y + placed.y + placed.effectiveH / 2) * base.scale;
-  const wPx = Math.max(placed.effectiveW * base.scale, 1);
-  const hPx = Math.max(placed.effectiveH * base.scale, 1);
-  const zoom = Math.max(1, Math.min(maxZoom, Math.min((dims.w * 0.5) / wPx, (dims.h * 0.5) / hPx)));
-  // Pantalla = base · zoom + pan: el centro de la pieza al centro del recuadro.
-  const panX = Math.min(0, Math.max(dims.w * (1 - zoom), dims.w / 2 - cx * zoom));
-  const panY = Math.min(0, Math.max(dims.h * (1 - zoom), dims.h / 2 - cy * zoom));
-  return { zoom, panX, panY };
-}
-
 /** Cómo quedó el armado después de un cambio en la plancha. */
 export interface ResultadoDeCambio {
   /** Lugares que dejaron de tener problema. */
@@ -458,4 +421,268 @@ export function erroresPorEncuentro(lista: ErrorEnPlancha[]): EncuentroEnPlancha
     else out.set(e.union, { union: e.union, nudo: e.nudo, lados: [e] });
   }
   return [...out.values()];
+}
+
+// ---------------------------------------------------------------------------
+// Selección de varias líneas (cortar / marcar / no sale de a muchas).
+
+/** Clave de un elemento elegido: pieza + elemento. */
+export function claveDeElegido(e: Pick<ElementoElegido, "panelId" | "elemento">): string {
+  return `${e.panelId}|${e.elemento}`;
+}
+
+/** ¿Este trazo es de alguno de los elegidos? */
+export function esDeLosElegidos(
+  placed: PlacedNestingPanel,
+  t: TrazoPlancha,
+  claves: Set<string>,
+): boolean {
+  return !!t.arista.elemento && claves.has(`${placed.panel.id}|${t.arista.elemento}`);
+}
+
+/** Suma o quita un elemento de la selección (Shift / Ctrl + clic). */
+export function alternarEnSeleccion(sel: ElementoElegido[], e: ElementoElegido): ElementoElegido[] {
+  const k = claveDeElegido(e);
+  return sel.some((x) => claveDeElegido(x) === k)
+    ? sel.filter((x) => claveDeElegido(x) !== k)
+    : [...sel, e];
+}
+
+/** Une dos selecciones sin repetir. */
+export function sumarSeleccion(sel: ElementoElegido[], mas: ElementoElegido[]): ElementoElegido[] {
+  const ya = new Set(sel.map(claveDeElegido));
+  return [...sel, ...mas.filter((e) => !ya.has(claveDeElegido(e)))];
+}
+
+/** ¿El segmento toca el rectángulo (los dos en metros)? */
+export function segmentoTocaCaja(a: Vec2, b: Vec2, c: Caja): boolean {
+  const dentro = (p: Vec2) => p.x >= c.minX && p.x <= c.maxX && p.y >= c.minY && p.y <= c.maxY;
+  if (dentro(a) || dentro(b)) return true;
+  // Liang–Barsky: recorta el segmento contra la caja.
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lados: Array<[number, number]> = [
+    [-dx, a.x - c.minX],
+    [dx, c.maxX - a.x],
+    [-dy, a.y - c.minY],
+    [dy, c.maxY - a.y],
+  ];
+  for (const [p, q] of lados) {
+    if (p === 0) {
+      if (q < 0) return false;
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) t0 = Math.max(t0, r);
+    else t1 = Math.min(t1, r);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
+/** Los elementos con alguna línea dentro del recuadro (metros del lienzo). */
+export function elementosEnRecuadro(
+  sheets: NestingSheet[],
+  layout: Pick<LayoutPlanchas, "origen">,
+  caja: Caja,
+): ElementoElegido[] {
+  const out: ElementoElegido[] = [];
+  const vistos = new Set<string>();
+  sheets.forEach((sheet, si) => {
+    const origen = layout.origen(si);
+    for (const placed of sheet.panels) {
+      for (const t of trazosDePieza(placed, origen)) {
+        const el = t.arista.elemento;
+        if (!el) continue;
+        const k = `${placed.panel.id}|${el}`;
+        if (vistos.has(k) || !segmentoTocaCaja(t.a, t.b, caja)) continue;
+        vistos.add(k);
+        out.push({ panelId: placed.panel.id, groupId: placed.panel.groupId ?? null, elemento: el });
+      }
+    }
+  });
+  return out;
+}
+
+/** Un elemento elegido con todo lo que hace falta para la ficha. */
+export interface ElegidoConDatos {
+  sel: ElementoElegido;
+  pieza: string;
+  plancha: number;
+  elemento: ElementoPieza;
+}
+
+/** Los datos de cada elegido (los que ya no existen en el nesting se descartan). */
+export function datosDeElegidos(sheets: NestingSheet[], sel: ElementoElegido[]): ElegidoConDatos[] {
+  const pedidos = new Map(sel.map((e) => [claveDeElegido(e), e]));
+  const out: ElegidoConDatos[] = [];
+  sheets.forEach((sheet, si) => {
+    for (const p of sheet.panels) {
+      for (const el of p.panel.elementos ?? []) {
+        const e = pedidos.get(`${p.panel.id}|${el.id}`);
+        if (!e) continue;
+        pedidos.delete(`${p.panel.id}|${el.id}`);
+        out.push({ sel: e, pieza: p.panel.id, plancha: si, elemento: el });
+      }
+    }
+  });
+  return out;
+}
+
+/**
+ * Atajos de selección: todos los elementos de un tipo en una pieza, en una
+ * plancha (índice en `sheets`) o en toda la maqueta.
+ */
+export function elementosDelTipo(
+  sheets: NestingSheet[],
+  tipo: string,
+  donde: { pieza?: string; plancha?: number } = {},
+): ElementoElegido[] {
+  const out: ElementoElegido[] = [];
+  sheets.forEach((sheet, si) => {
+    if (donde.plancha != null && si !== donde.plancha) return;
+    for (const p of sheet.panels) {
+      if (donde.pieza != null && p.panel.id !== donde.pieza) continue;
+      for (const el of p.panel.elementos ?? []) {
+        if (el.tipo !== tipo) continue;
+        out.push({ panelId: p.panel.id, groupId: p.panel.groupId ?? null, elemento: el.id });
+      }
+    }
+  });
+  return out;
+}
+
+/** La caja (metros del lienzo) de las líneas de los elegidos, o `null`. */
+export function cajaDeElegidos(
+  sheets: NestingSheet[],
+  layout: Pick<LayoutPlanchas, "origen">,
+  claves: Set<string>,
+): Caja | null {
+  if (claves.size === 0) return null;
+  let c: Caja | null = null;
+  sheets.forEach((sheet, si) => {
+    const origen = layout.origen(si);
+    for (const placed of sheet.panels) {
+      for (const t of trazosDePieza(placed, origen)) {
+        if (!esDeLosElegidos(placed, t, claves)) continue;
+        const k: Caja = {
+          minX: Math.min(t.a.x, t.b.x),
+          minY: Math.min(t.a.y, t.b.y),
+          maxX: Math.max(t.a.x, t.b.x),
+          maxY: Math.max(t.a.y, t.b.y),
+        };
+        c = c
+          ? { minX: Math.min(c.minX, k.minX), minY: Math.min(c.minY, k.minY), maxX: Math.max(c.maxX, k.maxX), maxY: Math.max(c.maxY, k.maxY) }
+          : k;
+      }
+    }
+  });
+  return c;
+}
+
+/** La caja de una pieza (por grupo o por etiqueta) en el lienzo, o `null`. */
+export function cajaDePieza(
+  sheets: NestingSheet[],
+  layout: Pick<LayoutPlanchas, "origen">,
+  quien: { grupo?: number; pieza?: string },
+): Caja | null {
+  for (let si = 0; si < sheets.length; si++) {
+    const pl = sheets[si].panels.find((p) =>
+      quien.grupo != null ? p.panel.groupId === quien.grupo : p.panel.id === quien.pieza,
+    );
+    if (!pl) continue;
+    const o = layout.origen(si);
+    return { minX: o.x + pl.x, minY: o.y + pl.y, maxX: o.x + pl.x + pl.effectiveW, maxY: o.y + pl.y + pl.effectiveH };
+  }
+  return null;
+}
+
+/** Nombre en plural de un tipo de elemento, para los atajos y la lista. */
+export function pluralDeTipo(tipo: string, n: number): string {
+  const uno = n === 1;
+  switch (tipo) {
+    case "abertura":
+      return uno ? "abertura" : "aberturas";
+    case "ranura":
+      return uno ? "ranura" : "ranuras";
+    case "contorno":
+      return uno ? "contorno" : "contornos";
+    case "corte_usuario":
+      return uno ? "corte propio" : "cortes propios";
+    case "linea":
+      return uno ? "línea" : "líneas";
+    case "flex":
+      return uno ? "patrón de flexión" : "patrones de flexión";
+    default:
+      return uno ? "línea" : "líneas";
+  }
+}
+
+/** Un grupo de la lista "Cambios en las planchas": una pieza, un tipo, una operación. */
+export interface GrupoDeCambios {
+  clave: string;
+  pieza: string;
+  grupo: number;
+  tipo: string;
+  operacion: Operacion;
+  porDefecto: Operacion;
+  /** Cada línea, numerada dentro de su pieza y tipo ("abertura 2"). */
+  lineas: Array<CambioDeOperacion & { numero: number }>;
+}
+
+/**
+ * Agrupa los cambios por pieza, tipo y operación, y numera cada elemento según
+ * su orden en la pieza (el mismo número siempre para la misma abertura), para
+ * que dos cambios de la misma pieza se distingan.
+ */
+export function agruparCambios(sheets: NestingSheet[], cambios: CambioDeOperacion[]): GrupoDeCambios[] {
+  // Número de cada elemento dentro de su pieza y tipo, en el orden del backend.
+  const numero = new Map<string, number>();
+  for (const sh of sheets) {
+    for (const p of sh.panels) {
+      const cuenta = new Map<string, number>();
+      for (const el of p.panel.elementos ?? []) {
+        const n = (cuenta.get(el.tipo) ?? 0) + 1;
+        cuenta.set(el.tipo, n);
+        numero.set(`${p.panel.groupId}:${el.id}`, n);
+      }
+    }
+  }
+  const out = new Map<string, GrupoDeCambios>();
+  for (const c of cambios) {
+    const k = `${c.grupo}:${c.elemento.tipo}:${c.operacion}`;
+    let g = out.get(k);
+    if (!g) {
+      g = { clave: k, pieza: c.pieza, grupo: c.grupo, tipo: c.elemento.tipo, operacion: c.operacion, porDefecto: c.porDefecto, lineas: [] };
+      out.set(k, g);
+    }
+    g.lineas.push({ ...c, numero: numero.get(`${c.grupo}:${c.elemento.id}`) ?? g.lineas.length + 1 });
+  }
+  for (const g of out.values()) g.lineas.sort((a, b) => a.numero - b.numero);
+  return [...out.values()];
+}
+
+/**
+ * Lo que mide un elemento en la plancha (mm, ancho × alto de sus líneas). El
+ * backend manda todo hueco interior como "abertura" (también ranuras chicas):
+ * la medida ayuda a reconocer cuál es cuál.
+ */
+export function medidaDeElemento(
+  sheets: NestingSheet[],
+  pieza: string,
+  elemento: string,
+): { anchoMm: number; altoMm: number } | null {
+  for (const sh of sheets) {
+    const p = sh.panels.find((x) => x.panel.id === pieza);
+    if (!p) continue;
+    const es = [...p.panel.edges, ...(p.panel.markSegments ?? [])].filter((e) => e.elemento === elemento);
+    if (es.length === 0) return null;
+    const xs = es.flatMap((e) => [e.a.x, e.b.x]);
+    const ys = es.flatMap((e) => [e.a.y, e.b.y]);
+    const r = (v: number) => Math.round(v * 10000) / 10;
+    return { anchoMm: r(Math.max(...xs) - Math.min(...xs)), altoMm: r(Math.max(...ys) - Math.min(...ys)) };
+  }
+  return null;
 }

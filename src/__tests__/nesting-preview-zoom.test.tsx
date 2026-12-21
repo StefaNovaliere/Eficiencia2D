@@ -88,15 +88,15 @@ function renderPreview() {
   return box;
 }
 
-/** Porcentaje que muestra el control de zoom del primer lienzo (Paredes). */
+/** Porcentaje que muestra el control de zoom del visor. */
 function zoomLabel() {
-  return screen.getAllByText(/%$/)[0].textContent;
+  return screen.getByTestId("zoom").textContent;
 }
 
 /** Rueda nativa: React registra `wheel` como pasivo, el componente usa el nativo. */
 function wheel(box: HTMLElement, deltaY: number, at = { x: 300, y: 150 }) {
   const e = new Event("wheel", { bubbles: true, cancelable: true });
-  Object.assign(e, { deltaY, deltaMode: 0, clientX: at.x, clientY: at.y });
+  Object.assign(e, { deltaY, deltaX: 0, deltaMode: 0, clientX: at.x, clientY: at.y });
   fireEvent(box, e); // fireEvent envuelve el despacho en act()
   return e;
 }
@@ -106,86 +106,68 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-describe("NestingPreview — zoom de la previsualización", () => {
+describe("NestingPreview — movimiento del visor de planchas", () => {
+  it("paredes y pisos van en UN solo visor (una grilla), no en dos recuadros", () => {
+    renderPreview();
+    expect(document.querySelectorAll("canvas")).toHaveLength(1);
+    expect(screen.getByLabelText("Ver paredes, plancha 1")).toBeTruthy();
+    expect(screen.getByLabelText("Ver pisos, plancha 1")).toBeTruthy();
+  });
+
   it("la ruedita hacia arriba acerca el lienzo", () => {
     const box = renderPreview();
     expect(zoomLabel()).toBe("100%");
-
     wheel(box, -200);
-
-    expect(zoomLabel()).not.toBe("100%");
     expect(parseInt(zoomLabel()!, 10)).toBeGreaterThan(100);
   });
 
-  it("la ruedita hacia abajo aleja hasta el encuadre completo y ahí para", () => {
+  it("la rueda sobre el lienzo nunca scrollea la página (ni acercando ni alejando)", () => {
+    const box = renderPreview();
+    expect(wheel(box, 300).defaultPrevented).toBe(true);
+    expect(wheel(box, -300).defaultPrevented).toBe(true);
+  });
+
+  it("se puede alejar un poco más que 'ver todo', con un tope", () => {
+    const box = renderPreview();
+    for (let i = 0; i < 20; i++) wheel(box, 400);
+    expect(zoomLabel()).toBe("50%");
+  });
+
+  it("el botón de ver todo y el doble clic fuera de las planchas vuelven al encuadre completo", () => {
     const box = renderPreview();
     wheel(box, -400);
-    expect(parseInt(zoomLabel()!, 10)).toBeGreaterThan(100);
+    expect(zoomLabel()).not.toBe("100%");
+    fireEvent.click(screen.getByLabelText("Ver todo"));
+    expect(zoomLabel()).toBe("100%");
+    expect(screen.getByLabelText("Ver todo")).toBeDisabled();
 
-    for (let i = 0; i < 10; i++) wheel(box, 400);
+    wheel(box, -400);
+    // Una esquina del recuadro, fuera de toda plancha.
+    fireEvent.doubleClick(box, { clientX: 1, clientY: 1 });
     expect(zoomLabel()).toBe("100%");
   });
 
-  /**
-   * El lienzo vive dentro de un panel scrolleable. Si se comiera siempre la
-   * rueda, con el dibujo entero a la vista el usuario no podría scrollear la
-   * página con el mouse encima de la previsualización.
-   */
-  it("con el dibujo entero a la vista, alejar deja scrollear la página", () => {
-    const box = renderPreview();
-
-    const alejar = wheel(box, 300);
-    expect(alejar.defaultPrevented).toBe(false);
-
-    // En cambio acercar sí es nuestro: no debe scrollear la página.
-    const acercar = wheel(box, -300);
-    expect(acercar.defaultPrevented).toBe(true);
-  });
-
-  it("cada lienzo hace zoom por su cuenta", () => {
+  it("la tecla 0 vuelve a ver todo; + y − hacen zoom", () => {
     renderPreview();
-    const [paredes, pisos] = Array.from(document.querySelectorAll("canvas")).map(
-      (c) => c.parentElement as HTMLElement,
-    );
-    for (const el of [paredes, pisos]) {
-      el.getBoundingClientRect = () =>
-        ({
-          left: 0, top: 0, right: 600, bottom: BOX,
-          width: 600, height: BOX, x: 0, y: 0, toJSON: () => ({}),
-        }) as DOMRect;
-    }
-
-    wheel(paredes, -300);
-
-    const etiquetas = screen.getAllByText(/%$/).map((n) => n.textContent);
-    expect(parseInt(etiquetas[0]!, 10)).toBeGreaterThan(100);
-    expect(etiquetas[1]).toBe("100%");
+    fireEvent.keyDown(window, { key: "+" });
+    expect(parseInt(zoomLabel()!, 10)).toBeGreaterThan(100);
+    fireEvent.keyDown(window, { key: "0" });
+    expect(zoomLabel()).toBe("100%");
+    fireEvent.keyDown(window, { key: "-" });
+    expect(parseInt(zoomLabel()!, 10)).toBeLessThan(100);
   });
 
-  it("el botón de ver todo y el doble clic vuelven al encuadre completo", () => {
-    const box = renderPreview();
-    wheel(box, -400);
-    expect(zoomLabel()).not.toBe("100%");
-
-    fireEvent.click(screen.getByLabelText("Ver paredes completo"));
-    expect(zoomLabel()).toBe("100%");
-
-    wheel(box, -400);
-    fireEvent.doubleClick(box);
-    expect(zoomLabel()).toBe("100%");
+  it("el índice encuadra una plancha", () => {
+    renderPreview();
+    fireEvent.click(screen.getByLabelText("Ver pisos, plancha 1"));
+    expect(parseInt(zoomLabel()!, 10)).toBeGreaterThan(100);
   });
 
   it("los botones +/- también hacen zoom, para quien no usa rueda", () => {
     renderPreview();
-    const acercar = screen.getByLabelText("Acercar paredes");
-    const alejar = screen.getByLabelText("Alejar paredes");
-
-    expect(alejar).toBeDisabled(); // ya está todo a la vista
-    fireEvent.click(acercar);
+    fireEvent.click(screen.getByLabelText("Acercar"));
     expect(parseInt(zoomLabel()!, 10)).toBeGreaterThan(100);
-    expect(alejar).not.toBeDisabled();
-
-    fireEvent.click(alejar);
+    fireEvent.click(screen.getByLabelText("Alejar"));
     expect(zoomLabel()).toBe("100%");
   });
 });
