@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Printer,
@@ -50,6 +51,7 @@ import {
   claveNudo,
   esAvisoAberturasCerradas,
   focoDe,
+  focoDePieza,
   gruposDeClave,
   mismaSeleccion,
   mismoNudo,
@@ -64,7 +66,11 @@ import {
   tamañoEnEdificio,
   tamañoEnMaqueta,
   textoEscalaRecalculada,
+  textoActualizado,
+  paraRevisarEnTexto,
+  veredictoUnico,
 } from "@/core/revision-resumen";
+import { alternarPieza, focoDelArmado } from "@/core/armado-vista";
 import { formatPrintScaleRatio } from "@/core/print-scale";
 import SelectorModo from "@/components/SelectorModo";
 import EsperaProceso from "@/components/EsperaProceso";
@@ -206,6 +212,8 @@ function InteractivePanelCard({
   return (
     <button
       type="button"
+      data-pieza={panel.id}
+      aria-pressed={isSelected}
       onClick={() => onSelect(panel.id)}
       className={`w-full text-left rounded-lg border px-3 py-2 transition-all ${
         isSelected
@@ -254,6 +262,11 @@ function ElevationSection({
 }) {
   const [open, setOpen] = useState(true);
   const panels = panelIds.map((id) => panelMap.get(id)).filter(Boolean) as AssemblyPanel[];
+  // A3: una pieza tocada en el visor abre su grupo para poder mostrar su tarjeta.
+  const contieneElegida = selectedId != null && panelIds.includes(selectedId);
+  useEffect(() => {
+    if (contieneElegida) setOpen(true);
+  }, [contieneElegida]);
 
   return (
     <section className="border border-base-300/40 rounded-xl overflow-hidden print:border-base-300 print:mb-4">
@@ -375,6 +388,109 @@ function DimensionsTable({
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// A8: hoja de impresión (texto oscuro sobre blanco, sin depender del tema)
+// ---------------------------------------------------------------------------
+const TINTA = "#111827";
+const TINTA_SUAVE = "#4b5563";
+const COLOR_NIVEL: Record<string, string> = { arma: "#166534", mirar: "#92400e", no_arma: "#991b1b" };
+
+export function HojaDeImpresion({
+  proyecto,
+  escala,
+  verificacion,
+  totales,
+  secciones,
+  imagen,
+}: {
+  proyecto: string;
+  escala: number;
+  verificacion: import("@/core/verificacion").Verificacion | null | undefined;
+  totales: AssemblyPreviewData["totals"];
+  secciones: Array<{ titulo: string; piezas: AssemblyPanel[] }>;
+  imagen: string | null;
+}) {
+  const veredicto = verificacion ? veredictoUnico(verificacion) : null;
+  const revisar = verificacion ? paraRevisarEnTexto(verificacion) : [];
+  const celda: React.CSSProperties = { padding: "2px 6px", borderBottom: "1px solid #d1d5db", textAlign: "left" };
+  return (
+    <div
+      className="hoja-impresion hidden"
+      aria-hidden
+      style={{ color: TINTA, background: "#fff", fontFamily: "system-ui, sans-serif", fontSize: "11pt" }}
+    >
+      <header style={{ borderBottom: "2px solid #111827", paddingBottom: 6, marginBottom: 10 }}>
+        <h1 style={{ fontSize: "18pt", fontWeight: 700, margin: 0 }}>Instructivo de armado · {proyecto}</h1>
+        <p style={{ margin: "2px 0 0", color: TINTA_SUAVE }}>
+          Escala {formatPrintScaleRatio(escala)} · {totales.total_panels} piezas ({totales.wall_count} muros
+          {totales.floor_count > 0 ? `, ${totales.floor_count} pisos` : ""}) · MDF 3 mm
+        </p>
+      </header>
+      <p
+        style={{
+          fontSize: "13pt",
+          fontWeight: 700,
+          margin: "0 0 8px",
+          color: veredicto ? COLOR_NIVEL[veredicto.nivel] : TINTA,
+        }}
+      >
+        {veredicto ? veredicto.frase : "Encaje sin verificar: el servidor no mandó el reporte."}
+      </p>
+      {imagen && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={imagen}
+          alt="La maqueta terminada"
+          style={{ width: "100%", maxHeight: "95mm", objectFit: "contain", background: "#1a1d24", borderRadius: 6, marginBottom: 10 }}
+        />
+      )}
+      {revisar.length > 0 && (
+        <section style={{ marginBottom: 12, breakInside: "avoid" }}>
+          <h2 style={{ fontSize: "12pt", fontWeight: 700, margin: "0 0 4px" }}>Lo que hay que revisar</h2>
+          <ol style={{ margin: 0, paddingLeft: 18 }}>
+            {revisar.map((r, i) => (
+              <li key={i} style={{ marginBottom: 2 }}>
+                {r.texto}
+                {r.impide && <b style={{ color: COLOR_NIVEL.no_arma }}> · impide armar</b>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      <h2 style={{ fontSize: "12pt", fontWeight: 700, margin: "0 0 4px" }}>Piezas</h2>
+      {secciones
+        .filter((sec) => sec.piezas.length > 0)
+        .map((sec) => (
+          <section key={sec.titulo} style={{ marginBottom: 8, breakInside: "avoid" }}>
+            <h3 style={{ fontSize: "10.5pt", fontWeight: 700, margin: "4px 0 2px" }}>
+              {sec.titulo} ({sec.piezas.length})
+            </h3>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "10pt" }}>
+              <thead>
+                <tr>
+                  <th style={celda}>Pieza</th>
+                  <th style={celda}>Tipo</th>
+                  <th style={celda}>En la maqueta</th>
+                  <th style={{ ...celda, color: TINTA_SUAVE }}>En el edificio</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sec.piezas.map((p) => (
+                  <tr key={p.id}>
+                    <td style={{ ...celda, fontFamily: "monospace", fontWeight: 700 }}>{p.id}</td>
+                    <td style={celda}>{categoryLabel(p.category)}</td>
+                    <td style={celda}>{tamañoEnMaqueta(p.width_m, p.height_m, escala)}</td>
+                    <td style={{ ...celda, color: TINTA_SUAVE }}>{tamañoEnEdificio(p.width_m, p.height_m)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        ))}
     </div>
   );
 }
@@ -718,6 +834,8 @@ export default function AssemblyWindow({
   const seleccionar = useCallback(
     (clave: string | null) => {
       setSeleccion(clave);
+      // El lugar y la pieza elegidos se excluyen: manda lo último que se tocó.
+      if (clave) setSelectedPanelId(null);
       const grupos = gruposDeClave(verificacion, clave);
       gruposSeleccion.current = grupos && clave ? { tipo: clave[0], grupos } : null;
     },
@@ -1024,10 +1142,105 @@ export default function AssemblyWindow({
   const handleSelectPanel = useCallback(
     (id: string | null) => {
       setSelectedPanelId(id);
+      // A3: elegir una pieza suelta el lugar que estuviera abierto.
+      if (id) {
+        setSeleccion(null);
+        gruposSeleccion.current = null;
+      }
       onSeleccionarGrupo?.(id ? (grupoDeEtiqueta.get(id) ?? null) : null);
     },
     [onSeleccionarGrupo, grupoDeEtiqueta],
   );
+  /** A3: tocar una tarjeta (o la misma pieza en el visor) la elige; el segundo toque la suelta. */
+  const alternarPanel = useCallback(
+    (id: string) => handleSelectPanel(alternarPieza(selectedPanelId, id)),
+    [handleSelectPanel, selectedPanelId],
+  );
+  const listaRef = useRef<HTMLElement>(null);
+  /** Tocar la pieza en el visor la muestra en la lista. */
+  const elegirDesdeVisor = useCallback(
+    (id: string) => {
+      const nueva = alternarPieza(selectedPanelId, id);
+      handleSelectPanel(nueva);
+      if (!nueva) return;
+      requestAnimationFrame(() => {
+        const tarjeta = listaRef.current?.querySelector<HTMLElement>(`[data-pieza="${CSS.escape(nueva)}"]`);
+        tarjeta?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      });
+    },
+    [handleSelectPanel, selectedPanelId],
+  );
+  /** A2: ✕ Ver todo el edificio, Esc, clic en el fondo: nada elegido. */
+  const salirDelLugar = useCallback(() => {
+    seleccionar(null);
+    if (selectedPanelId) handleSelectPanel(null);
+  }, [seleccionar, selectedPanelId, handleSelectPanel]);
+  /** Lo que mira el visor: el lugar de la lista o, si no hay, la pieza elegida. */
+  const focoPieza = useMemo(() => {
+    if (!selectedPanelId) return null;
+    const pn = panelMap.get(selectedPanelId);
+    const titulo = pn
+      ? `${pn.id} · ${categoryLabel(pn.category)} · ${tamañoEnMaqueta(pn.width_m, pn.height_m, scale)} en la maqueta`
+      : undefined;
+    return focoDePieza(selectedPanelId, titulo);
+  }, [selectedPanelId, panelMap, scale]);
+  const focoArmado = focoDelArmado(problemaActivo, focoPieza);
+
+  // A6: "Volver a verificar" dice qué hizo al terminar.
+  const [actualizando, setActualizando] = useState<{ reporte: object | null | undefined } | null>(null);
+  const [avisoActualizado, setAvisoActualizado] = useState<string | null>(null);
+  const resumenAntes = useRef<ResumenVerificacion | null>(null);
+  const actualizar = useCallback(() => {
+    resumenAntes.current = verificacion?.resumen ?? null;
+    setAvisoActualizado(null);
+    setActualizando({ reporte: verificacion });
+    onReload();
+  }, [verificacion, onReload]);
+  useEffect(() => {
+    if (!actualizando) return;
+    if (verificacion !== actualizando.reporte) {
+      setAvisoActualizado(textoActualizado(resumenAntes.current, verificacion?.resumen ?? null));
+      setActualizando(null);
+    } else if (error && !loading) {
+      setAvisoActualizado("No se pudo actualizar");
+      setActualizando(null);
+    }
+  }, [verificacion, error, loading, actualizando]);
+  useEffect(() => {
+    if (!avisoActualizado) return;
+    const t = setTimeout(() => setAvisoActualizado(null), 7000);
+    return () => clearTimeout(t);
+  }, [avisoActualizado]);
+  useEffect(() => {
+    if (!actualizando) return;
+    const t = setTimeout(() => {
+      setAvisoActualizado("El servidor no respondió a tiempo");
+      setActualizando(null);
+    }, 90_000);
+    return () => clearTimeout(t);
+  }, [actualizando]);
+
+  // A8: la hoja de impresión, con una foto de la maqueta terminada.
+  const capturaRef = useRef<(() => string | null) | null>(null);
+  const registrarCaptura = useCallback((f: (() => string | null) | null) => {
+    capturaRef.current = f;
+  }, []);
+  const [ordenTerminada, setOrdenTerminada] = useState(0);
+  const [imagenImpresion, setImagenImpresion] = useState<string | null>(null);
+  const [preparandoImpresion, setPreparandoImpresion] = useState(false);
+  const imprimir = useCallback(() => {
+    setPreparandoImpresion(true);
+    salirDelLugar();
+    setOrdenTerminada((n) => n + 1);
+    // La cámara vuelve a la vista general (animación corta) y se saca la foto.
+    setTimeout(() => {
+      setImagenImpresion(capturaRef.current?.() ?? null);
+      setTimeout(() => {
+        setPreparandoImpresion(false);
+        window.print();
+      }, 150);
+    }, 1100);
+  }, [salirDelLugar]);
   // Lo seleccionado en Modelo: su pieza (o la que lo contiene, si está fusionado).
   useEffect(() => {
     if (grupoSeleccionado == null) return;
@@ -1053,16 +1266,39 @@ export default function AssemblyWindow({
       style={{ bottom: "var(--flow-bar-h, 0rem)" }}
       aria-label="Revisar y armar: modo Armado"
     >
-      {/* ── Print styles injected via a <style> tag ─────────────────────── */}
-      <style>{`
-        @media print {
-          @page { margin: 15mm 12mm; size: A4 portrait; }
-          .assembly-no-print { display: none !important; }
-          .assembly-3d-panel { display: none !important; }
-          .assembly-content { width: 100% !important; max-width: 100% !important; }
-          body { background: white !important; }
-        }
-      `}</style>
+      {/*
+        A8: al imprimir sale SÓLO la hoja de impresión (va directo en <body>):
+        veredicto, lo que hay que revisar, la lista de piezas y una foto de la
+        maqueta. Antes salía la columna de la pantalla, sin visor ni veredicto y
+        con los colores del tema oscuro.
+      */}
+      {!oculto && (
+        <style>{`
+          @media print {
+            @page { margin: 14mm 12mm; size: A4 portrait; }
+            html, body { background: #fff !important; color: #111 !important; }
+            body > *:not(.hoja-impresion) { display: none !important; }
+            .hoja-impresion { display: block !important; }
+          }
+        `}</style>
+      )}
+      {!oculto &&
+        displayData &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <HojaDeImpresion
+            proyecto={projectName}
+            escala={scale}
+            verificacion={verificacion}
+            totales={displayData.totals}
+            secciones={Object.values(displayData.elevations).map((e) => ({
+              titulo: e.label,
+              piezas: (e.panel_ids ?? []).map((id) => panelMap.get(id)).filter(Boolean) as AssemblyPanel[],
+            }))}
+            imagen={imagenImpresion}
+          />,
+          document.body,
+        )}
 
       {/* ── Header ──────────────────────────────────────────────────────── */}
       <header className="assembly-no-print flex items-center gap-3 px-5 py-3 border-b border-base-300/40 bg-base-100/95 backdrop-blur shrink-0 z-10">
@@ -1078,42 +1314,44 @@ export default function AssemblyWindow({
             <TotalsStrip totals={displayData.totals} />
           )}
           <div className="w-px h-5 bg-base-300/60 mx-1 hidden sm:block" />
+          {/* A6: dice qué hace y, al terminar, qué cambió. */}
+          {avisoActualizado && (
+            <span role="status" className="text-[11px] text-base-content/70 hidden md:inline max-w-[16rem] truncate" title={avisoActualizado}>
+              {avisoActualizado}
+            </span>
+          )}
           <button
             type="button"
-            className="btn btn-ghost btn-sm gap-1.5"
-            onClick={onReload}
-            title="Recargar desde backend"
+            className="btn btn-ghost btn-sm gap-1.5 max-sm:min-h-10"
+            onClick={actualizar}
+            disabled={actualizando !== null || loading}
+            title="Vuelve a pedir la verificación al servidor. Cada cambio ya se recalcula solo: sirve si algo quedó trabado o se cortó la conexión."
+            aria-label="Volver a verificar"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Actualizar</span>
+            {actualizando ? (
+              <span className="loading loading-spinner loading-xs" />
+            ) : (
+              <RefreshCw className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden sm:inline">{actualizando ? "Verificando…" : "Volver a verificar"}</span>
           </button>
           <button
             type="button"
-            className="btn btn-primary btn-sm gap-1.5"
-            onClick={() => window.print()}
-            title="Imprimir instructivo"
+            className="btn btn-primary btn-sm gap-1.5 max-sm:min-h-10"
+            onClick={imprimir}
+            disabled={preparandoImpresion || !displayData}
+            title="Imprimir una hoja con el veredicto, lo que hay que revisar y la lista de piezas"
+            aria-label="Imprimir"
           >
-            <Printer className="w-3.5 h-3.5" />
+            {preparandoImpresion ? (
+              <span className="loading loading-spinner loading-xs" />
+            ) : (
+              <Printer className="w-3.5 h-3.5" />
+            )}
             <span className="hidden sm:inline">Imprimir</span>
           </button>
         </div>
       </header>
-
-      {/* ── Print header (only shown when printing) ──────────────────── */}
-      <div className="hidden print:block px-4 py-3 border-b border-base-300 mb-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold">Instructivo de Armado</h1>
-            {projectName && <p className="text-sm text-gray-500">{projectName}</p>}
-          </div>
-          {displayData && (
-            <div className="text-sm text-gray-600 text-right">
-              <p>{displayData.totals.total_panels} piezas · {displayData.totals.wall_count} muros</p>
-              {displayData.totals.floor_count > 0 && <p>{displayData.totals.floor_count} pisos</p>}
-            </div>
-          )}
-        </div>
-      </div>
 
       {/* ── Body ──────────────────────────────────────────────────────── */}
       {/* C2: en pantallas angostas el visor va ARRIBA y la lista abajo (antes la
@@ -1194,9 +1432,13 @@ export default function AssemblyWindow({
                 pausado={oculto}
                 warnings={assemblyWarnings}
                 verificacion={verificacion}
-                problemaActivo={problemaActivo}
+                problemaActivo={focoArmado}
                 colorPorEstado={colorPorEstado}
                 onAbrirNudo={(id) => seleccionar(claveNudo(id))}
+                onSalirDelLugar={salirDelLugar}
+                onElegirPieza={elegirDesdeVisor}
+                registrarCaptura={registrarCaptura}
+                ordenVerTerminada={ordenTerminada}
               />
             </ErrorBoundary>
           )}
@@ -1209,7 +1451,7 @@ export default function AssemblyWindow({
           debajo (el cartel de aberturas) quedaba pegado al borde, como si
           tapara los botones de la ficha abierta.
         */}
-        <aside className="assembly-content w-full md:w-[420px] lg:w-[480px] flex flex-col bg-base-50 print:w-full print:max-w-full flex-1 min-h-0 md:flex-none md:shrink-0 md:border-l border-base-300/30 print:border-none overflow-y-auto custom-scrollbar print:overflow-visible">
+        <aside ref={listaRef} className="assembly-content w-full md:w-[420px] lg:w-[480px] flex flex-col bg-base-50 print:w-full print:max-w-full flex-1 min-h-0 md:flex-none md:shrink-0 md:border-l border-base-300/30 print:border-none overflow-y-auto custom-scrollbar print:overflow-visible">
 
           {/*
             Chequeo de ensamble del backend. Con avisos, las piezas en conflicto
@@ -1217,8 +1459,12 @@ export default function AssemblyWindow({
             marcador; acá se listan con su magnitud. Sin avisos, el cartel verde
             es la señal de que se puede mandar a cortar.
           */}
+          {/* A10: pegado arriba de la lista: en el celular quedaba escondido bajo el visor. */}
           {comparacion && (
-            <div className="assembly-no-print shrink-0 flex items-start gap-2 px-3 py-2 border-b border-base-300/30 bg-info/5">
+            <div
+              role="status"
+              className="assembly-no-print sticky top-0 z-20 shrink-0 flex items-start gap-2 px-3 py-2 border-b border-base-300/30 bg-base-100 shadow-sm"
+            >
               <span className="flex-1 text-[11px] leading-snug">
                 <b className="font-medium">{comparacion.etiqueta}:</b>{" "}
                 {comparacion.medida ? (
@@ -1254,13 +1500,13 @@ export default function AssemblyWindow({
                 )}
               </span>
               {onDeshacerAccion && (
-                <button type="button" className="btn btn-xs btn-ghost" onClick={() => void deshacer()}>
+                <button type="button" className="btn btn-xs btn-ghost max-sm:min-h-10 max-sm:px-3" onClick={() => void deshacer()}>
                   Deshacer
                 </button>
               )}
               <button
                 type="button"
-                className="btn btn-xs btn-ghost btn-square"
+                className="btn btn-xs btn-ghost btn-square max-sm:min-h-10 max-sm:w-10"
                 onClick={() => setComparacion(null)}
                 aria-label="Cerrar"
               >
@@ -1698,7 +1944,7 @@ export default function AssemblyWindow({
                   panelIds={elev.panel_ids}
                   panelMap={panelMap}
                   selectedId={selectedPanelId}
-                  onSelect={(id) => handleSelectPanel(selectedPanelId === id ? null : id)}
+                  onSelect={alternarPanel}
                   escala={scale}
                 />
               ))
@@ -1709,45 +1955,12 @@ export default function AssemblyWindow({
                 <DimensionsTable
                   panels={displayData.panels ?? []}
                   selectedId={selectedPanelId}
-                  onSelect={(id) => handleSelectPanel(selectedPanelId === id ? null : id)}
+                  onSelect={alternarPanel}
                   escala={scale}
                 />
               </div>
             )}
 
-            {/* Print-only: always show full table after elevations */}
-            {displayData && (
-              <div className="hidden print:block mt-6">
-                <h2 className="text-base font-bold mb-2 border-b border-base-300 pb-1">
-                  Tabla de piezas
-                </h2>
-                <table className="w-full text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b-2 border-base-300">
-                      <th className="text-left py-1 pr-3">ID</th>
-                      <th className="text-left py-1 pr-3">Tipo</th>
-                      <th className="text-right py-1 pr-3">Ancho (cm)</th>
-                      <th className="text-right py-1 pr-3">Alto (cm)</th>
-                      <th className="text-right py-1">Área (m²)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(displayData.panels ?? []).map((p, i) => (
-                      <tr
-                        key={p.id}
-                        className={`border-b border-base-200 ${i % 2 === 0 ? "" : "bg-gray-50"}`}
-                      >
-                        <td className="py-0.5 pr-3 font-mono font-bold">{p.id}</td>
-                        <td className="py-0.5 pr-3 text-gray-500">{categoryLabel(p.category)}</td>
-                        <td className="py-0.5 pr-3 font-mono text-right">{fmt(p.width_m)}</td>
-                        <td className="py-0.5 pr-3 font-mono text-right">{fmt(p.height_m)}</td>
-                        <td className="py-0.5 font-mono text-right">{p.area_m2.toFixed(3)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
           </div>
         </aside>
       </div>

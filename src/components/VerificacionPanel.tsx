@@ -27,6 +27,7 @@ import {
   claveHueco,
   claveInventado,
   claveAvisoModelo,
+  claveTerminacion,
   partesClaveAviso,
   claveNoSeCorta,
   claveNudo,
@@ -1269,17 +1270,40 @@ export default function VerificacionPanel({
             )}
 
             {!soloNoArma && verificacion.terminaciones.length > 0 && (
-              <details className="px-3 pt-2 group">
+              <details className="px-3 pt-2 group" open={seleccion?.startsWith("t:") || undefined}>
                 <summary className="flex items-center gap-1 cursor-pointer list-none text-[11px] text-base-content/55">
                   <ChevronRight className="w-3 h-3 transition-transform group-open:rotate-90" />
                   Avisos de terminación: no impiden armar ({verificacion.terminaciones.length})
                 </summary>
                 <ul className="mt-1 space-y-0.5 pl-4">
-                  {verificacion.terminaciones.map((t) => (
-                    <li key={t.id} className="text-[11px] leading-snug text-base-content/55">
-                      {t.titulo}
-                    </li>
-                  ))}
+                  {verificacion.terminaciones.map((t) => {
+                    // A3: con punto o piezas se puede ir al lugar; sin ninguno, sólo texto.
+                    const clave = claveTerminacion(t.id);
+                    const activo = seleccion === clave;
+                    const ubicable = t.punto != null || t.piezas.length > 0;
+                    return (
+                      <li key={t.id}>
+                        {ubicable && onSeleccionar ? (
+                          <button
+                            type="button"
+                            onClick={() => onSeleccionar(activo ? null : clave)}
+                            aria-pressed={activo}
+                            className={`w-full text-left rounded-md px-1.5 py-1 text-[11px] leading-snug transition-colors ${
+                              activo
+                                ? "bg-base-100 ring-1 ring-primary/30 text-base-content/90"
+                                : "text-base-content/60 hover:bg-base-100/70"
+                            }`}
+                          >
+                            {comaDecimal(t.titulo)}
+                          </button>
+                        ) : (
+                          <span className="block px-1.5 py-1 text-[11px] leading-snug text-base-content/55">
+                            {comaDecimal(t.titulo)}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </details>
             )}

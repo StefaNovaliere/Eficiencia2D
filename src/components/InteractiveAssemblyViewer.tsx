@@ -6,7 +6,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Grid, Line, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import gsap from "gsap";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type {
   AssemblySequencePiece,
   AssemblySequenceStep,
@@ -25,6 +25,14 @@ import {
   type ZonaParaPintar,
 } from "@/core/verificacion";
 import { prismaDeZona } from "@/core/zonas-3d";
+import {
+  esClicSinArrastre,
+  irAlPaso as calcularIrAlPaso,
+  modoVisorArmado,
+  pasoDibujado,
+  verTerminada as calcularVerTerminada,
+  type EstadoPasoAPaso,
+} from "@/core/armado-vista";
 import {
   computeSequenceBounds,
   prepareAssemblyPiecesForRender,
@@ -45,6 +53,11 @@ const SUPPORT_MARK_COLOR = 0xdc2626; // marcas de apoyo (rojo, capa MARK)
 const CONFLICT_COLOR = 0xef4444; // piezas que choca el chequeo de ensamble
 /** Muestra/oculta las marcas de apoyo rojas en el instructivo. */
 const SupportMarksContext = createContext(false);
+/** A3/A4: piezas que llevan contorno (la del paso, la elegida). Se ve aunque algo la tape. */
+const ContornoContext = createContext<(id: string) => boolean>(() => false);
+const CONTORNO_COLOR = 0xfb923c;
+/** Ancho del contorno en px de pantalla. */
+const CONTORNO_ANCHO = 3;
 /** Colores por estado de la verificación (ver CONTRATO_verificacion.md). */
 const ESTADO_COLOR: Record<EstadoPieza, number> = {
   ok: 0x22c55e,
@@ -134,6 +147,34 @@ function buildSlabGeometries(
   if (!normal) return { cap: buildMeshGeometry(positions), wall: null };
   const { caps, walls } = buildSlab(positions, normal, depth);
   return { cap: buildMeshGeometry(caps), wall: buildMeshGeometry(walls) };
+}
+
+/**
+ * Contorno de una pieza: las aristas vivas de su placa, dibujadas sin prueba
+ * de profundidad para que se vean aunque otra pieza la tape (A4).
+ */
+function Contorno({ geometria }: { geometria: THREE.BufferGeometry }) {
+  const puntos = useMemo(() => {
+    const bordes = new THREE.EdgesGeometry(geometria, 25);
+    const a = bordes.getAttribute("position");
+    const out: Array<[number, number, number]> = [];
+    for (let i = 0; i < a.count; i++) out.push([a.getX(i), a.getY(i), a.getZ(i)]);
+    bordes.dispose();
+    return out;
+  }, [geometria]);
+  if (puntos.length < 2) return null;
+  return (
+    <Line
+      points={puntos}
+      segments
+      color={CONTORNO_COLOR}
+      lineWidth={CONTORNO_ANCHO}
+      depthTest={false}
+      transparent
+      opacity={0.95}
+      renderOrder={6}
+    />
+  );
 }
 
 function buildLineGeometry(segments: number[]): THREE.BufferGeometry | null {
@@ -313,12 +354,14 @@ function StaticLiftedPiece({ piece }: { piece: AssemblySequencePiece }) {
   );
   const showSupport = useContext(SupportMarksContext);
   const pintado = useContext(ConflictContext);
+  const conContorno = useContext(ContornoContext)(piece.id);
   const atenuada = pintado.atenuada(piece.id);
 
   if (!slab?.cap) return <StaticPiece piece={piece} />;
 
   return (
     <group>
+      {conContorno && <Contorno geometria={slab.cap} />}
       <mesh geometry={slab.cap} frustumCulled={false} castShadow={!atenuada} receiveShadow>
         <meshStandardMaterial
           {...materialDePintado(pintado, piece.id, MDF_COLOR)}
@@ -408,7 +451,6 @@ function DroppingLiftedPiece({
     [lifted],
   );
   const showSupport = useContext(SupportMarksContext);
-  const baseColor = MDF_COLOR;
 
   useLayoutEffect(() => {
     if (!slab?.cap) return;
@@ -423,19 +465,17 @@ function DroppingLiftedPiece({
 
     fadeTweenRef.current?.kill();
 
+    // A4: la pieza del paso queda resaltada (color y contorno) mientras dure el
+    // paso; antes se apagaba al caer y en los últimos pasos no se distinguía.
     const dropTween = gsap.to(grp.position, {
       y: 0,
       duration: 0.85,
       ease: "power2.out",
       onComplete: () => {
         fadeTweenRef.current = gsap.to(mat, {
-          emissiveIntensity: 0,
+          emissiveIntensity: 0.25,
           duration: 0.55,
           ease: "power1.out",
-          onUpdate: () => {
-            mat.color.lerp(new THREE.Color(baseColor), 0.1);
-            mat.emissive.lerp(new THREE.Color(0x000000), 0.12);
-          },
         });
       },
     });
@@ -444,12 +484,13 @@ function DroppingLiftedPiece({
       dropTween.kill();
       fadeTweenRef.current?.kill();
     };
-  }, [dropHeight, baseColor, slab]);
+  }, [dropHeight, slab]);
 
   if (!slab?.cap) return <DroppingPiece piece={piece} dropHeight={dropHeight} />;
 
   return (
     <group ref={groupRef}>
+      <Contorno geometria={slab.cap} />
       <mesh geometry={slab.cap} frustumCulled={false} castShadow receiveShadow>
         <meshStandardMaterial
           ref={matRef}
@@ -493,18 +534,53 @@ function DroppingLiftedPiece({
   );
 }
 
-function AssemblyPiece({
+/** Tocar una pieza en el visor la elige en la lista (A3). */
+const ElegirPiezaContext = createContext<((id: string) => void) | null>(null);
+
+function AssemblyPiece(props: {
+  piece: AssemblySequencePiece;
+  currentStep: number;
+  dropHeight: number;
+  /** Sólo en el paso a paso la pieza del paso cae y queda resaltada. */
+  enPaso: boolean;
+}) {
+  const elegir = useContext(ElegirPiezaContext);
+  if (props.piece.stepIndex > props.currentStep) return null;
+  return (
+    <group
+      userData={{ pieza: props.piece.id }}
+      onClick={
+        elegir
+          ? (e) => {
+              // Un arrastre para girar no elige nada.
+              if (!esClicSinArrastre(e.delta)) return;
+              e.stopPropagation();
+              elegir(props.piece.id);
+            }
+          : undefined
+      }
+      onPointerOver={elegir ? (e) => { e.stopPropagation(); document.body.style.cursor = "pointer"; } : undefined}
+      onPointerOut={elegir ? () => (document.body.style.cursor = "") : undefined}
+    >
+      <PiezaSegunPaso {...props} />
+    </group>
+  );
+}
+
+function PiezaSegunPaso({
   piece,
   currentStep,
   dropHeight,
+  enPaso,
 }: {
   piece: AssemblySequencePiece;
   currentStep: number;
   dropHeight: number;
+  enPaso: boolean;
 }) {
   if (piece.stepIndex > currentStep) return null;
   const lifted = isLifted(piece);
-  if (piece.stepIndex < currentStep) {
+  if (piece.stepIndex < currentStep || !enPaso) {
     return lifted ? <StaticLiftedPiece piece={piece} /> : <StaticPiece piece={piece} />;
   }
   if (lifted) {
@@ -659,9 +735,11 @@ function AssemblyScene({
   acetato = [],
   partesDelModelo = [],
   tonoModelo = null,
+  enPaso = false,
 }: {
   pieces: AssemblySequencePiece[];
   currentStep: number;
+  enPaso?: boolean;
   centerOffset: THREE.Vector3;
   diag: number;
   conflictPoints: Vec3[];
@@ -695,6 +773,7 @@ function AssemblyScene({
           piece={piece}
           currentStep={currentStep}
           dropHeight={dropHeight}
+          enPaso={enPaso}
         />
       ))}
       {conflictPoints.map((pt, i) => (
@@ -741,35 +820,220 @@ function AssemblyScene({
   );
 }
 
-/**
- * Lleva la cámara al punto de un problema: centra la órbita ahí y se acerca a
- * una distancia proporcional al modelo, sin cambiar el ángulo de vista.
- */
-function CamaraAlPunto({ punto, distancia }: { punto: THREE.Vector3 | null; distancia: number }) {
-  const camera = useThree((s) => s.camera);
-  const controls = useThree((s) => s.controls) as unknown as
-    | { target: THREE.Vector3; update: () => void }
-    | null;
-  const destino = useRef<{ target: THREE.Vector3; pos: THREE.Vector3 } | null>(null);
+/** La pieza de la que forma parte un objeto de la escena (por `userData.pieza`). */
+function piezaDeObjeto(o: THREE.Object3D | null): string | null {
+  for (let x: THREE.Object3D | null = o; x; x = x.parent) {
+    const id = (x.userData as { pieza?: string } | undefined)?.pieza;
+    if (id) return id;
+  }
+  return null;
+}
 
+/** Ángulos (en grados, alrededor del eje vertical) que se prueban para ver la pieza del paso. */
+const GIROS_DE_PRUEBA = [0, 40, -40, 80, -80, 125, -125, 180];
+
+interface DestinoCamara {
+  target: THREE.Vector3;
+  pos: THREE.Vector3;
+}
+
+/**
+ * Mueve la cámara, suave y una sola vez por cambio (nunca "pelea" con la mano:
+ * si la persona empieza a girar, la animación se corta):
+ * - a un lugar elegido (su punto, o el centro de sus piezas);
+ * - de vuelta a la vista general al salir del lugar;
+ * - en el paso a paso, sólo si la pieza nueva no se ve desde donde está la
+ *   cámara: prueba otros ángulos alrededor de la pieza y elige el primero
+ *   desde el que nada la tapa (A4). Si ninguno sirve, la encuadra igual y el
+ *   contorno, que se dibuja por encima de todo, la muestra.
+ */
+function DirectorDeCamara({
+  foco,
+  general,
+  paso,
+}: {
+  foco: { clave: string; target: THREE.Vector3; distancia: number } | null;
+  general: { target: THREE.Vector3; distancia: number };
+  paso: {
+    clave: string;
+    pieza: string;
+    centro: THREE.Vector3;
+    /** Puntos de la pieza (el centro y hacia sus esquinas) que se prueban con rayos. */
+    muestras: THREE.Vector3[];
+    radio: number;
+    normal: THREE.Vector3 | null;
+  } | null;
+}) {
+  const camera = useThree((s) => s.camera);
+  const scene = useThree((s) => s.scene);
+  const controls = useThree((s) => s.controls) as unknown as
+    | (THREE.EventDispatcher<{ start: object }> & { target: THREE.Vector3; update: () => void })
+    | null;
+  const destino = useRef<DestinoCamara | null>(null);
+  const ultimos = useRef({ foco, general, paso });
+  ultimos.current = { foco, general, paso };
+
+  // La mano manda: empezar a girar o a acercar corta la animación.
   useEffect(() => {
-    if (!punto || !controls) return;
-    const dir = new THREE.Vector3().subVectors(camera.position, controls.target);
-    if (dir.lengthSq() < 1e-9) dir.set(1, 1, 1);
-    dir.normalize().multiplyScalar(distancia);
-    destino.current = { target: punto.clone(), pos: punto.clone().add(dir) };
-  }, [punto, distancia, camera, controls]);
+    if (!controls?.addEventListener) return;
+    const cortar = () => {
+      destino.current = null;
+    };
+    controls.addEventListener("start", cortar);
+    return () => controls.removeEventListener("start", cortar);
+  }, [controls]);
+
+  const direccionActual = () => {
+    const dir = new THREE.Vector3().subVectors(camera.position, controls!.target);
+    if (dir.lengthSq() < 1e-9) dir.set(1, 0.9, 1);
+    return dir.normalize();
+  };
+
+  const focoClave = foco?.clave ?? null;
+  const focoPrevio = useRef<string | null>(null);
+  useEffect(() => {
+    if (!controls) return;
+    const { foco: f, general: g } = ultimos.current;
+    if (f) {
+      destino.current = { target: f.target.clone(), pos: f.target.clone().addScaledVector(direccionActual(), f.distancia) };
+    } else if (focoPrevio.current) {
+      // A2: salir del lugar vuelve a mostrar el edificio entero.
+      destino.current = { target: g.target.clone(), pos: g.target.clone().addScaledVector(direccionActual(), g.distancia) };
+    }
+    focoPrevio.current = focoClave;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focoClave, controls]);
+
+  const pasoClave = paso?.clave ?? null;
+  useEffect(() => {
+    if (!controls || !pasoClave) return;
+    // Dos cuadros después: la pieza nueva ya está en la escena.
+    let r1 = 0;
+    let r2 = 0;
+    r1 = requestAnimationFrame(() => {
+      r2 = requestAnimationFrame(() => {
+        const p = ultimos.current.paso;
+        if (!p || ultimos.current.foco) return;
+        const ray = new THREE.Raycaster();
+        ray.camera = camera;
+        ray.params.Line = { threshold: 1e-4 };
+        ray.params.Points = { threshold: 1e-4 };
+        const tolerancia = Math.min(p.radio * 0.05, ultimos.current.general.distancia * 0.01);
+        const libre = (desde: THREE.Vector3, hasta: THREE.Vector3) => {
+          const d = new THREE.Vector3().subVectors(hasta, desde);
+          const largo = d.length();
+          if (largo < 1e-6) return true;
+          ray.set(desde, d.normalize());
+          ray.far = largo;
+          for (const h of ray.intersectObjects(scene.children, true)) {
+            const id = piezaDeObjeto(h.object);
+            if (!id || !(h.object as THREE.Mesh).isMesh) continue;
+            if (id === p.pieza) return true;
+            // Otra pieza delante, salvo que esté pegada a la pieza (la toca).
+            if (largo - h.distance > tolerancia) return false;
+          }
+          return true;
+        };
+        // Se ve si la mayoría de sus puntos de prueba quedan a la vista.
+        const seVeDesde = (desde: THREE.Vector3) =>
+          p.muestras.filter((m) => libre(desde, m)).length * 2 > p.muestras.length;
+        const enPantalla = (() => {
+          const ndc = p.centro.clone().project(camera);
+          return Math.abs(ndc.x) < 0.85 && Math.abs(ndc.y) < 0.8 && ndc.z < 1;
+        })();
+        if (enPantalla && seVeDesde(camera.position)) return;
+        const offset = new THREE.Vector3().subVectors(camera.position, controls.target);
+        const g = ultimos.current.general;
+        const distancia = Math.min(Math.max(offset.length(), p.radio * 2.6), g.distancia);
+        offset.setLength(distancia);
+        // Siempre desde arriba: una maqueta se mira desde arriba, y de costado
+        // un techo no se distingue de su vecino.
+        const altoMin = distancia * 0.45;
+        if (offset.y < altoMin) {
+          const h = Math.sqrt(Math.max(distancia ** 2 - altoMin ** 2, 0));
+          const horiz = new THREE.Vector3(offset.x, 0, offset.z);
+          if (horiz.lengthSq() < 1e-9) horiz.set(1, 0, 1);
+          horiz.setLength(h);
+          offset.set(horiz.x, altoMin, horiz.z);
+        }
+        const candidatos: THREE.Vector3[] = GIROS_DE_PRUEBA.map((deg) =>
+          offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (deg * Math.PI) / 180),
+        );
+        if (p.normal) {
+          // Del lado de afuera de la pieza, un poco desde arriba.
+          const n = new THREE.Vector3(p.normal.x, 0, p.normal.z);
+          if (n.lengthSq() > 1e-6) {
+            n.normalize();
+            const alto = Math.max(offset.y, altoMin);
+            candidatos.splice(1, 0, n.multiplyScalar(Math.sqrt(Math.max(distancia ** 2 - alto ** 2, 0))).setY(alto));
+            const otro = candidatos[1].clone();
+            candidatos.splice(2, 0, otro.setX(-otro.x).setZ(-otro.z));
+          }
+        }
+        const elegido = candidatos.find((c) => seVeDesde(p.centro.clone().add(c))) ?? candidatos[0];
+        destino.current = { target: p.centro.clone(), pos: p.centro.clone().add(elegido) };
+      });
+    });
+    return () => {
+      cancelAnimationFrame(r1);
+      cancelAnimationFrame(r2);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pasoClave, controls]);
 
   useFrame(() => {
     const d = destino.current;
     if (!d || !controls) return;
-    controls.target.lerp(d.target, 0.15);
-    camera.position.lerp(d.pos, 0.15);
+    controls.target.lerp(d.target, 0.12);
+    camera.position.lerp(d.pos, 0.12);
     controls.update();
     if (controls.target.distanceTo(d.target) < 1e-3 && camera.position.distanceTo(d.pos) < 1e-3) {
       destino.current = null;
     }
   });
+  return null;
+}
+
+/**
+ * A10: en un visor más alto que ancho (el celular de pie), el encuadre inicial
+ * cortaba la maqueta a los costados. Se aleja la cámara según la proporción,
+ * una sola vez.
+ */
+function EncuadreSegunProporcion() {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const size = useThree((s) => s.size);
+  const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null;
+  const hecho = useRef(false);
+  useEffect(() => {
+    if (hecho.current || !controls || size.width <= 0 || size.height <= 0) return;
+    hecho.current = true;
+    const aspecto = size.width / size.height;
+    if (aspecto >= 1) return;
+    const factor = Math.min(1 / aspecto, 1.9);
+    const off = new THREE.Vector3().subVectors(camera.position, controls.target).multiplyScalar(factor);
+    camera.position.copy(controls.target).add(off);
+    controls.update();
+  }, [camera, controls, size.width, size.height]);
+  return null;
+}
+
+/** Deja registrada una función que saca una foto del lienzo (para la hoja de impresión). */
+function Captura({ registrar }: { registrar?: (f: (() => string | null) | null) => void }) {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  useEffect(() => {
+    if (!registrar) return;
+    registrar(() => {
+      try {
+        gl.render(scene, camera);
+        return gl.domElement.toDataURL("image/png");
+      } catch {
+        return null;
+      }
+    });
+    return () => registrar(null);
+  }, [registrar, gl, scene, camera]);
   return null;
 }
 
@@ -793,13 +1057,28 @@ export interface InteractiveAssemblyViewerProps {
   verificacion?: Verificacion | null;
   /**
    * Lo seleccionado en la lista: se va a su punto y se aíslan sus piezas. Un
-   * nudo (v2) muestra sólo sus piezas; un problema atenúa el resto.
+   * nudo (v2) muestra sólo sus piezas; un problema atenúa el resto. También
+   * una pieza elegida (`pz:`), que se resalta sobre la maqueta atenuada.
    */
   problemaActivo?: FocoVerificacion | null;
   /** Pintar por estado (verde/amarillo/rojo) o dejar el color del MDF. */
   colorPorEstado?: boolean;
   /** Tocar una zona de problema abre su lugar (`uniones[].nudo`). */
   onAbrirNudo?: (nudo: number) => void;
+  /**
+   * A1/A2: salir del lugar elegido (✕ Ver todo el edificio, Esc, clic en el
+   * fondo, entrar al paso a paso, "Ver terminada").
+   */
+  onSalirDelLugar?: () => void;
+  /** A3: tocar una pieza en el visor (clic sin arrastre). */
+  onElegirPieza?: (id: string) => void;
+  /** Deja registrada la función que fotografía el lienzo (hoja de impresión). */
+  registrarCaptura?: (f: (() => string | null) | null) => void;
+  /**
+   * Cada vez que cambia, el visor vuelve a la maqueta terminada (lo usa la
+   * hoja de impresión para sacar la foto del modelo entero).
+   */
+  ordenVerTerminada?: number;
   /**
    * Lo que va en acetato (§7.1): la malla del modelo de cada grupo, en el
    * mundo. No es MDF: se dibuja transparente y rotulado.
@@ -815,6 +1094,19 @@ export interface InteractiveAssemblyViewerProps {
   className?: string;
 }
 
+/** El rótulo del cartel de arriba para un lugar elegido. */
+function rotuloDeLugar(f: FocoVerificacion): string {
+  if (f.clave.startsWith("pz:")) return "Pieza elegida";
+  if (f.clave.startsWith("h:")) return "Hueco · sólo sus piezas";
+  if (f.clave.startsWith("t:")) return "Terminación · sólo sus piezas";
+  if (f.clave.startsWith("i:")) return "Material que el modelo no tiene";
+  if (f.tono === "aviso_modelo") return "Error del modelo 3D";
+  if (f.tono === "no_se_corta") return "No se corta · objeto del modelo";
+  if (f.tono === "curva") return "Superficie curva · todavía no se corta";
+  if (f.tono === "faltante") return "Falta en la maqueta · parte del modelo";
+  return f.soloEstas ? "Lugar · sólo sus piezas" : "Problema · maqueta completa";
+}
+
 export default function InteractiveAssemblyViewer({
   steps,
   pieces,
@@ -825,18 +1117,22 @@ export default function InteractiveAssemblyViewer({
   problemaActivo = null,
   colorPorEstado = true,
   onAbrirNudo,
+  onSalirDelLugar,
+  onElegirPieza,
+  registrarCaptura,
+  ordenVerTerminada,
   acetato = [],
   partesDelModelo = [],
   pausado = false,
   className = "",
 }: InteractiveAssemblyViewerProps) {
-  const [currentStep, setCurrentStep] = useState(0);
   /**
    * B14 / E7: se abre con la maqueta TERMINADA (lo primero es ver si arma,
    * ENTREGA_FRONT §7), pero sin decir "paso 18 de 18": el paso a paso empieza
    * en el 1 con un botón, y una barra lleva a cualquier paso.
    */
-  const [pasoAPaso, setPasoAPaso] = useState(false);
+  const [pasoAPaso, setPasoAPasoEstado] = useState<EstadoPasoAPaso>({ activo: false, paso: 0 });
+  const currentStep = pasoAPaso.paso;
   const [showSupportMarks, setShowSupportMarks] = useState(false);
 
   const stepsKey = useMemo(
@@ -845,14 +1141,50 @@ export default function InteractiveAssemblyViewer({
   );
   const piecesKey = useMemo(() => pieces.map((p) => p.id).join("|"), [pieces]);
 
-  // Se arranca con la maqueta completa: en el modo Armado lo primero que se
-  // ve es si arma (ENTREGA_FRONT §7). El paso a paso sigue con Anterior.
+  // Un reporte nuevo (tras una acción) no saca a nadie de su paso.
   useEffect(() => {
-    // Un reporte nuevo (tras una acción) no saca a nadie de su paso.
-    setCurrentStep((s) => Math.min(s, Math.max(steps.length - 1, 0)));
+    setPasoAPasoEstado((s) => ({ ...s, paso: Math.min(s.paso, Math.max(steps.length - 1, 0)) }));
     // `steps` cambia con su clave.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepsKey, piecesKey]);
+
+  const hayLugar = problemaActivo != null;
+  const modo = modoVisorArmado(pasoAPaso, hayLugar);
+
+  /** A1: moverse por el paso a paso sale del lugar elegido. */
+  const irAlPaso = (n: number) => {
+    const r = calcularIrAlPaso(n, steps.length, hayLugar);
+    setPasoAPasoEstado(r.estado);
+    if (r.salirDelLugar) onSalirDelLugar?.();
+  };
+  const verTerminada = () => {
+    const r = calcularVerTerminada(pasoAPaso, hayLugar);
+    setPasoAPasoEstado(r.estado);
+    if (r.salirDelLugar) onSalirDelLugar?.();
+  };
+
+  // La hoja de impresión pide la maqueta entera (el lugar ya lo soltó ella).
+  const ordenPrevia = useRef(ordenVerTerminada);
+  useEffect(() => {
+    if (ordenVerTerminada === ordenPrevia.current) return;
+    ordenPrevia.current = ordenVerTerminada;
+    setPasoAPasoEstado((s) => ({ ...s, activo: false }));
+  }, [ordenVerTerminada]);
+
+  // A2: Esc deselecciona el lugar (sólo con el modo Armado a la vista).
+  const salirRef = useRef(onSalirDelLugar);
+  salirRef.current = onSalirDelLugar;
+  useEffect(() => {
+    if (!hayLugar || pausado) return;
+    const alApretar = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      salirRef.current?.();
+    };
+    window.addEventListener("keydown", alApretar);
+    return () => window.removeEventListener("keydown", alApretar);
+  }, [hayLugar, pausado]);
 
   const renderPieces = useMemo(() => {
     const prepared = prepareAssemblyPiecesForRender(pieces, { viewerSchema });
@@ -868,10 +1200,10 @@ export default function InteractiveAssemblyViewer({
     );
   }, [pieces, viewerSchema, slabThicknessM]);
 
-  // Con un problema seleccionado se ve la maqueta entera: sus piezas pueden ser
-  // de pasos que todavía no se revelaron.
+  // Con un lugar elegido se ve la maqueta entera: sus piezas pueden ser de
+  // pasos que todavía no se revelaron.
   const ultimoPaso = Math.max(steps.length - 1, 0);
-  const pasoMostrado = problemaActivo || !pasoAPaso ? ultimoPaso : currentStep;
+  const pasoMostrado = pasoDibujado(pasoAPaso, hayLugar, steps.length);
   const visiblePieces = useMemo(() => {
     const hastaElPaso = renderPieces.filter((p) => p.stepIndex <= pasoMostrado);
     // Un nudo se mira con SÓLO sus piezas, en su lugar: el resto tapa.
@@ -913,6 +1245,10 @@ export default function InteractiveAssemblyViewer({
     return { color: (id) => (ids.has(id) ? CONFLICT_COLOR : null), atenuada };
   }, [usaVerificacion, verificacion, porZonas, colorPorEstado, problemaActivo, warnings]);
 
+  /** A3: la pieza elegida lleva contorno, que se ve aunque otra la tape. */
+  const piezaElegida = problemaActivo?.clave.startsWith("pz:") ? problemaActivo.piezas[0] ?? null : null;
+  const conContorno = useMemo(() => (id: string) => id === piezaElegida, [piezaElegida]);
+
   const conflictPoints = useMemo(() => {
     if (usaVerificacion) return problemaActivo?.punto ? [problemaActivo.punto] : [];
     return (warnings ?? []).map((w) => w.at).filter((at): at is Vec3 => at != null);
@@ -947,19 +1283,12 @@ export default function InteractiveAssemblyViewer({
     [center.x, center.y, center.z],
   );
   const diag = Math.max(bounds.diag, 3);
-  // La escena está corrida por `-center`: el punto del problema (en mundo) se
-  // lleva al mismo marco antes de apuntarle la cámara.
-  const puntoFoco = useMemo(() => {
-    const pt = problemaActivo?.punto;
-    return pt ? new THREE.Vector3(pt.x - center.x, pt.y - center.y, pt.z - center.z) : null;
-  }, [problemaActivo, center.x, center.y, center.z]);
-
   const camDist = diag * 1.35;
   // Media extensión de la cámara de sombra: la luz mira al origen, así que tiene
   // que cubrir el modelo aunque no esté centrado ahí.
   const sombra = diag + Math.hypot(center.x, center.y, center.z);
 
-  const step = steps[pasoAPaso ? currentStep : ultimoPaso];
+  const step = steps[modo === "paso" || modo === "lugar_en_pausa" ? currentStep : ultimoPaso];
   const focus = step?.camera_focus;
   const orbitTarget = useMemo((): [number, number, number] => {
     if (!focus) return [0, 0, 0];
@@ -972,8 +1301,88 @@ export default function InteractiveAssemblyViewer({
     return [x, y, z];
   }, [focus, center.x, center.y, center.z]);
 
+  // La escena está corrida por `-center`: los puntos (en mundo) se llevan al
+  // mismo marco antes de apuntarles la cámara.
+  const piezaPorId = useMemo(() => new Map(renderPieces.map((p) => [p.id, p])), [renderPieces]);
+  const focoCamara = useMemo(() => {
+    if (!problemaActivo) return null;
+    const pt = problemaActivo.punto;
+    if (pt) {
+      return {
+        clave: problemaActivo.clave,
+        target: new THREE.Vector3(pt.x - center.x, pt.y - center.y, pt.z - center.z),
+        distancia: diag * 0.6,
+      };
+    }
+    // Sin punto (una pieza elegida): el centro de sus piezas, a su tamaño.
+    const suyas = problemaActivo.piezas.map((id) => piezaPorId.get(id)).filter(Boolean) as AssemblySequencePiece[];
+    if (suyas.length === 0) return { clave: problemaActivo.clave, target: new THREE.Vector3(), distancia: camDist };
+    const b = computeSequenceBounds(suyas);
+    return {
+      clave: problemaActivo.clave,
+      target: new THREE.Vector3(b.center.x - center.x, b.center.y - center.y, b.center.z - center.z),
+      distancia: Math.min(Math.max(b.diag * 1.6, diag * 0.35), camDist),
+    };
+  }, [problemaActivo, piezaPorId, center.x, center.y, center.z, diag, camDist]);
+  const general = useMemo(
+    () => ({ target: new THREE.Vector3(...orbitTarget), distancia: camDist }),
+    [orbitTarget, camDist],
+  );
+
+  /** A4: la pieza que se agrega en este paso, para que la cámara la busque. */
+  const piezaDelPaso = modo === "paso" ? step?.panel_ids?.[0] : undefined;
+  const pasoCamara = useMemo(() => {
+    if (!piezaDelPaso) return null;
+    const p = piezaPorId.get(piezaDelPaso);
+    if (!p) return null;
+    const b = computeSequenceBounds([p]);
+    const n = p.lifted?.outwardNormal ?? p.normal ?? null;
+    const centro = new THREE.Vector3(b.center.x - center.x, b.center.y - center.y, b.center.z - center.z);
+    // Puntos de prueba: el centro y, a mitad de camino, sus vértices extremos.
+    const muestras = [centro];
+    const pos = p.lifted?.positions;
+    if (pos && pos.length >= 9) {
+      const extremos: Array<[number, number]> = [[0, 1], [0, -1], [2, 1], [2, -1], [1, 1], [1, -1]];
+      for (const [eje, signo] of extremos) {
+        let mejor = -Infinity;
+        let k = -1;
+        for (let i = 0; i + 2 < pos.length; i += 3) {
+          const val = pos[i + eje] * signo;
+          if (val > mejor) {
+            mejor = val;
+            k = i;
+          }
+        }
+        if (k < 0) continue;
+        const v = new THREE.Vector3(pos[k] - center.x, pos[k + 1] - center.y, pos[k + 2] - center.z);
+        muestras.push(v.lerp(centro, 0.45));
+      }
+    }
+    return {
+      clave: `${currentStep}:${piezaDelPaso}`,
+      pieza: piezaDelPaso,
+      centro,
+      muestras,
+      radio: b.diag / 2,
+      normal: n ? new THREE.Vector3(n.x, n.y, n.z) : null,
+    };
+  }, [piezaDelPaso, piezaPorId, currentStep, center.x, center.y, center.z]);
+
+  /**
+   * A5: los vidrios (acetato) no son un paso: con el paso a paso se ven recién
+   * en el último, como opcional. Antes flotaban desde el paso 1.
+   */
   const atStart = currentStep === 0;
   const atEnd = currentStep >= steps.length - 1;
+  const acetatoVisible =
+    problemaActivo?.soloEstas ? [] : modo === "paso" && !atEnd ? [] : acetato;
+
+  /** A6: las marcas de apoyo existen sólo donde el backend manda juntas de placa. */
+  const hayMarcasDeApoyo = useMemo(
+    () => renderPieces.some((p) => (p.lifted?.supportMarks?.length ?? 0) >= 9),
+    [renderPieces],
+  );
+
   const placedCount = renderPieces.filter((p) => p.stepIndex <= pasoMostrado).length;
 
   if (steps.length === 0 || renderPieces.length === 0) {
@@ -999,6 +1408,10 @@ export default function InteractiveAssemblyViewer({
           far: Math.max(camDist * 30, 500),
         }}
         dpr={[1, 2]}
+        // A2: un clic en el fondo (sin arrastrar) suelta el lugar elegido.
+        onPointerMissed={(e) => {
+          if (e.type === "click" && hayLugar) onSalirDelLugar?.();
+        }}
       >
         <color attach="background" args={["#1a1d24"]} />
         <ambientLight intensity={0.85} />
@@ -1027,20 +1440,25 @@ export default function InteractiveAssemblyViewer({
 
         <SupportMarksContext.Provider value={showSupportMarks}>
           <ConflictContext.Provider value={pintado}>
-            <AssemblyScene
-              pieces={visiblePieces.length > 0 ? visiblePieces : renderPieces}
-              currentStep={pasoMostrado}
-              centerOffset={centerVec}
-              diag={diag}
-              conflictPoints={conflictPoints}
-              segmentos={segmentos}
-              zonas={zonas}
-              espesorM={slabThicknessM ?? 0}
-              onAbrirNudo={onAbrirNudo}
-              acetato={problemaActivo?.soloEstas ? [] : acetato}
-              partesDelModelo={problemaActivo?.gruposModelo.length ? partesDelModelo : []}
-              tonoModelo={problemaActivo?.tono ?? null}
-            />
+            <ContornoContext.Provider value={conContorno}>
+              <ElegirPiezaContext.Provider value={onElegirPieza ?? null}>
+                <AssemblyScene
+                  pieces={visiblePieces.length > 0 ? visiblePieces : renderPieces}
+                  currentStep={pasoMostrado}
+                  enPaso={modo === "paso"}
+                  centerOffset={centerVec}
+                  diag={diag}
+                  conflictPoints={conflictPoints}
+                  segmentos={segmentos}
+                  zonas={zonas}
+                  espesorM={slabThicknessM ?? 0}
+                  onAbrirNudo={onAbrirNudo}
+                  acetato={acetatoVisible}
+                  partesDelModelo={problemaActivo?.gruposModelo.length ? partesDelModelo : []}
+                  tonoModelo={problemaActivo?.tono ?? null}
+                />
+              </ElegirPiezaContext.Provider>
+            </ContornoContext.Provider>
           </ConflictContext.Provider>
         </SupportMarksContext.Provider>
 
@@ -1052,64 +1470,59 @@ export default function InteractiveAssemblyViewer({
           maxPolarAngle={Math.PI * 0.48}
           minPolarAngle={0.05}
         />
-        <CamaraAlPunto punto={puntoFoco} distancia={diag * 0.6} />
+        <DirectorDeCamara foco={focoCamara} general={general} paso={pasoCamara} />
+        <EncuadreSegunProporcion />
+        <Captura registrar={registrarCaptura} />
       </Canvas>
 
-      <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-10">
-        <button
-          type="button"
-          onClick={() => setShowSupportMarks((v) => !v)}
-          className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium shadow-lg backdrop-blur-md transition-colors ${
-            showSupportMarks
-              ? "bg-error/20 text-error border-error/40"
-              : "bg-base-100/90 text-base-content/70 border-base-300/40 hover:bg-base-200"
-          }`}
-          title="Muestra en rojo dónde se apoya/pega cada piso o estante"
-          aria-pressed={showSupportMarks}
-        >
-          Marcas de apoyo
-        </button>
-      </div>
+      {hayMarcasDeApoyo && (
+        <div className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10">
+          <button
+            type="button"
+            onClick={() => setShowSupportMarks((v) => !v)}
+            className={`rounded-lg border px-2.5 min-h-10 sm:min-h-0 sm:py-1.5 text-[11px] font-medium shadow-lg backdrop-blur-md transition-colors ${
+              showSupportMarks
+                ? "bg-error/20 text-error border-error/40"
+                : "bg-base-100/90 text-base-content/70 border-base-300/40 hover:bg-base-200"
+            }`}
+            title="Pinta en rojo, sólo en esta vista, dónde se apoya cada piso sobre su muro. No se graba en la plancha."
+            aria-pressed={showSupportMarks}
+          >
+            Marcas de apoyo
+          </button>
+        </div>
+      )}
 
-      <div className="absolute top-0 inset-x-0 z-10 pointer-events-none p-2.5 sm:p-3">
-        <div className="max-w-xs mx-auto rounded-xl bg-base-100/90 backdrop-blur-md border border-base-300/40 shadow-lg px-3.5 py-2 pointer-events-auto">
+      {/* A10: en el celular el cartel va compacto, a la izquierda, sin tapar los botones de la derecha. */}
+      <div
+        className={`absolute top-0 inset-x-0 z-10 pointer-events-none p-2 sm:p-3 flex flex-col items-start sm:items-center gap-1.5 ${
+          hayMarcasDeApoyo ? "pr-36 sm:pr-3" : ""
+        }`}
+      >
+        <div className="max-w-xs w-fit sm:w-full rounded-xl bg-base-100/90 backdrop-blur-md border border-base-300/40 shadow-lg px-3 py-1.5 sm:px-3.5 sm:py-2 pointer-events-auto">
           {problemaActivo ? (
             <>
               <p className="text-[10px] font-semibold uppercase tracking-widest text-primary/70 mb-0.5">
-                {problemaActivo.clave.startsWith("h:")
-                  ? "Hueco · sólo sus piezas"
-                  : problemaActivo.clave.startsWith("i:")
-                    ? "Material que el modelo no tiene"
-                  : problemaActivo.tono === "aviso_modelo"
-                    ? "Error del modelo 3D"
-                  : problemaActivo.tono === "no_se_corta"
-                    ? "No se corta · objeto del modelo"
-                    : problemaActivo.tono === "curva"
-                      ? "Superficie curva · todavía no se corta"
-                      : problemaActivo.tono === "faltante"
-                        ? "Falta en la maqueta · parte del modelo"
-                        : problemaActivo.soloEstas
-                          ? "Lugar · sólo sus piezas"
-                          : "Problema · maqueta completa"}
+                {rotuloDeLugar(problemaActivo)}
               </p>
-              <h2 className="text-sm font-bold text-base-content leading-tight">
+              <h2 className="text-xs sm:text-sm font-bold text-base-content leading-tight line-clamp-2">
                 {comaDecimal(problemaActivo.titulo)}
               </h2>
-              {problemaActivo.piezas.length > 0 && (
-                <p className="text-xs text-base-content/60 mt-0.5 leading-snug">
+              {problemaActivo.piezas.length > 0 && !problemaActivo.clave.startsWith("pz:") && (
+                <p className="hidden sm:block text-xs text-base-content/60 mt-0.5 leading-snug">
                   Piezas: {problemaActivo.piezas.join(", ")}
                 </p>
               )}
             </>
-          ) : !pasoAPaso ? (
+          ) : modo === "terminada" ? (
             <>
               <p className="text-[10px] font-semibold uppercase tracking-widest text-primary/70 mb-0.5">
                 Maqueta terminada
               </p>
-              <h2 className="text-sm sm:text-base font-bold text-base-content leading-tight">
+              <h2 className="text-xs sm:text-base font-bold text-base-content leading-tight">
                 {renderPieces.length} piezas · {steps.length} pasos de armado
               </h2>
-              <p className="text-xs text-base-content/70 mt-0.5 leading-snug">
+              <p className="hidden sm:block text-xs text-base-content/70 mt-0.5 leading-snug">
                 Para armarla de a una, tocá “Empezar el armado”.
               </p>
             </>
@@ -1128,54 +1541,77 @@ export default function InteractiveAssemblyViewer({
               {placedCount}/{renderPieces.length}
             </span>
           </div>
-          <h2 className="text-sm sm:text-base font-bold text-base-content leading-tight">
+          <h2 className="text-xs sm:text-base font-bold text-base-content leading-tight">
             {step.title}
           </h2>
-          <p className="text-xs text-base-content/60 mt-0.5 leading-snug line-clamp-2">
+          <p className="hidden sm:block text-xs text-base-content/60 mt-0.5 leading-snug line-clamp-2">
             {step.description}
+            {atEnd && acetato.length > 0 && " Opcional: los vidrios (en celeste) van en acetato."}
           </p>
           </>
           )}
         </div>
+        {/* A2: la salida del lugar, a la vista mientras haya uno elegido. */}
+        {hayLugar && onSalirDelLugar && (
+          <button
+            type="button"
+            className="btn btn-sm min-h-10 sm:min-h-8 btn-neutral shadow-lg pointer-events-auto gap-1"
+            onClick={() => onSalirDelLugar()}
+            title="Volver a ver el edificio entero (Esc)"
+          >
+            <X className="w-3.5 h-3.5" />
+            Ver todo el edificio
+          </button>
+        )}
       </div>
 
-      <div className="absolute bottom-0 inset-x-0 z-10 flex justify-center p-4 sm:p-6 pointer-events-none">
-        {!pasoAPaso ? (
-          <div className="flex items-center gap-2 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-3 py-2 sm:px-4 sm:py-3 pointer-events-auto">
+      <div className="absolute bottom-0 inset-x-0 z-10 flex justify-center p-1.5 sm:p-6 pointer-events-none">
+        {modo === "lugar_en_pausa" ? (
+          // A1: el paso a paso queda en pausa mientras se mira un lugar.
+          <div className="flex items-center gap-2 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-3 py-1.5 sm:px-4 sm:py-2.5 pointer-events-auto">
+            <span className="text-[11px] text-base-content/65">Paso a paso en pausa</span>
             <button
               type="button"
-              className="btn btn-sm btn-primary gap-1"
-              onClick={() => {
-                setCurrentStep(0);
-                setPasoAPaso(true);
-              }}
+              className="btn btn-sm min-h-10 sm:min-h-8 btn-primary gap-1"
+              onClick={() => irAlPaso(currentStep)}
+            >
+              Volver al paso {currentStep + 1}
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        ) : modo === "terminada" || modo === "lugar" ? (
+          <div className="flex items-center gap-2 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-2 py-1.5 sm:px-4 sm:py-3 pointer-events-auto">
+            <button
+              type="button"
+              className="btn btn-sm min-h-10 sm:min-h-8 btn-primary gap-1"
+              onClick={() => irAlPaso(0)}
             >
               Empezar el armado: paso 1
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         ) : (
-        <div className="flex flex-col items-stretch gap-1.5 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-3 py-2 sm:px-4 sm:py-3 pointer-events-auto w-full max-w-md">
+        <div className="flex flex-col items-stretch gap-1 sm:gap-1.5 rounded-2xl bg-base-100/95 backdrop-blur-md border border-base-300/50 shadow-2xl px-2 py-1 sm:px-4 sm:py-3 pointer-events-auto w-full max-w-md">
           <div className="flex items-center gap-2 sm:gap-3">
           <button
             type="button"
-            className="btn btn-sm btn-ghost gap-1 min-w-[6.5rem]"
+            className="btn btn-sm min-h-10 sm:min-h-8 btn-ghost gap-1 sm:min-w-[6.5rem]"
             disabled={atStart}
-            onClick={() => setCurrentStep((s) => Math.max(0, s - 1))}
+            onClick={() => irAlPaso(currentStep - 1)}
           >
             <ChevronLeft className="w-4 h-4" />
             Anterior
           </button>
 
-          <span className="flex-1 text-center px-2 text-xs sm:text-sm font-mono font-semibold text-base-content/80 tabular-nums whitespace-nowrap">
+          <span className="flex-1 text-center px-1 sm:px-2 text-xs sm:text-sm font-mono font-semibold text-base-content/80 tabular-nums whitespace-nowrap">
             {currentStep + 1} / {steps.length}
           </span>
 
           <button
             type="button"
-            className="btn btn-sm btn-primary gap-1 min-w-[6.5rem]"
+            className="btn btn-sm min-h-10 sm:min-h-8 btn-primary gap-1 sm:min-w-[6.5rem]"
             disabled={atEnd}
-            onClick={() => setCurrentStep((s) => Math.min(steps.length - 1, s + 1))}
+            onClick={() => irAlPaso(currentStep + 1)}
           >
             Siguiente
             <ChevronRight className="w-4 h-4" />
@@ -1190,12 +1626,12 @@ export default function InteractiveAssemblyViewer({
               value={currentStep + 1}
               aria-label="Ir al paso"
               className="range range-xs range-primary flex-1"
-              onChange={(e) => setCurrentStep(Math.min(Math.max(Number(e.target.value) - 1, 0), steps.length - 1))}
+              onChange={(e) => irAlPaso(Number(e.target.value) - 1)}
             />
             <button
               type="button"
-              className="btn btn-xs btn-ghost text-base-content/75"
-              onClick={() => setPasoAPaso(false)}
+              className="btn btn-xs min-h-10 sm:min-h-6 btn-ghost text-base-content/75"
+              onClick={verTerminada}
             >
               Ver terminada
             </button>
