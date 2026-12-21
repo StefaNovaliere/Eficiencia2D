@@ -10,7 +10,14 @@ import { base64ToBlob, fetchProbeta, type ProbetaResponse } from "@/services/api
  * maqueta. No depende del modelo. Las instrucciones del backend se muestran
  * tal cual: son las que explican cómo leer el resultado.
  */
-export default function ProbetaCard({ token }: { token?: string | null }) {
+export default function ProbetaCard({
+  token,
+  destacada = false,
+}: {
+  token?: string | null;
+  /** A8: en la descarga, más visible y recomendada antes del primer corte. */
+  destacada?: boolean;
+}) {
   const [probeta, setProbeta] = useState<ProbetaResponse | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
@@ -35,18 +42,25 @@ export default function ProbetaCard({ token }: { token?: string | null }) {
   };
 
   return (
-    <div className="rounded-xl border border-base-300/60 bg-base-100 px-4 py-3 text-sm">
+    <div
+      className={`rounded-xl border px-4 py-3 text-left text-sm ${
+        destacada ? "border-primary/60 bg-primary/5" : "border-base-300/60 bg-base-100"
+      }`}
+    >
       <div className="flex items-start gap-3">
         <Ruler className="w-4 h-4 text-primary shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
-          <p className="font-medium">¿Primera vez con esta placa o esta máquina?</p>
+          <p className="font-medium">
+            {destacada ? "Antes del primer corte: cortá la probeta" : "¿Primera vez con esta placa o esta máquina?"}
+          </p>
           <p className="text-xs text-base-content/60 mt-0.5">
-            Cortá primero la probeta de calibración: 12 × 8 cm, tres piezas para ver qué
-            ranura entra justa y cuánto material quita el láser.
+            {destacada
+              ? "Es una plancha chica de 12 × 8 cm con tres piezas: sirve para ver qué ranura entra justa con tu placa y tu láser, y cuánto material quita el corte. Conviene cortarla antes que la maqueta, en la misma placa."
+              : "Cortá primero la probeta de calibración: 12 × 8 cm, tres piezas para ver qué ranura entra justa y cuánto material quita el láser."}
           </p>
           <button
             type="button"
-            className="btn btn-xs btn-outline mt-2"
+            className={`btn mt-2 ${destacada ? "btn-sm btn-primary" : "btn-xs btn-outline"}`}
             onClick={() => void descargar()}
             disabled={cargando}
           >
