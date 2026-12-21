@@ -3,23 +3,28 @@
 import { Play } from "lucide-react";
 
 export interface DemoButtonProps {
-  onClick: () => void;
+  onEdificio: () => void;
+  onCasa: () => void;
 }
 
 /**
- * "Probar con un ejemplo", sólo en celular: en la computadora está en la barra de abajo.
+ * Los dos ejemplos. El principal, en la computadora, está en la barra de abajo: acá
+ * sólo se ve en celular.
  */
-export default function DemoButton({ onClick }: DemoButtonProps) {
+export default function DemoButton({ onEdificio, onCasa }: DemoButtonProps) {
   return (
-    <div className="flex mt-4 md:hidden">
-      <button
-        type="button"
-        onClick={onClick}
-        className="btn btn-outline w-full gap-2"
-      >
+    <div className="mt-4">
+      <button type="button" onClick={onEdificio} className="btn btn-outline mb-3 w-full gap-2 md:hidden">
         <Play className="w-3.5 h-3.5" />
         Probar con un ejemplo
       </button>
+      <p className="text-sm text-base-content/70">
+        El ejemplo es un edificio de cinco plantas. También podés{" "}
+        <button type="button" onClick={onCasa} className="link text-base-content">
+          probar con una casa más chica
+        </button>{" "}
+        que ya cortamos en láser y encajó.
+      </p>
     </div>
   );
 }

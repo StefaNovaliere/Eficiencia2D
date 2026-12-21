@@ -60,7 +60,7 @@ function Oferta({ onOmitir }: { onOmitir: () => void }) {
     >
       <div className="w-full max-w-md rounded-lg border border-base-content/40 bg-base-100 p-6 shadow-2xl">
         <h2 id="recorrido-titulo" className="text-xl font-bold leading-tight">
-          Esta casa es un ejemplo. ¿Te mostramos cómo funciona todo?
+          Este modelo es un ejemplo. ¿Te mostramos cómo funciona todo?
         </h2>
         <p className="mt-3 leading-relaxed text-base-content/85">
           Es un recorrido por el armado, el modelo y las planchas. Podés tocar lo que quieras mientras tanto y

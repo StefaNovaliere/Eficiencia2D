@@ -1,21 +1,20 @@
-# Demo
+# Ejemplos
 
-`demo.obj` es el modelo que abre el botón "¿Primera vez? Probá con un modelo de ejemplo".
+Se abren desde el inicio y entran al flujo normal (`src/core/ejemplos.ts`), los dos a 1:50.
+Si falta un archivo, la app muestra un error amable.
 
-Es la **casa moderna de dos plantas** que se procesó en la app, se cortó en láser
-(MDF de 3 mm, escala 1:50) y encajó entera en el primer armado real. Es un caso de éxito
-comprobado: no reemplazarlo por un modelo que no haya pasado por un corte.
+## `edificio.obj`: el principal
 
-- Escala prevista: **1:50**, donde la verificación da 31/31 piezas bien. A 1:100 marca
-  2 uniones que no arman.
-- Unidades: metros, eje Y arriba, frente hacia -Z.
-- En el backend el mismo archivo lo genera `modelo_casa_jugada.py` (`texto(escaleras=False)`)
-  y sus piezas están fijadas en `referencias/casa_jugada_1-50.json`.
+Edificio en L de cinco plantas, con terraza y balcones (107 piezas, 295 uniones). Da "listo"
+a 1:50 y a 1:100. Es el mismo archivo que `modelos_independientes/Edificio_L/modelo.obj` del
+backend. **Nunca se cortó de verdad: no decir que sí.**
 
-## Cómo funciona
+## `casa.obj`: la que se cortó
 
-1. La app pide `/demo/demo.obj` (lo sirve Next.js desde esta carpeta).
-2. Lo carga en el flujo normal (revisión → planchas → exportación) con el nombre
-   `casa_moderna.obj`.
+Casa moderna de dos plantas. Se cortó en láser (MDF de 3 mm, 1:50) y encajó entera en el
+primer armado real. **No modificar este archivo**: dejaría de ser la casa que se cortó.
 
-Si el archivo no está, el botón muestra un error amable en vez de romper la app.
+- A 1:50 muestra 1 cosa para mirar, y es cierta: el tabique de planta baja termina 12 cm
+  adentro del hueco del ventanal al patio. No impide armar.
+- En el backend lo genera `modelo_casa_jugada.py` (`texto(escaleras=False)`) y sus piezas
+  están fijadas en `referencias/casa_jugada_1-50.json`.

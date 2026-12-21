@@ -86,6 +86,8 @@ entendieron y qué se hizo está en el repo del backend:
 - Descarga: `src/components/ContenidoDescarga.tsx`; el cobro es por maqueta, lo
   prende el backend (`PAGO_ACTIVADO`, CONTRATO §7.9) y está APAGADO hasta que lo diga el
   dueño: apagado no se habla de pago (`src/core/pago.ts`, `src/services/pago.ts`).
+- Ejemplos (`src/core/ejemplos.ts`, `public/demo/README.md`): el edificio en L es el
+  principal; la casa es la que se cortó de verdad y su archivo no se modifica.
 Pendiente: panel de una pared como hoja inferior en celular; "modo simple" por defecto
 (decisión del dueño); correo de contacto para estudios (`CONTACTO_ESTUDIOS`);
 `piezas[].objetos` cuando el backend lo mande (el front ya lo lee).

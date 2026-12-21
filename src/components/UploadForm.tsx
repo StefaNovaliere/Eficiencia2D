@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, FileBox, RotateCcw, Trash2, Upload } from "lucide-react";
 import { uploadModelFile, uploadDemoObj, recomputeTopology, resolveOriginalFilename, overridesToRecord, type SplitOperation } from "@/services/api";
 import DemoButton from "./DemoButton";
+import { CASA, EDIFICIO, type Ejemplo } from "@/core/ejemplos";
 import SavedProjectsPicker from "./SavedProjectsPicker";
 import { useAuth } from "@/context/AuthContext";
 import { useProjectContext } from "@/context/ProjectContext";
@@ -32,13 +33,6 @@ import {
   textoMedidasMaqueta,
   unidadDetectada,
 } from "@/core/medidas-modelo";
-
-// El demo es la casa que se cortó en láser y encajó entera en el primer armado real
-// (escala 1:50, MDF de 3 mm). Ver public/demo/README.md.
-const DEMO_NOMBRE = "casa_moderna.obj";
-// La casa está pensada para 1:50: ahí verifica 31/31. A 1:100 (el valor por omisión
-// del selector) marca 2 uniones que no arman, así que el demo fija su escala.
-const DEMO_ESCALA = 50;
 
 /**
  * Nombre de archivo que puede pasar de renglón sólo después de "_", "-" o "."
@@ -258,26 +252,26 @@ export default function UploadForm() {
   );
   const unidad = useMemo(() => unidadDetectada(phase1Result?.warnings), [phase1Result]);
 
-  const handleLoadDemo = async () => {
+  const handleLoadDemo = async (ejemplo: Ejemplo) => {
     setError("");
     archivoLeidoRef.current = null;
     setIsParsing(true);
     setEspera({ desde: Date.now(), etapa: "procesando" });
     try {
-      const res = await fetch("/demo/demo.obj");
+      const res = await fetch(ejemplo.ruta);
       if (!res.ok) {
         throw new Error(
-          "El archivo de demo todavía no está disponible. Probá subir tu propio .obj.",
+          "El ejemplo no está disponible. Probá subir tu propio .obj.",
         );
       }
       const textContent = await res.text();
       registrarDeteccion(detectarEnEncabezado(textContent.slice(0, BYTES_DEL_ENCABEZADO)));
 
-      const backendRes = await uploadDemoObj(textContent, DEMO_NOMBRE, token);
+      const backendRes = await uploadDemoObj(textContent, ejemplo.nombre, token);
 
-      setScale(DEMO_ESCALA);
-      setFile(new File([textContent], DEMO_NOMBRE, { type: "text/plain" }));
-      setProjectFileName(DEMO_NOMBRE);
+      setScale(ejemplo.escala);
+      setFile(new File([textContent], ejemplo.nombre, { type: "text/plain" }));
+      setProjectFileName(ejemplo.nombre);
       setFileId(backendRes.file_id);
       setPhase1Result(backendRes.topology);
       setPreviewObj(backendRes.preview_obj);
@@ -436,7 +430,7 @@ export default function UploadForm() {
           nextLabel: "Continuar",
           onNext: hasActiveProject ? handleContinueProject : handleSubmit,
           canNext: hasActiveProject || (!!file && !isParsing),
-          ...(hasActiveProject ? {} : { secondaryLabel: "Probar con un ejemplo", onSecondary: handleLoadDemo }),
+          ...(hasActiveProject ? {} : { secondaryLabel: "Probar con un ejemplo", onSecondary: () => void handleLoadDemo(EDIFICIO) }),
         },
   );
 
@@ -638,7 +632,9 @@ export default function UploadForm() {
         disabled={isParsing}
       />
 
-      {!hasActiveProject && <DemoButton onClick={handleLoadDemo} />}
+      {!hasActiveProject && (
+        <DemoButton onEdificio={() => void handleLoadDemo(EDIFICIO)} onCasa={() => void handleLoadDemo(CASA)} />
+      )}
     </>
   );
 }
