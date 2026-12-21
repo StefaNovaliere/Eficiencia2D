@@ -142,3 +142,22 @@ describe("textos (B2, B9, E3)", () => {
     expect(tamañoEnEdificio(9.25, 2.7025)).toBe("925 × 270 cm");
   });
 });
+
+describe("después de una acción (A5, B8)", () => {
+  it("la misma unión con otra medida no es 'no cambió nada'", async () => {
+    const { cambioDeMedida } = await import("@/core/revision-resumen");
+    expect(cambioDeMedida(1.3, { peorMm: 2.6 })).toEqual({ antes: 1.3, despues: 2.6, empeoro: true });
+    expect(cambioDeMedida(1.3, { peorMm: 1.32 })).toBeNull();
+    expect(cambioDeMedida(null, { peorMm: 2 })).toBeNull();
+  });
+
+  it("explica el recálculo por escala", async () => {
+    const { textoEscalaRecalculada } = await import("@/core/revision-resumen");
+    expect(textoEscalaRecalculada(100, 3, 4, 0)).toBe(
+      "Recalculado a 1:100: la placa de 3 mm equivale a 30 cm de edificio: antes 4 uniones no armaban, ahora ninguna.",
+    );
+    expect(textoEscalaRecalculada(50, 3, 2, 2)).toBe(
+      "Recalculado a 1:50: la placa de 3 mm equivale a 15 cm de edificio.",
+    );
+  });
+});

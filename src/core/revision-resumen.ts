@@ -305,3 +305,36 @@ export function listaDeCorrecciones(v: Verificacion, archivo = ""): string {
 export function comaDecimal(texto: string): string {
   return texto.replace(/(\d)\.(\d)/g, "$1,$2");
 }
+
+/**
+ * B8: la línea que explica un reporte recalculado a otra escala:
+ * "Recalculado a 1:100: la placa de 3 mm equivale a 30 cm de edificio: antes
+ * 4 uniones no armaban, ahora ninguna."
+ */
+export function textoEscalaRecalculada(
+  escala: number,
+  espesorMm: number,
+  noArmabanAntes: number | null,
+  noArmanAhora: number,
+): string {
+  const cambio =
+    noArmabanAntes == null || noArmabanAntes === noArmanAhora
+      ? ""
+      : `: antes ${noArmabanAntes === 1 ? "1 unión no armaba" : `${noArmabanAntes} uniones no armaban`}, ahora ${
+          noArmanAhora === 0 ? "ninguna" : `${noArmanAhora}`
+        }`;
+  return `Recalculado a 1:${nf(escala, 0)}: ${placaEnEdificio(escala, espesorMm)}${cambio}.`;
+}
+
+/**
+ * A5: el mismo lugar después de una acción, con otra medida. `null` si no se
+ * puede comparar o la medida es la misma (a la décima de mm que se muestra).
+ */
+export function cambioDeMedida(
+  antesMm: number | null | undefined,
+  despues: { peorMm: number } | null,
+): { antes: number; despues: number; empeoro: boolean } | null {
+  if (antesMm == null || !despues) return null;
+  if (Math.abs(despues.peorMm - antesMm) < 0.05) return null;
+  return { antes: antesMm, despues: despues.peorMm, empeoro: despues.peorMm > antesMm };
+}

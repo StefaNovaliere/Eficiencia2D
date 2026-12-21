@@ -59,7 +59,12 @@ import {
   type ResumenVerificacion,
 } from "@/core/verificacion";
 import VerificacionPanel, { TextoConDetalle } from "@/components/VerificacionPanel";
-import { placaEnEdificio, tamañoEnEdificio, tamañoEnMaqueta } from "@/core/revision-resumen";
+import {
+  cambioDeMedida,
+  tamañoEnEdificio,
+  tamañoEnMaqueta,
+  textoEscalaRecalculada,
+} from "@/core/revision-resumen";
 import { formatPrintScaleRatio } from "@/core/print-scale";
 import SelectorModo from "@/components/SelectorModo";
 import type { EdicionDeBorde } from "@/core/ediciones-borde";
@@ -779,34 +784,22 @@ export default function AssemblyWindow({
     const ahora = verificacion.resumen;
     const igual = mismoNudo(verificacion, enCurso.grupos);
     if (enCurso.resumen && !enCurso.sinComparar) {
-      const antesMm = enCurso.peorMm ?? null;
-      const cambioMedida =
-        igual !== null && antesMm != null && Math.abs(igual.peorMm - antesMm) >= 0.05;
       setComparacion({
         etiqueta: enCurso.etiqueta,
         resueltos: Math.max(enCurso.resumen.nudos - ahora.nudos, 0),
         nuevos: Math.max(ahora.unionesNoArma - enCurso.resumen.unionesNoArma, 0),
         sinCambios: igual !== null && igual.estado === enCurso.estado,
-        medida: cambioMedida ? { antes: antesMm, despues: igual.peorMm } : null,
+        medida: cambioDeMedida(enCurso.peorMm, igual),
       });
     }
     if (enCurso.escala != null && verificacion.escala !== enCurso.escala) {
-      const antes = enCurso.resumen?.unionesNoArma ?? null;
-      const cambio =
-        antes == null || antes === ahora.unionesNoArma
-          ? ""
-          : `: antes ${antes === 1 ? "1 unión no armaba" : `${antes} uniones no armaban`}, ahora ${
-              ahora.unionesNoArma === 0
-                ? "ninguna"
-                : ahora.unionesNoArma === 1
-                  ? "1"
-                  : `${ahora.unionesNoArma}`
-            }`;
       setAvisoEscala(
-        `Recalculado a ${formatPrintScaleRatio(verificacion.escala)}: ${placaEnEdificio(
+        textoEscalaRecalculada(
           verificacion.escala,
           verificacion.espesorPlacaMm || 3,
-        )}${cambio}.`,
+          enCurso.resumen?.unionesNoArma ?? null,
+          ahora.unionesNoArma,
+        ),
       );
     }
     setEnCurso(null);

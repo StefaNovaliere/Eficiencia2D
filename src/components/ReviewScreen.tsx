@@ -2930,6 +2930,24 @@ export default function ReviewScreen({
                     {selectedGroupIds.size} componentes seleccionados
                   </p>
                 )}
+                {/*
+                  B16: este panel se abre con un toque (a veces sin querer) y su
+                  vocabulario asusta. Una línea dice para qué es, que no hace falta
+                  para cortar, y cómo salir.
+                */}
+                <div className="mt-2 flex items-start gap-2 rounded-lg bg-base-200/60 px-2.5 py-1.5">
+                  <p className="flex-1 text-[11px] leading-snug text-base-content/70">
+                    Acá se ajusta a mano cómo se corta este componente. No hace falta tocar nada para
+                    cortar: si lo abriste sin querer, cerralo.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-xs btn-outline shrink-0"
+                    onClick={() => setSelectedGroupIds(new Set())}
+                  >
+                    Cerrar
+                  </button>
+                </div>
               </div>
             )}
             {selectedGroupIds.size >= 1 && (
