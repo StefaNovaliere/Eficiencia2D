@@ -847,7 +847,7 @@ export default function VerificacionPanel({
     r.unionesNoArma > 0
       ? `${r.unionesNoArma === 1 ? "1 unión no arma" : `${r.unionesNoArma} uniones no arman`} y ${r.unionesOk + r.unionesRevisar} encajan (de ${r.uniones} medidas)`
       : r.unionesRevisar > 0
-        ? `${r.unionesOk} de ${r.uniones} uniones encajan justo; ${r.unionesRevisar} quedan con poco juego`
+        ? `${r.unionesOk} de ${r.uniones} uniones encajan justo; ${r.unionesRevisar} ${r.unionesRevisar === 1 ? "queda" : "quedan"} con poco juego`
         : `las ${r.uniones} uniones medidas encajan`;
   const comparado: string[] = [];
   if (verificacion.faltantes.length > 0)
