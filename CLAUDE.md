@@ -50,7 +50,10 @@ es dueño de la geometría: el front muestra, decide y manda el estado.
 
 Hecho y en `main`: ENTREGA_FRONT §6.1–§6.19 (PR 272 a 278). §6.19 no pidió cambios.
 
-Pendiente conocido (ENTREGA_FRONT §7, sin empezar): unificar visor 3D e instructivo en una
-sola pantalla con modos Modelo / Armado, empezando por un store único de decisiones.
+ENTREGA_FRONT §7 también está hecho (commit 502d2d4, 10/12): "Revisar y armar" es una sola
+pantalla con modos Modelo / Armado (`src/components/SelectorModo.tsx`, `modo` en
+`ReviewScreen.tsx`), con selección compartida y aviso antes de planchas si no arma. El
+documento del backend lo sigue listando como pedido: no volver a hacerlo. Lo único no
+hecho es la recomendación técnica de extraer un store único de decisiones.
 Del backend no hay más pedidos al front después de §6.19 (último commit revisado del
 backend: fd497c9).
