@@ -57,39 +57,39 @@ export default function ProbetaCard({
 
   return (
     <div
-      className={`rounded-xl border px-4 py-3 text-left text-sm ${
+      className={`rounded-xl border px-5 py-4 text-left text-sm ${
         destacada ? "border-base-content/60" : "border-base-300/60 bg-base-100"
       }`}
     >
       <div className="flex items-start gap-3">
         <Ruler className="w-4 h-4 text-primary shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
-          <p className="font-medium">
+          <p className="text-base font-bold">
             {destacada ? "Antes del primer corte: cortá la probeta" : "¿Primera vez con esta placa o esta máquina?"}
           </p>
-          <p className="text-xs text-base-content/60 mt-0.5">
+          <p className="text-sm text-base-content/60 mt-0.5">
             {destacada
               ? "Es una plancha chica de 12,6 × 8,6 cm con tres piezas: sirve para ver qué ranura entra justa con tu placa y tu láser, y cuánto material quita el corte. Conviene cortarla antes que la maqueta, en la misma placa."
               : "Cortá primero la probeta de calibración: 12,6 × 8,6 cm, tres piezas para ver qué ranura entra justa y cuánto material quita el láser."}
           </p>
           <button
             type="button"
-            className={`btn mt-2 ${destacada ? "btn-sm btn-primary" : "btn-xs btn-outline"} ${enBarra ? "md:hidden" : ""}`}
+            className={`btn mt-2 ${destacada ? "btn-sm btn-primary" : "btn-sm btn-outline"} ${enBarra ? "md:hidden" : ""}`}
             onClick={() => void descargar()}
             disabled={cargando}
           >
             {cargando ? "Preparando…" : probeta ? "Descargar de nuevo" : "Descargar probeta"}
           </button>
-          {error && <p className="text-xs text-error mt-1.5">{error}</p>}
+          {error && <p className="text-sm text-error mt-1.5">{error}</p>}
           {probeta && (
             <div className="mt-3 space-y-2">
-              <ol className="list-decimal pl-4 space-y-1 text-xs text-base-content/75">
+              <ol className="list-decimal pl-4 space-y-1 text-sm text-base-content/75">
                 {probeta.instrucciones.pasos.map((paso, i) => (
                   <li key={i}>{paso}</li>
                 ))}
               </ol>
               {probeta.instrucciones.lectura && (
-                <p className="text-xs text-base-content/60 border-l-2 border-primary/30 pl-2">
+                <p className="text-sm text-base-content/60 border-l-2 border-primary/30 pl-2">
                   {probeta.instrucciones.lectura}
                 </p>
               )}

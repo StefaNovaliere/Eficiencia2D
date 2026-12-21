@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contornosDePieza, pasoDeCuadriculaCm } from "@/core/relleno-pieza";
+import { contornosDePieza, lugarDelNombre, pasoDeCuadriculaCm } from "@/core/relleno-pieza";
 import type { TrazoPlancha } from "@/core/plancha-edicion";
 
 const cuadro = (x: number, y: number, l: number, arista: object = { operacion: "cortar" }) => {
@@ -31,4 +31,10 @@ it("la cuadrícula mide centímetros de verdad y se abre al alejarse", () => {
   expect(pasoDeCuadriculaCm(1400)).toBe(1);
   expect(pasoDeCuadriculaCm(600)).toBe(5);
   expect(pasoDeCuadriculaCm(100)).toBe(20);
+});
+
+it("el nombre se escribe sobre material, no adentro de la ventana del centro", () => {
+  const p = lugarDelNombre(contornosDePieza([...cuadro(0, 0, 1), ...cuadro(0.3, 0.3, 0.4)])!, { x: 0, y: 0, w: 1, h: 1 });
+  expect(p.x > 0.3 && p.x < 0.7 && p.y > 0.3 && p.y < 0.7).toBe(false);
+  expect(Math.min(p.x, p.y, 1 - p.x, 1 - p.y)).toBeGreaterThan(0.05);
 });

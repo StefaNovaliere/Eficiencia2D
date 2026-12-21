@@ -1399,9 +1399,12 @@ export default function NestingPreview({
     <div className="fixed top-[var(--flow-top-h)] left-0 right-0 bottom-[var(--flow-bar-h,4.5rem)] z-50 bg-base-100 flex flex-col overflow-y-auto md:overflow-y-hidden">
       {/* A1: cómo se corta, en qué material y en qué planchas. Siempre a la vista, en una franja. */}
       <div className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-base-300 bg-base-200/50 px-3 py-1.5 text-sm">
-        <button className="btn btn-ghost btn-sm px-2" onClick={onBack} title="Volver a revisión">
-          &larr; <span className="hidden sm:inline">Revisión</span>
-        </button>
+        {barraPlegada && (
+          // Con la barra de abajo a la vista, "Volver" ya está ahí.
+          <button className="btn btn-ghost btn-sm px-2" onClick={onBack} title="Volver a revisión">
+            &larr; <span className="hidden sm:inline">Revisión</span>
+          </button>
+        )}
         {compacto ? (
           <>
             <span className="min-w-0 flex-1 truncate text-xs text-base-content/70">
@@ -2050,11 +2053,11 @@ export function AvisoFinal({
             </p>
           )}
           <div className="flex flex-col sm:flex-row gap-2 w-full mt-1">
-            <button className="btn btn-outline flex-1" onClick={onVolver} disabled={ocupado}>
+            <button className="btn btn-outline sm:flex-1" onClick={onVolver} disabled={ocupado}>
               Volver a revisar
             </button>
             <button
-              className={`btn flex-1 ${noArma ? "btn-warning" : "btn-primary"}`}
+              className={`btn sm:flex-1 ${noArma ? "btn-warning" : "btn-primary"}`}
               onClick={onSeguir}
               disabled={ocupado}
             >

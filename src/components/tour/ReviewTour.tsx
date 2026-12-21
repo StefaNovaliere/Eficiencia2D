@@ -117,7 +117,7 @@ export default function ReviewTour({ launchNonce = 0 }: ReviewTourProps) {
     // Versión chica, en la barra: no flota sobre nada.
     return createPortal(
       <div
-        className="ml-2 flex shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 pl-1 lg:pl-2.5 pr-1 py-0.5 text-xs animate-[fadeIn_0.2s_ease]"
+        className="ml-2 flex shrink-0 items-center gap-1 rounded-lg border border-base-300 pl-1 lg:pl-2.5 pr-1 py-0.5 text-xs animate-[fadeIn_0.2s_ease]"
         role="region"
         aria-label="Invitación al tour"
       >
@@ -126,7 +126,7 @@ export default function ReviewTour({ launchNonce = 0 }: ReviewTourProps) {
           type="button"
           onClick={acceptInvite}
           aria-label="Ver el tour"
-          className="btn btn-primary btn-xs rounded-full h-6 min-h-6 px-2 gap-1"
+          className="btn btn-primary btn-xs h-6 min-h-6 px-2 gap-1"
         >
           <Bot size={13} className="shrink-0" />
           {/* En celular sólo el ícono: la barra no tiene lugar y tapaba "Continuar". */}

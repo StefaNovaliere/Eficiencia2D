@@ -2056,9 +2056,10 @@ export default function ReviewScreen({
     backLabel: "Volver",
     onBack: handleBack,
     backBusy: isSavingOnExit,
-    nextLabel: "Continuar a planchas",
+    nextLabel: "Continuar",
+    nextLabelResto: "a planchas",
     onNext: pedirConfirmar,
-    ...(onRequestAssemblyPreview && !(modo === "armado" && armadoEnCurso)
+    ...(onRequestAssemblyPreview && armadoEnCurso !== null && !(modo === "armado" && armadoEnCurso)
       ? {
           secondaryLabel: "Empezar el armado",
           onSecondary: () => {
@@ -4573,6 +4574,13 @@ export default function ReviewScreen({
             onSplit={canSplitMerged ? handleDivideMerged : () => setAvisoAtajo(TEXTO_NO_SE_DIVIDE)}
             splitTitle={canSplitMerged ? `${divideAllLabel} (D)` : `${TEXTO_NO_SE_DIVIDE} (D)`}
           />
+        )}
+
+        {/* En celular el panel arranca cerrado: sin esto no se ve cómo volver a Armado. */}
+        {compact && hideSidebar && onRequestAssemblyPreview && (
+          <div data-viewer-chrome className="absolute left-4 top-[4.75rem] z-20 pointer-events-auto rounded-xl bg-base-100/95">
+            <SelectorModo modo={modo} onCambiar={setModo} />
+          </div>
         )}
 
         {/* ── Sidebar toggle tab — left edge of viewer, always on top ── */}

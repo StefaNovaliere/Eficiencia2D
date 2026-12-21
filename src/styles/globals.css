@@ -6,12 +6,19 @@
  * Tailwind para que `font-mono` use la real (antes caía a la del sistema).
  */
 @theme {
-  --font-sans: var(--font-e2d), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Punto medio", var(--font-e2d), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-mono-e2d), ui-monospace, Menlo, monospace;
 }
 
 @plugin "daisyui" {
   themes: dark --default, light --prefersdark, neon, aqua, valentine, sunset, halloween;
+}
+
+/* Overpass se come el espacio que sigue al punto medio ("A1 ·B1"): ese signo, de otra letra. */
+@font-face {
+  font-family: "Punto medio";
+  src: local("Arial"), local("Helvetica Neue"), local("Roboto"), local("Liberation Sans"), local("DejaVu Sans");
+  unicode-range: U+00B7;
 }
 
 /* `dark:` sigue al TEMA elegido, no al del sistema: con el sistema en claro, los avisos
@@ -156,6 +163,14 @@
 [data-theme="neon"] :is(.bg-base-100\/80, .bg-base-100\/90, .bg-base-100\/95) {
   background-color: var(--color-base-100);
 }
+/* Velo detrás de los avisos: "neutral" es claro en este tema. */
+[data-theme="neon"] :is(.bg-neutral\/60, .bg-neutral\/70) {
+  background-color: rgb(4 14 12 / 0.72);
+}
+/* Los tintes de estado muy suaves, sobre verde, quedan grises: ahí el estado lo dice el texto. */
+[data-theme="neon"] :is(.bg-error\/5, .bg-warning\/5, .bg-success\/5) {
+  background-color: transparent;
+}
 /* Textos secundarios: sobre el verde, por debajo de esto no se leen. */
 [data-theme="neon"] :is(.text-base-content\/40, .text-base-content\/45, .text-base-content\/50, .text-base-content\/55, .text-base-content\/60) {
   color: #afc8bc;
@@ -171,10 +186,16 @@
   background-size: 200px 200px, 200px 200px, 40px 40px, 40px 40px;
 }
 /* Páginas de cuenta: tapete quieto en lugar de las fórmulas que flotan. */
-[data-theme="neon"] .e2d-fondo { background: inherit; }
 [data-theme="neon"] .e2d-fondo > * { display: none; }
+/* Portada, cuenta, planes y configuración: apoyadas en el tapete. */
 [data-theme="neon"] body {
-  background-color: var(--color-base-100);
+  background-color: var(--tapete);
+  background-image:
+    linear-gradient(var(--tapete-linea) 1px, transparent 1px),
+    linear-gradient(90deg, var(--tapete-linea) 1px, transparent 1px),
+    linear-gradient(var(--tapete-linea-fina) 1px, transparent 1px),
+    linear-gradient(90deg, var(--tapete-linea-fina) 1px, transparent 1px);
+  background-size: 200px 200px, 200px 200px, 40px 40px, 40px 40px;
 }
 
 [data-theme="neon"] :is(h1, h2, h3) {
@@ -206,8 +227,8 @@
 }
 
 /* Botones de la barra de abajo: la acción principal (cian) y la segunda (magenta). */
+/* Sin `display`: lo pone cada botón, para que "hidden md:inline-flex" funcione. */
 .e2d-btn-neon {
-  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
@@ -248,6 +269,9 @@
 }
 [data-theme="neon"] .e2d-btn-neon:hover:not(:disabled) {
   background: color-mix(in oklch, var(--halo) 28%, transparent);
+}
+@media (max-width: 639px) {
+  .e2d-btn-neon { padding: 0 1rem; }
 }
 /* Apagado: el tubo existe, pero no está encendido. */
 .e2d-btn-neon:disabled {
@@ -1711,3 +1735,30 @@
     transform: rotate(-90deg);
   }
 }
+
+/* Portada sobre el tapete: sin manchas de color ni degradados, y paneles lisos. */
+[data-theme="neon"] :is(.landing-root, .landing-cloud-bg, .landing-plans-bg, .landing-cta-glow, .landing-cta-glow-static, .landing-journey-bg, .landing-cta-bridge) {
+  background: none;
+}
+[data-theme="neon"] :is(.landing-nav, .landing-cta-inner, .landing-plans-card--featured) {
+  background: var(--color-base-100);
+}
+[data-theme="neon"] .landing-cta-inner { box-shadow: none; border-color: var(--color-base-300); }
+
+/* La casa de la portada: maqueta de MDF apoyada sobre el tapete, con las líneas oscuras del corte. */
+[data-theme="neon"] .casa-explode-section {
+  background-color: var(--tapete);
+  background-image:
+    linear-gradient(var(--tapete-linea) 1px, transparent 1px),
+    linear-gradient(90deg, var(--tapete-linea) 1px, transparent 1px),
+    linear-gradient(var(--tapete-linea-fina) 1px, transparent 1px),
+    linear-gradient(90deg, var(--tapete-linea-fina) 1px, transparent 1px);
+  background-size: 200px 200px, 200px 200px, 40px 40px, 40px 40px;
+}
+[data-theme="neon"] .casa-explode svg { filter: drop-shadow(0 10px 14px rgb(0 0 0 / 0.35)); }
+[data-theme="neon"] .casa-explode .mask { fill: #c9a877; }
+[data-theme="neon"] .casa-explode :is(.lines, #assembled path) { stroke: #3a2712; }
+[data-theme="neon"] .casa-explode .panel-outer { fill: #c9a877; stroke: #3a2712; }
+[data-theme="neon"] .casa-explode .panel-inset { stroke: #3a2712; opacity: 0.35; }
+[data-theme="neon"] .casa-tube-fill { background: var(--color-primary); }
+[data-theme="neon"] :is(.landing-plans-card, .landing-cta-inner) { border-radius: var(--radius-box); }

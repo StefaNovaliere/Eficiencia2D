@@ -79,7 +79,7 @@ export default function FlowBottomBar() {
         aria-label="Ocultar barra de navegación"
         data-flotante
         title="Ocultar barra"
-        className="absolute -top-6 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-t-lg border border-b-0 border-base-300/50 bg-base-100/95 px-2.5 py-1 text-[11px] text-base-content/50 shadow-sm backdrop-blur-md transition-colors hover:text-base-content"
+        className="max-sm:hidden absolute -top-6 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-t-lg border border-b-0 border-base-300/50 bg-base-100/95 px-2.5 py-1 text-[11px] text-base-content/50 shadow-sm backdrop-blur-md transition-colors hover:text-base-content"
       >
         <ChevronUp size={12} className="rotate-180" />
       </button>
@@ -107,7 +107,7 @@ export default function FlowBottomBar() {
           </button>
         )}
         {isEditablePreview && (
-          <CameraNavigationSelect variant="toolbar-bottom" className="hidden sm:flex" />
+          <CameraNavigationSelect variant="toolbar-bottom" className="hidden lg:flex" />
         )}
       </div>
 
@@ -151,13 +151,16 @@ export default function FlowBottomBar() {
             onClick={nav.onNext}
             data-tour="flow-next"
             disabled={nav.canNext === false || nav.nextBusy}
-            className="e2d-btn-neon max-sm:px-4"
+            className="e2d-btn-neon inline-flex"
           >
             {nav.nextBusy ? (
               <TextoEsperaEnLinea texto={nav.busyLabel ?? esperaPorOmision.boton} />
             ) : (
               <>
-                {nav.nextLabel ?? "Continuar"}
+                <span>
+                  {nav.nextLabel ?? "Continuar"}
+                  {nav.nextLabelResto && <span className="max-sm:hidden"> {nav.nextLabelResto}</span>}
+                </span>
                 {nav.nextIcon === "bajar" ? <ArrowDown size={18} /> : <ArrowRight size={18} />}
               </>
             )}

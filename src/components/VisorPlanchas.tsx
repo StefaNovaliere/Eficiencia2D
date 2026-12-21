@@ -14,7 +14,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Minus, Plus, Maximize2 } from "lucide-react";
-import type { NestingPanel, NestingSheet } from "@/core/sheet-nester";
+import type { PlacedNestingPanel, NestingPanel, NestingSheet } from "@/core/sheet-nester";
 import type { SheetConfig } from "@/core/types";
 import {
   aristaTocada,
@@ -55,7 +55,7 @@ import {
   type Caja,
   type Vista,
 } from "@/core/visor-planchas";
-import { contornosDePieza, pasoDeCuadriculaCm } from "@/core/relleno-pieza";
+import { contornosDePieza, lugarDelNombre, pasoDeCuadriculaCm } from "@/core/relleno-pieza";
 import type { ColoresDePlanchas } from "@/theme/viewer-palettes";
 import { COLOR_ERROR_PLANCHA } from "@/core/operaciones";
 import type { ErrorEnPlancha } from "@/core/verificacion";
@@ -127,6 +127,19 @@ function esCampo(t: EventTarget | null): boolean {
   if (!el) return false;
   const tag = el.tagName;
   return tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || el.isContentEditable === true;
+}
+
+/** Contornos y lugar del nombre, en metros de la plancha: no cambian al mover la vista. */
+const rellenos = new WeakMap<PlacedNestingPanel, { contornos: ReturnType<typeof contornosDePieza>; nombre: { x: number; y: number } }>();
+function rellenoDe(placed: PlacedNestingPanel) {
+  let r = rellenos.get(placed);
+  if (!r) {
+    const caja = { x: placed.x, y: placed.y, w: placed.effectiveW, h: placed.effectiveH };
+    const contornos = contornosDePieza(trazosDePieza(placed, { x: 0, y: 0 }), placed.panel.isMark === true);
+    r = { contornos, nombre: contornos ? lugarDelNombre(contornos, caja) : { x: caja.x + caja.w / 2, y: caja.y + caja.h / 2 } };
+    rellenos.set(placed, r);
+  }
+  return r;
 }
 
 /** El tapete detrás de las planchas: cuadrícula y regla en centímetros reales de la plancha. */
@@ -640,12 +653,13 @@ export default function VisorPlanchas({
         const ph = placed.effectiveH;
         const isMark = placed.panel.isMark === true;
         const trazos = trazosDePieza(placed, o);
-        const contornos = tapete ? contornosDePieza(trazos, isMark) : null;
+        const relleno = tapete ? rellenoDe(placed) : null;
+        const contornos = relleno?.contornos;
         ctx.fillStyle = tapete ? tapete.pieza : rot.color + "18";
         if (contornos) {
           ctx.beginPath();
           for (const c of contornos) {
-            c.forEach((p, i) => (i === 0 ? ctx.moveTo(toX(p.x), toY(p.y)) : ctx.lineTo(toX(p.x), toY(p.y))));
+            c.forEach((p, i) => (i === 0 ? ctx.moveTo(toX(o.x + p.x), toY(o.y + p.y)) : ctx.lineTo(toX(o.x + p.x), toY(o.y + p.y))));
             ctx.closePath();
           }
           ctx.fill("evenodd");
@@ -699,8 +713,9 @@ export default function VisorPlanchas({
         const editada = editadas?.has(placed.panel.id) === true;
         ctx.fillStyle = tapete ? tapete.linea : editada ? COLOR_EDICION : rot.color;
         const nombre = editada ? `${placed.panel.id}*` : placed.panel.id;
-        if (ctx.measureText(nombre).width <= pw * scale * 0.9) {
-          ctx.fillText(nombre, toX(px + pw / 2), toY(py + ph / 2));
+        if (ctx.measureText(nombre).width <= pw * scale * 0.9 && fsP <= ph * scale * 0.9) {
+          if (relleno) ctx.fillText(nombre, toX(o.x + relleno.nombre.x), toY(o.y + relleno.nombre.y));
+          else ctx.fillText(nombre, toX(px + pw / 2), toY(py + ph / 2));
         }
       }
     }
@@ -885,7 +900,7 @@ export default function VisorPlanchas({
       {/* La barra y el aviso del último cambio comparten la franja de arriba
           (el aviso a la derecha de la barra si entra): tapan lo menos posible. */}
       {(barra || aviso) && (
-        <div className="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-start gap-2">
+        <div className="pointer-events-none absolute inset-x-2 z-20 flex flex-wrap items-start gap-2" style={{ top: colores.tapete ? 28 : 8 }}>
           {barra && (
             <div ref={barraRef} className="pointer-events-auto max-w-full">
               {barra}

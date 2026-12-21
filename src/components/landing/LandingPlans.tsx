@@ -116,7 +116,7 @@ function LandingPlans() {
         </div>
 
         <div ref={ctaRef} className="landing-plans-cta">
-          <Link href="/planes" className="btn btn-primary btn-lg gap-2 shadow-xl shadow-primary/30 px-8">
+          <Link href="/planes" className="e2d-btn-neon inline-flex">
             Conocer todos los planes
             <ArrowRight size={18} />
           </Link>

@@ -381,6 +381,9 @@ export interface ColoresDeArmado {
    * la placa. En el tapete lo que encaja ES color placa, así que ahí tiene que ir en gris.
    */
   sinReporte: string | null;
+  /** La pieza del paso actual (no puede parecerse a ningún estado) y su contorno. */
+  destacada: string;
+  contorno: string;
 }
 
 const ARMADO_COMUN: ColoresDeArmado = {
@@ -392,6 +395,8 @@ const ARMADO_COMUN: ColoresDeArmado = {
   no_arma: "#ef4444",
   sin_verificar: "#8b7fb8",
   sinReporte: null,
+  destacada: "#fbbf24",
+  contorno: "#fb923c",
 };
 
 /**
@@ -407,6 +412,8 @@ const ARMADO_TAPETE: ColoresDeArmado = {
   no_arma: "#ff2fc4",
   sin_verificar: "#8fa39b",
   sinReporte: "#8fa39b",
+  destacada: "#19e3ff",
+  contorno: "#c9f9ff",
 };
 
 export function getColoresDeArmado(theme: ThemeId | null): ColoresDeArmado {

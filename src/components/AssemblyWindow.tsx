@@ -436,7 +436,7 @@ export function HojaDeImpresion({
     <div
       className="hoja-impresion hidden"
       aria-hidden
-      style={{ color: TINTA, background: "#fff", fontFamily: "system-ui, sans-serif", fontSize: "11pt" }}
+      style={{ color: TINTA, background: "#fff", fontFamily: "'Punto medio', var(--font-e2d), system-ui, sans-serif", fontSize: "11pt" }}
     >
       <header style={{ borderBottom: "2px solid #111827", paddingBottom: 6, marginBottom: 10 }}>
         <h1 style={{ fontSize: "18pt", fontWeight: 700, margin: 0 }}>Instructivo de armado · {proyecto}</h1>
@@ -460,7 +460,7 @@ export function HojaDeImpresion({
         <img
           src={imagen}
           alt="La maqueta terminada"
-          style={{ width: "100%", maxHeight: "95mm", objectFit: "contain", background: "#1a1d24", borderRadius: 6, marginBottom: 10 }}
+          style={{ maxWidth: "100%", maxHeight: "95mm", objectFit: "contain", objectPosition: "left", borderRadius: 2, marginBottom: 10 }}
         />
       )}
       {revisar.length > 0 && (

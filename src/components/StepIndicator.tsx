@@ -22,7 +22,7 @@ export default function StepIndicator({ current, className = "" }: { current: Fl
   const etiqueta = (s: { key: FlowStep; label: string }) => (s.key === "payment" ? nombreUltimoPaso() : s.label);
 
   return (
-    <ol className={`flex w-full gap-1.5 md:gap-2 ${className}`} aria-label={`Paso ${actual + 1} de ${STEPS.length}`}>
+    <ol className={`flex w-full min-w-0 gap-1.5 md:gap-2 ${className}`} aria-label={`Paso ${actual + 1} de ${STEPS.length}`}>
       {STEPS.map((s, i) => (
         <li key={s.key} className="min-w-0 flex-1" aria-current={i === actual ? "step" : undefined}>
           <span className="e2d-tubo block" data-encendido={i <= actual} />

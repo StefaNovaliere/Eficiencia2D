@@ -44,8 +44,6 @@ import { buildSlab, buildInwardSlab, faceNormalFromPositions } from "@/core/asse
 
 const DROP_HEIGHT_FACTOR = 0.35;
 const PAST_COLOR = 0x94a3b8;
-const HIGHLIGHT_COLOR = 0xfbbf24;
-const HIGHLIGHT_EMISSIVE = 0xf59e0b;
 const OPENING_COLOR = 0x0f172a; // aberturas (corte)
 const MARK_COLOR = 0xdc2626; // aberturas grabadas (marca, rojo)
 const SLOT_COLOR = 0xfacc15; // ranuras de encastre (overlay v2, ámbar)
@@ -58,7 +56,6 @@ const CONFLICT_COLOR = 0xef4444; // piezas que choca el chequeo de ensamble
 const SupportMarksContext = createContext(false);
 /** A3/A4: piezas que llevan contorno (la del paso, la elegida). Se ve aunque algo la tape. */
 const ContornoContext = createContext<(id: string) => boolean>(() => false);
-const CONTORNO_COLOR = 0xfb923c;
 /** Ancho del contorno en px de pantalla. */
 const CONTORNO_ANCHO = 3;
 /** Colores de la escena según el tema (estado de la verificación, fondo, grilla). */
@@ -152,6 +149,7 @@ function buildSlabGeometries(
  * de profundidad para que se vean aunque otra pieza la tape (A4).
  */
 function Contorno({ geometria }: { geometria: THREE.BufferGeometry }) {
+  const { contorno } = useContext(ColoresContext);
   const puntos = useMemo(() => {
     const bordes = new THREE.EdgesGeometry(geometria, 25);
     const a = bordes.getAttribute("position");
@@ -165,7 +163,7 @@ function Contorno({ geometria }: { geometria: THREE.BufferGeometry }) {
     <Line
       points={puntos}
       segments
-      color={CONTORNO_COLOR}
+      color={contorno}
       lineWidth={CONTORNO_ANCHO}
       depthTest={false}
       transparent
@@ -253,6 +251,7 @@ function DroppingPiece({
   piece: AssemblySequencePiece;
   dropHeight: number;
 }) {
+  const { destacada } = useContext(ColoresContext);
   const meshRef = useRef<THREE.Mesh>(null);
   const fadeTweenRef = useRef<gsap.core.Tween | null>(null);
   const [x, y, z] = piecePosition(piece);
@@ -269,8 +268,8 @@ function DroppingPiece({
 
     const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
     if (!mat) return;
-    mat.color.setHex(HIGHLIGHT_COLOR);
-    mat.emissive.setHex(HIGHLIGHT_EMISSIVE);
+    mat.color.set(destacada);
+    mat.emissive.set(destacada);
     mat.emissiveIntensity = 0.45;
 
     fadeTweenRef.current?.kill();
@@ -309,8 +308,8 @@ function DroppingPiece({
     >
       <boxGeometry args={size} />
       <meshStandardMaterial
-        color={HIGHLIGHT_COLOR}
-        emissive={HIGHLIGHT_EMISSIVE}
+        color={destacada}
+        emissive={destacada}
         emissiveIntensity={0.45}
         roughness={0.5}
         metalness={0.1}
@@ -416,6 +415,7 @@ function DroppingLiftedPiece({
   piece: AssemblySequencePiece;
   dropHeight: number;
 }) {
+  const { destacada } = useContext(ColoresContext);
   const lifted = piece.lifted;
   const groupRef = useRef<THREE.Group>(null);
   const matRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -457,8 +457,8 @@ function DroppingLiftedPiece({
     if (!grp || !mat) return;
 
     grp.position.set(0, dropHeight, 0);
-    mat.color.setHex(HIGHLIGHT_COLOR);
-    mat.emissive.setHex(HIGHLIGHT_EMISSIVE);
+    mat.color.set(destacada);
+    mat.emissive.set(destacada);
     mat.emissiveIntensity = 0.45;
 
     fadeTweenRef.current?.kill();
@@ -492,8 +492,8 @@ function DroppingLiftedPiece({
       <mesh geometry={slab.cap} frustumCulled={false} castShadow receiveShadow>
         <meshStandardMaterial
           ref={matRef}
-          color={HIGHLIGHT_COLOR}
-          emissive={HIGHLIGHT_EMISSIVE}
+          color={destacada}
+          emissive={destacada}
           emissiveIntensity={0.45}
           roughness={0.7}
           metalness={0.05}
@@ -1178,7 +1178,7 @@ export default function InteractiveAssemblyViewer({
   const enCurso = pasoAPaso.activo || currentStep > 0;
   useEffect(() => {
     useUIStore.getState().setArmadoEnCurso(enCurso);
-    return () => useUIStore.getState().setArmadoEnCurso(false);
+    return () => useUIStore.getState().setArmadoEnCurso(null);
   }, [enCurso]);
   const barraPlegada = useUIStore((s) => s.flowBarCollapsed);
   const intencion = useUIStore((s) => s.intent);
@@ -1565,19 +1565,12 @@ export default function InteractiveAssemblyViewer({
             </>
           ) : (
           <>
-          <div className="flex items-baseline justify-between gap-2 mb-0.5">
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-primary/70">
-              Paso {currentStep + 1} de {steps.length}
-            </p>
-            <span
-              className="text-[10px] text-base-content/40 font-mono tabular-nums"
-              title={`${placedCount} de ${renderPieces.length} piezas colocadas${
-                viewerSchema === "oriented_box_v1" ? " · oriented_box_v1" : ""
-              }`}
-            >
-              {placedCount}/{renderPieces.length}
-            </span>
-          </div>
+          <p
+            className="text-[10px] font-semibold uppercase tracking-widest text-primary/70 mb-0.5"
+            title={`${placedCount} de ${renderPieces.length} piezas colocadas`}
+          >
+            Paso {currentStep + 1} de {steps.length}
+          </p>
           <h2 className="text-xs sm:text-base font-bold text-base-content leading-tight">
             {step.title}
           </h2>

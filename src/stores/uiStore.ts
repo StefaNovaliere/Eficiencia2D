@@ -31,6 +31,8 @@ export interface FlowNav {
   /** Muestra el botón "atrás" en estado ocupado (p.ej. guardando al volver). */
   backBusy?: boolean;
   nextLabel?: string;
+  /** Cómo sigue el texto donde hay lugar ("Continuar" + "a planchas"). */
+  nextLabelResto?: string;
   onNext?: () => void;
   canNext?: boolean;
   /** Muestra el botón "siguiente" en estado ocupado (p.ej. generando planos). */
@@ -92,9 +94,9 @@ export interface UIState {
   flowNext: () => void;
   flowBack: () => void;
 
-  /** El paso a paso del armado está en marcha (lo publica el visor): no se ofrece empezarlo. */
-  armadoEnCurso: boolean;
-  setArmadoEnCurso: (enCurso: boolean) => void;
+  /** El paso a paso está en marcha; null mientras el visor de armado no está listo (no se ofrece empezarlo). */
+  armadoEnCurso: boolean | null;
+  setArmadoEnCurso: (enCurso: boolean | null) => void;
 
   /** La pantalla usa el encabezado del flujo pero no es un paso (pago de un plan). */
   sinPasos: boolean;
@@ -149,7 +151,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   flowNext: () => get().flowNav.onNext?.(),
   flowBack: () => get().flowNav.onBack?.(),
 
-  armadoEnCurso: false,
+  armadoEnCurso: null,
   setArmadoEnCurso: (enCurso) => set({ armadoEnCurso: enCurso }),
 
   sinPasos: false,

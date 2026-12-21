@@ -107,7 +107,7 @@ function EstadoAlDescargar({ v, onRevisar }: { v: Verificacion | null | undefine
     <div className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 bg-base-100 px-5 py-4 ${u?.nivel === "no_arma" ? "border-error" : "border-warning"}`}>
       <div>
         <p className="font-bold">{titulo}</p>
-        <p className="text-sm text-base-content/60">Conviene resolverlo antes de cortar.</p>
+        <p className="text-sm text-base-content/60">{u?.nivel === "mirar" ? "Están en el instructivo, cada una con su lugar." : "Conviene resolverlo antes de cortar."}</p>
       </div>
       <button type="button" className="btn btn-outline" onClick={onRevisar}>
         Volver a revisar

@@ -29,7 +29,7 @@ const HeroIntro = forwardRef<HTMLDivElement>(function HeroIntro(_props, ref) {
       />
       <h1 className="casa-intro-title e2d-title-glow">
         Cortá en{" "}
-        <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-secondary to-primary">
+        <span className="text-primary">
           3D
         </span>
         . Exportá planchas.
@@ -39,7 +39,7 @@ const HeroIntro = forwardRef<HTMLDivElement>(function HeroIntro(_props, ref) {
         Las planchas vienen al final.
       </p>
       <div className="casa-intro-cta">
-        <Link href={CTA_HREF} className="btn btn-primary gap-2 shadow-lg shadow-primary/35 px-8">
+        <Link href={CTA_HREF} className="e2d-btn-neon inline-flex">
           {CTA_PRINCIPAL}
           <ArrowRight size={16} />
         </Link>

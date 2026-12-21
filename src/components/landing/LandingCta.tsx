@@ -79,7 +79,7 @@ function LandingCta() {
             </p>
             <Link
               href={CTA_HREF}
-              className="btn btn-primary btn-lg gap-2 shadow-xl shadow-primary/35 px-10"
+              className="e2d-btn-neon inline-flex"
             >
               {CTA_PRINCIPAL}
               <ArrowRight size={18} />

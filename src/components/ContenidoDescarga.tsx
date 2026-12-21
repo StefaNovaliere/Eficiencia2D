@@ -45,25 +45,25 @@ export default function ContenidoDescarga({
     : null;
   const corte = tipos.map((t) => `${stem}_${t}_corte.dxf`);
   const refs = tipos.map((t) => `${stem}_${t}_con_referencias`);
-  const code = "rounded bg-base-200 px-1 font-mono text-[11px] break-all";
+  const code = "rounded bg-base-200 px-1 font-mono text-[13px] break-all";
   return (
-    <div className="rounded-xl border border-base-300/60 bg-base-100 px-4 py-3 text-left text-sm space-y-2">
-      <p className="font-semibold">Qué trae la descarga</p>
-      <p className="text-xs text-base-content/70">
+    <div className="rounded-xl border border-base-300/60 bg-base-100 px-5 py-4 text-left text-sm space-y-2">
+      <p className="text-lg font-bold">Qué trae la descarga</p>
+      <p className="text-sm text-base-content/70">
         Un archivo comprimido{" "}
         {zipNombre ? <code className={code}>{zipNombre}</code> : <>(.zip)</>}: descomprimilo primero.
       </p>
       {/* §7.7: el zip trae un LEEME.txt con todo esto (y el resultado del control de armado). */}
-      <p className="text-xs text-base-content/70">
+      <p className="text-sm text-base-content/70">
         Adentro, empezá por <code className={code}>LEEME.txt</code>: dice qué archivo va al láser y cuál es para
         armar, el material, la escala, las planchas y piezas de cada archivo, las piezas que no entran y el
         resultado del control de armado.
       </p>
-      <p className="text-xs text-base-content/70">
+      <p className="text-sm text-base-content/70">
         <b>{textoMaterial(pageMode, espesor)}</b> · escala 1:{escala}
         {planchas && <> · {planchas}</>}
       </p>
-      <ul className="text-xs space-y-1.5">
+      <ul className="text-sm space-y-1.5">
         <li>
           <b>{laser ? "Para el láser:" : "Para cortar:"}</b> los archivos <code className={code}>_corte</code>{" "}
           ({corte.map((n, i) => (
@@ -95,13 +95,13 @@ export default function ContenidoDescarga({
           <code className={code}>{stem}_planos.pdf</code>: fachadas y plantas del modelo, de referencia.
         </li>
       </ul>
-      <p className="text-xs text-base-content/70">
+      <p className="text-sm text-base-content/70">
         Colores de las líneas: <b>negro</b> corta · <b className="text-red-500">rojo</b> marca (el láser quema la
         línea sin cortar) · <b className="text-info">azul</b> nombres de las piezas (en los
         _con_referencias).
       </p>
       {archivos.length > 0 && (
-        <details className="text-xs">
+        <details className="text-sm">
           <summary className="cursor-pointer text-base-content/70">
             Todos los archivos del .zip ({archivos.length})
           </summary>
