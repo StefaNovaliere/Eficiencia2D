@@ -8,15 +8,22 @@ export type CameraNavigationStyle =
   | "tinkercad"
   | "revit";
 
+/** Orden en el menú: primero el que anda con cualquier mouse o touchpad. */
 export const CAMERA_NAVIGATION_STYLES: CameraNavigationStyle[] = [
+  "touchpad",
   "blender",
   "cad",
-  "touchpad",
   "tinkercad",
   "revit",
 ];
 
-export const DEFAULT_CAMERA_NAVIGATION_STYLE: CameraNavigationStyle = "blender";
+/**
+ * V1 (prueba del 21/12): quien entra por primera vez arranca con el modo que
+ * anda en cualquier notebook (girar con el botón izquierdo). El id sigue siendo
+ * `touchpad` para no cambiar lo guardado; en pantalla se llama "Estándar".
+ * Quien ya eligió un modo lo conserva (está en localStorage o en su cuenta).
+ */
+export const DEFAULT_CAMERA_NAVIGATION_STYLE: CameraNavigationStyle = "touchpad";
 
 export const CAMERA_NAVIGATION_STORAGE_KEY = "e2d_camera_navigation";
 
@@ -58,10 +65,16 @@ export interface CameraNavigationConfig {
 export interface CameraNavigationPreset {
   id: CameraNavigationStyle;
   label: string;
+  /** Una línea: qué hace cada botón (se lee en el menú). */
   summary: string;
   commands: NavigationCommandHint[];
+  /** Ayuda breve de la primera vez, con mouse. */
+  ayuda: string;
   config: CameraNavigationConfig;
 }
+
+/** Ayuda breve de la primera vez con el dedo (igual en todos los modos). */
+export const AYUDA_TACTIL = "Arrastrá con un dedo para girar · pellizcá para acercar · dos dedos para mover";
 
 /** Límites de órbita completa (sin restricción vertical). */
 const FULL_ORBIT_POLAR = { minPolarAngle: 0.02, maxPolarAngle: Math.PI - 0.02 };
@@ -72,29 +85,64 @@ const REVIT_POLAR = {
   maxPolarAngle: Math.PI / 2 - 0.08,
 };
 
+const SELECCION: NavigationCommandHint = {
+  icon: "mouse-left",
+  label: "Elegir una pieza: clic izquierdo sin mover (Shift o Ctrl + clic suma otra)",
+};
+const RUEDA_ZOOM: NavigationCommandHint = { icon: "zoom", label: "Acercar o alejar: girar la rueda" };
+
 /**
  * Diccionario de presets de navegación.
  *
- * OrbitControls intercambia acciones con Shift automáticamente:
- * - botón en ROTATE + Shift → paneo
- * - botón en PAN + Shift → órbita
+ * OrbitControls intercambia acciones con Shift (y Ctrl/Cmd) automáticamente:
+ * - botón en ROTATE + Shift → desplazar
+ * - botón en PAN + Shift → girar
+ *
+ * V1: en TODOS los modos se puede girar sin el botón del medio (clic derecho
+ * o izquierdo arrastrando). "Rueda apretada" = arrastrar con el botón del medio.
  */
 export const CAMERA_NAVIGATION_PRESETS: Record<
   CameraNavigationStyle,
   CameraNavigationPreset
 > = {
+  touchpad: {
+    id: "touchpad",
+    label: "Estándar",
+    summary: "Izquierdo arrastrando: girar · Derecho o Shift + izquierdo: mover · Rueda: acercar",
+    commands: [
+      { icon: "rotate", label: "Girar: arrastrar con el botón izquierdo (o un dedo en el touchpad)" },
+      { icon: "pan", label: "Mover: arrastrar con el botón derecho, Shift + izquierdo o la rueda apretada" },
+      { icon: "zoom", label: "Acercar o alejar: girar la rueda (o dos dedos / pellizco en el touchpad)" },
+      SELECCION,
+    ],
+    ayuda: "Arrastrá para girar · rueda para acercar · clic derecho para mover",
+    config: {
+      // El touchpad de una laptop emite eventos de MOUSE, no `touch`: mapear el
+      // arrastre (LEFT) a órbita. La selección de la app es un clic SIN arrastre
+      // (V2). `touches` cubre las pantallas táctiles.
+      mouseButtons: { LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.PAN, RIGHT: MOUSE.PAN },
+      touches: { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN },
+      ...FULL_ORBIT_POLAR,
+      enableRotate: true,
+      enablePan: true,
+      enableZoom: true,
+      screenSpacePanning: true,
+    },
+  },
+
   blender: {
     id: "blender",
     label: "Blender",
-    summary: "Órbita con rueda · Paneo con Shift + rueda",
+    summary: "Rueda apretada o derecho arrastrando: girar · Shift + rueda apretada: mover · Rueda: acercar",
     commands: [
-      { icon: "rotate", label: "Órbita — botón central del mouse" },
-      { icon: "shift", label: "Paneo — Shift + botón central" },
-      { icon: "zoom", label: "Zoom — rueda del mouse" },
-      { icon: "mouse-left", label: "Selección — clic izquierdo (app)" },
+      { icon: "rotate", label: "Girar: arrastrar con la rueda apretada (botón del medio) o con el botón derecho" },
+      { icon: "shift", label: "Mover: Shift + arrastrar con la rueda apretada o con el botón derecho" },
+      RUEDA_ZOOM,
+      SELECCION,
     ],
+    ayuda: "Arrastrá con la rueda apretada o el clic derecho para girar · rueda para acercar · Shift para mover",
     config: {
-      mouseButtons: { LEFT: null, MIDDLE: MOUSE.ROTATE, RIGHT: null },
+      mouseButtons: { LEFT: null, MIDDLE: MOUSE.ROTATE, RIGHT: MOUSE.ROTATE },
       touches: { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN },
       ...FULL_ORBIT_POLAR,
       enableRotate: true,
@@ -107,14 +155,14 @@ export const CAMERA_NAVIGATION_PRESETS: Record<
   cad: {
     id: "cad",
     label: "CAD",
-    summary: "Paneo con rueda · Órbita con Shift + rueda o clic derecho",
+    summary: "Rueda apretada: mover · Derecho arrastrando o Shift + rueda apretada: girar · Rueda: acercar",
     commands: [
-      { icon: "pan", label: "Paneo — botón central del mouse" },
-      { icon: "shift", label: "Órbita — Shift + botón central" },
-      { icon: "rotate", label: "Órbita — clic derecho" },
-      { icon: "zoom", label: "Zoom — rueda del mouse" },
-      { icon: "mouse-left", label: "Selección — clic izquierdo (app)" },
+      { icon: "pan", label: "Mover: arrastrar con la rueda apretada (botón del medio)" },
+      { icon: "rotate", label: "Girar: arrastrar con el botón derecho, o Shift + rueda apretada" },
+      RUEDA_ZOOM,
+      SELECCION,
     ],
+    ayuda: "Arrastrá con el clic derecho para girar · rueda para acercar · rueda apretada para mover",
     config: {
       mouseButtons: { LEFT: null, MIDDLE: MOUSE.PAN, RIGHT: MOUSE.ROTATE },
       touches: { ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_ROTATE },
@@ -126,40 +174,17 @@ export const CAMERA_NAVIGATION_PRESETS: Record<
     },
   },
 
-  touchpad: {
-    id: "touchpad",
-    label: "Touchpad",
-    summary: "Arrastrar para orbitar · Dos dedos / pellizco para zoom",
-    commands: [
-      { icon: "touch", label: "Órbita — arrastrar con un dedo" },
-      { icon: "pinch", label: "Zoom — pellizco (pinch) o dos dedos" },
-      { icon: "shift", label: "Paneo — Shift + arrastrar (o botón central)" },
-      { icon: "mouse-left", label: "Selección — clic (sin arrastrar)" },
-    ],
-    config: {
-      // El touchpad de una laptop emite eventos de MOUSE, no `touch`: mapear el
-      // arrastre (LEFT) a órbita. La selección de la app sigue por click (r3f
-      // distingue click de arrastre). `touches` cubre las pantallas táctiles.
-      mouseButtons: { LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.PAN, RIGHT: MOUSE.PAN },
-      touches: { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN },
-      ...FULL_ORBIT_POLAR,
-      enableRotate: true,
-      enablePan: true,
-      enableZoom: true,
-      screenSpacePanning: true,
-    },
-  },
-
   tinkercad: {
     id: "tinkercad",
     label: "TinkerCAD",
-    summary: "Órbita con clic derecho · Paneo con botón central",
+    summary: "Derecho arrastrando: girar · Rueda apretada o Shift + derecho: mover · Rueda: acercar",
     commands: [
-      { icon: "rotate", label: "Órbita — clic derecho" },
-      { icon: "pan", label: "Paneo — botón central del mouse" },
-      { icon: "zoom", label: "Zoom — rueda del mouse" },
-      { icon: "mouse-left", label: "Selección — clic izquierdo (app)" },
+      { icon: "rotate", label: "Girar: arrastrar con el botón derecho" },
+      { icon: "pan", label: "Mover: arrastrar con la rueda apretada, o Shift + botón derecho" },
+      RUEDA_ZOOM,
+      SELECCION,
     ],
+    ayuda: "Arrastrá con el clic derecho para girar · rueda para acercar · rueda apretada para mover",
     config: {
       mouseButtons: { LEFT: null, MIDDLE: MOUSE.PAN, RIGHT: MOUSE.ROTATE },
       touches: { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN },
@@ -174,17 +199,18 @@ export const CAMERA_NAVIGATION_PRESETS: Record<
   revit: {
     id: "revit",
     label: "Revit",
-    summary: "Paneo con rueda · Órbita con Shift + rueda · Sin voltear",
+    summary: "Rueda apretada: mover · Derecho arrastrando o Shift + rueda apretada: girar · No se da vuelta",
     commands: [
-      { icon: "pan", label: "Paneo — botón central del mouse" },
-      { icon: "shift", label: "Órbita — Shift + botón central" },
-      { icon: "rotate", label: "Eje vertical bloqueado (sin ponerse de cabeza)" },
-      { icon: "zoom", label: "Zoom — rueda del mouse" },
-      { icon: "mouse-left", label: "Selección — clic izquierdo (app)" },
+      { icon: "pan", label: "Mover: arrastrar con la rueda apretada (botón del medio)" },
+      { icon: "rotate", label: "Girar: arrastrar con el botón derecho, o Shift + rueda apretada" },
+      { icon: "rotate", label: "El modelo nunca queda patas para arriba" },
+      RUEDA_ZOOM,
+      SELECCION,
     ],
+    ayuda: "Arrastrá con el clic derecho para girar · rueda para acercar · rueda apretada para mover",
     config: {
-      mouseButtons: { LEFT: null, MIDDLE: MOUSE.PAN, RIGHT: null },
-      touches: { ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_PAN },
+      mouseButtons: { LEFT: null, MIDDLE: MOUSE.PAN, RIGHT: MOUSE.ROTATE },
+      touches: { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN },
       ...REVIT_POLAR,
       enableRotate: true,
       enablePan: true,
@@ -193,6 +219,12 @@ export const CAMERA_NAVIGATION_PRESETS: Record<
     },
   },
 };
+
+/** V1: ¿se puede girar en este modo sin el botón del medio? (lo exige la prueba). */
+export function giraSinBotonDelMedio(style: CameraNavigationStyle): boolean {
+  const { LEFT, RIGHT } = CAMERA_NAVIGATION_PRESETS[style].config.mouseButtons;
+  return LEFT === MOUSE.ROTATE || RIGHT === MOUSE.ROTATE;
+}
 
 export function isCameraNavigationStyle(value: unknown): value is CameraNavigationStyle {
   return (

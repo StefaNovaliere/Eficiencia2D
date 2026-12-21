@@ -3999,6 +3999,8 @@ export default function ReviewScreen({
           flexSpecs={savedFlex}
           cameraCommand={cameraCommand}
           xray={xrayMode}
+          onApagarRayosX={() => setXrayMode(false)}
+          onApagarPlanoDeCorte={() => setSection((sec) => ({ ...sec, enabled: false }))}
           acetatoGroupIds={acetatoGroupIds}
           section={section}
           walkMode={walkMode}
