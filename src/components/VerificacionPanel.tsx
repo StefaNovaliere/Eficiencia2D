@@ -454,6 +454,11 @@ export default function VerificacionPanel({
   const [verHuecos, setVerHuecos] = useState(false);
   // §2.8: plegada al final; se abre sola si lo seleccionado es una de ellas.
   const [verNoSeCortan, setVerNoSeCortan] = useState(false);
+  /** Los avisos de terminación quedan abiertos aunque se suelte el elegido. */
+  const [verTerminaciones, setVerTerminaciones] = useState(false);
+  useEffect(() => {
+    if (seleccion?.startsWith("t:")) setVerTerminaciones(true);
+  }, [seleccion]);
   if (verificacion === null) {
     return (
       <div className="flex items-start gap-2 px-3 py-2 border-b border-base-300/30 bg-base-200/40">
@@ -1270,7 +1275,11 @@ export default function VerificacionPanel({
             )}
 
             {!soloNoArma && verificacion.terminaciones.length > 0 && (
-              <details className="px-3 pt-2 group" open={seleccion?.startsWith("t:") || undefined}>
+              <details
+                className="px-3 pt-2 group"
+                open={verTerminaciones}
+                onToggle={(e) => setVerTerminaciones((e.currentTarget as HTMLDetailsElement).open)}
+              >
                 <summary className="flex items-center gap-1 cursor-pointer list-none text-[11px] text-base-content/55">
                   <ChevronRight className="w-3 h-3 transition-transform group-open:rotate-90" />
                   Avisos de terminación: no impiden armar ({verificacion.terminaciones.length})

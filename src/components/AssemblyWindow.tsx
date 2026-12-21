@@ -514,7 +514,8 @@ export interface AssemblyWindowProps {
   wallWallDecisions?: WallWallDecisions;
   projectName?: string;
   onClose: () => void;
-  onReload: () => void;
+  /** Vuelve a pedir la verificación; si devuelve una promesa, se espera para avisar el resultado. */
+  onReload: () => void | Promise<void>;
   /**
    * Aplica una acción de un problema de la verificación: fusiona `aplicar` con
    * el estado de la revisión y vuelve a pedir el nesting. El reporte siguiente
@@ -1187,24 +1188,42 @@ export default function AssemblyWindow({
   const focoArmado = focoDelArmado(problemaActivo, focoPieza);
 
   // A6: "Volver a verificar" dice qué hizo al terminar.
-  const [actualizando, setActualizando] = useState<{ reporte: object | null | undefined } | null>(null);
+  const [actualizando, setActualizando] = useState<{
+    reporte: object | null | undefined;
+    /** El pedido ya volvió (o no hizo falta: el estado era el mismo del último cálculo). */
+    terminado: boolean;
+  } | null>(null);
   const [avisoActualizado, setAvisoActualizado] = useState<string | null>(null);
   const resumenAntes = useRef<ResumenVerificacion | null>(null);
   const actualizar = useCallback(() => {
     resumenAntes.current = verificacion?.resumen ?? null;
     setAvisoActualizado(null);
-    setActualizando({ reporte: verificacion });
-    onReload();
+    const reporte = verificacion;
+    setActualizando({ reporte, terminado: false });
+    void Promise.resolve(onReload()).finally(() =>
+      setActualizando((a) => (a && a.reporte === reporte ? { ...a, terminado: true } : a)),
+    );
   }, [verificacion, onReload]);
   useEffect(() => {
     if (!actualizando) return;
     if (verificacion !== actualizando.reporte) {
       setAvisoActualizado(textoActualizado(resumenAntes.current, verificacion?.resumen ?? null));
       setActualizando(null);
-    } else if (error && !loading) {
+      return;
+    }
+    if (error && !loading) {
       setAvisoActualizado("No se pudo actualizar");
       setActualizando(null);
+      return;
     }
+    if (!actualizando.terminado) return;
+    // Volvió y el reporte es el mismo (con el mismo estado no se vuelve a
+    // calcular): se dice, con un respiro por si el reporte nuevo está por llegar.
+    const t = setTimeout(() => {
+      setAvisoActualizado("Actualizado · sin cambios");
+      setActualizando(null);
+    }, 400);
+    return () => clearTimeout(t);
   }, [verificacion, error, loading, actualizando]);
   useEffect(() => {
     if (!avisoActualizado) return;
