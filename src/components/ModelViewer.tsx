@@ -779,6 +779,17 @@ function pickGroupFromIntersections(
   return bestId;
 }
 
+/** C3: un toque que se movió más que esto es un arrastre (girar la cámara), no una elección. */
+const TOQUE_MAX_PX = 10;
+
+/** C3: ¿el dedo se levantó casi donde se apoyó? Sólo entonces el toque elige una pared. */
+export function esToqueSinArrastre(
+  desde: { x: number; y: number } | null,
+  hasta: { x: number; y: number },
+): boolean {
+  return !!desde && Math.hypot(hasta.x - desde.x, hasta.y - desde.y) <= TOQUE_MAX_PX;
+}
+
 function CategoryMesh({ mesh, isDimmed, isSolid, xray = false, groupAreaById, materials, onPick, onTogglePick, onContextMenu, onHover, cycleRef, clipRef }: CategoryMeshProps) {
   const material = xray
     ? materials.xray[mesh.category]
@@ -788,16 +799,10 @@ function CategoryMesh({ mesh, isDimmed, isSolid, xray = false, groupAreaById, ma
     ? materials.solid[mesh.category]
     : materials.normal[mesh.category];
 
-  return (
-    <>
-      <mesh
-        geometry={mesh.geometry}
-        material={material}
-        userData={{ mergedMeshData: mesh }}
-        onPointerDown={(e) => {
-          const btn = e.nativeEvent.button;
-          // Middle/right buttons are for camera controls — never pick components.
-          if (btn !== 0) return;
+  // Elegir el componente bajo el puntero (antes estaba entero en onPointerDown).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const toqueRef = useRef<{ x: number; y: number } | null>(null);
+  const elegir = (e: any) => {
           e.stopPropagation();
           const hits = intersectionsVisibleUnderSection(
             e.intersections,
@@ -827,6 +832,33 @@ function CategoryMesh({ mesh, isDimmed, isSolid, xray = false, groupAreaById, ma
           } else {
             onPick(smart);
           }
+        };
+
+  return (
+    <>
+      <mesh
+        geometry={mesh.geometry}
+        material={material}
+        userData={{ mergedMeshData: mesh }}
+        onPointerDown={(e) => {
+          const btn = e.nativeEvent.button;
+          // Middle/right buttons are for camera controls — never pick components.
+          if (btn !== 0) return;
+          // C3 (celular): con el dedo, girar la cámara también es un arrastre que
+          // empieza sobre una pared. Se elige al LEVANTAR el dedo, y sólo si casi
+          // no se movió; con mouse sigue igual (al apretar).
+          if (e.nativeEvent.pointerType === "touch") {
+            toqueRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
+            return;
+          }
+          elegir(e);
+        }}
+        onPointerUp={(e) => {
+          if (e.nativeEvent.pointerType !== "touch") return;
+          const t = toqueRef.current;
+          toqueRef.current = null;
+          if (!esToqueSinArrastre(t, { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY })) return;
+          elegir(e);
         }}
         onPointerMove={(e) => {
           if (!onHover) return;

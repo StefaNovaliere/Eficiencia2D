@@ -333,6 +333,11 @@ export interface PiezaVerificacion {
   unionesConProblema: number[];
   /** §7.5: tiene algún borde corrido a mano (aplicado o no). */
   editadaAMano: boolean;
+  /**
+   * Nombres de los objetos del .obj que forman la pieza. El backend todavía no
+   * los manda (pedido: `piezas[etiqueta].objetos`); vacío si no vienen.
+   */
+  objetos: string[];
 }
 
 /**
@@ -946,6 +951,8 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       estadoUniones: p.estado_uniones == null ? null : estadoPieza(p.estado_uniones),
       unionesConProblema: numeros(p.uniones_con_problema),
       editadaAMano: rec(p.editada_a_mano) !== null,
+      objetos: (Array.isArray(p.objetos) ? p.objetos : [])
+        .filter((x): x is string => typeof x === "string" && x.trim() !== ""),
     });
   }
 
@@ -1217,10 +1224,18 @@ export function titularVerificacion(v: Verificacion): string {
   return pendientes > 0 ? `${base} · ${pendientes} para revisar` : base;
 }
 
-/** `1.4 mm · 14 cm de edificio`. */
+/**
+ * E3: una sola forma de escribir centímetros de edificio en todo el
+ * instructivo: coma decimal, un decimal debajo de 10 cm y ninguno arriba.
+ */
+export function formatoCm(cm: number): string {
+  return cm.toLocaleString("es-AR", { maximumFractionDigits: Math.abs(cm) < 10 ? 1 : 0 });
+}
+
+/** `1,4 mm · 14 cm de edificio`. */
 export function medidaProblema(p: Pick<ProblemaVerificacion, "peorMm" | "peorCmEdificio">): string {
   const mm = p.peorMm.toLocaleString("es-AR", { maximumFractionDigits: 1 });
-  const cm = p.peorCmEdificio.toLocaleString("es-AR", { maximumFractionDigits: 0 });
+  const cm = formatoCm(p.peorCmEdificio);
   return p.peorCmEdificio > 0 ? `${mm} mm · ${cm} cm de edificio` : `${mm} mm`;
 }
 

@@ -154,7 +154,8 @@ describe("sugerencia mover_borde en el instructivo", () => {
     const onAplicar = vi.fn();
     render(<VerificacionPanel verificacion={v} seleccion={claveNudo(0)} onAplicar={onAplicar} />);
     const boton = screen.getByRole("button", { name: /Mover el borde de A1 1,5 mm hacia afuera/ });
-    expect(screen.getByText("luz de 1,45 mm → encaja")).toBeTruthy();
+    // E3: un decimal, como el resto del instructivo (antes "1,45").
+    expect(screen.getByText("luz de 1,5 mm → encaja")).toBeTruthy();
     expect(screen.getAllByText(/A1 crece 7,3 cm de edificio/)[0].className).toMatch(/amber/);
     fireEvent.click(boton);
     expect(onAplicar.mock.calls[0][0]).toMatchObject({

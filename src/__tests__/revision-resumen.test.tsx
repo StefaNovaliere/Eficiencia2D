@@ -1,0 +1,163 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import VerificacionPanel from "@/components/VerificacionPanel";
+import { claveHueco, claveNudo, parseVerificacion, type Verificacion } from "@/core/verificacion";
+import {
+  comaDecimal,
+  fraseCorta,
+  huecosSinRepetir,
+  listaDeCorrecciones,
+  nombreDePieza,
+  tamañoEnEdificio,
+  tamañoEnMaqueta,
+  veredictoUnico,
+} from "@/core/revision-resumen";
+import casaEntrega from "./fixtures/verificacion-casa-entrega-50.json";
+import dosPlantas from "./fixtures/verificacion-casa-dos-plantas-100.json";
+
+// Prueba de uso del 21/12 (A3, A7, B2, B3, B4, B8, B9, E1, E3). Respuesta real del
+// backend: casa_entrega.obj a 1:50 (4 uniones que no arman, 3 avisos del modelo,
+// 6 huecos de los cuales 4 son las mismas uniones).
+
+afterEach(cleanup);
+
+const entrega = () => parseVerificacion(casaEntrega)!;
+
+describe("un solo veredicto (A3)", () => {
+  it("no_arma: cuenta las uniones y aparte lo que es para mirar", () => {
+    const u = veredictoUnico(entrega());
+    expect(u.nivel).toBe("no_arma");
+    expect(u.frase).toBe("Todavía no arma: 4 uniones para resolver");
+    // 3 avisos del modelo + 2 huecos que no repiten una unión.
+    expect(u.paraMirar).toBe(5);
+  });
+
+  it("listo con huecos listados no dice 'podés cortar'", () => {
+    const v = parseVerificacion(dosPlantas)!;
+    expect(v.veredicto).toBe("listo");
+    const u = veredictoUnico(v);
+    expect(u.nivel).toBe("mirar");
+    expect(u.frase).toMatch(/^Arma, pero hay \d+ cosas? para mirar antes de cortar$/);
+  });
+
+  it("listo sin nada listado: 'Arma: podés cortar'", () => {
+    const v: Verificacion = { ...parseVerificacion(dosPlantas)!, huecos: [], noSeCortan: [] };
+    expect(veredictoUnico(v)).toMatchObject({ nivel: "arma", frase: "Arma: podés cortar" });
+  });
+
+  it("algo sin medir nunca da verde", () => {
+    const v: Verificacion = {
+      ...parseVerificacion(dosPlantas)!,
+      huecos: [],
+      sinMedir: [{ parte: "faltantes", texto: "No pudimos medir los faltantes." }],
+    };
+    expect(veredictoUnico(v).nivel).toBe("mirar");
+  });
+
+  it("el panel muestra la frase, los dos renglones de E1 y la marca de cada grupo", () => {
+    render(<VerificacionPanel verificacion={entrega()} />);
+    expect(screen.getByText("Todavía no arma: 4 uniones para resolver")).toBeTruthy();
+    expect(screen.getByText(/4 uniones no arman y 20 encajan \(de 24 medidas\)/)).toBeTruthy();
+    expect(screen.getByText(/las piezas reproducen todo el modelo/)).toBeTruthy();
+    expect(screen.getAllByText("Impide armar").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Para mirar, no impide armar").length).toBeGreaterThan(0);
+  });
+});
+
+describe("contadores (B4)", () => {
+  it("un hueco que ya es una unión de la lista no se cuenta dos veces", () => {
+    const v = entrega();
+    expect(v.huecos).toHaveLength(6);
+    const h = huecosSinRepetir(v);
+    expect(h.map((x) => x.piezas.join("·"))).toEqual(["A4·B1", "A5·B1"]);
+    render(<VerificacionPanel verificacion={v} seleccion={claveHueco(h[0].id)} />);
+    expect(screen.getByText(/Huecos que quedan en la maqueta/).textContent).toMatch(/\(2\)/);
+    expect(screen.getByText(/No se repiten acá 4 huecos que ya figuran arriba/)).toBeTruthy();
+  });
+});
+
+describe("correcciones del modelo (A7, B3)", () => {
+  it("la ficha dice qué objeto del modelo revisar y cuánto, en cm de edificio", () => {
+    const v = entrega();
+    render(<VerificacionPanel verificacion={v} seleccion={claveNudo(v.nudos[0].id)} />);
+    const linea = screen.getByText(/En tu modelo 3D:/).parentElement!;
+    expect(linea.textContent).toMatch(/revisá Losa_Techo: acá quedan 7,3 cm de aire entre A1 y B1/);
+  });
+
+  it("la lista para descargar trae objeto, problema, medida y lugar", () => {
+    const txt = listaDeCorrecciones(entrega(), "casa_entrega.obj");
+    expect(txt).toMatch(/casa_entrega\.obj/);
+    expect(txt).toMatch(/Losa_Techo no es horizontal/);
+    expect(txt).toMatch(/Objeto\(s\) del modelo: Losa_Techo/);
+    expect(txt).toMatch(/Medida: 6 cm · 0,45°/);
+    expect(txt).toMatch(/En la maqueta: A1 · B1: no llegan a tocarse \(1,5 mm\) — 7,3 cm de edificio/);
+    // Los huecos que explica un aviso no se repiten aparte.
+    expect(txt).not.toMatch(/HUECOS QUE QUEDAN/);
+  });
+
+  it("el botón de la lista está en el encabezado", () => {
+    render(<VerificacionPanel verificacion={entrega()} />);
+    expect(screen.getByRole("button", { name: /Descargar lista de correcciones/ })).toBeTruthy();
+  });
+
+  it("usa el nombre del objeto de una pieza si el backend lo manda", () => {
+    const v = entrega();
+    const a1 = v.piezas.get("A1")!;
+    v.piezas.set("A1", { ...a1, objetos: ["Muro_Sur"] });
+    expect(nombreDePieza(v, "A1")).toBe("A1 · Muro_Sur");
+    expect(nombreDePieza(v, "B1")).toBe("B1");
+  });
+});
+
+describe("escala en la revisión (B8)", () => {
+  it("muestra la escala y la cambia por el mismo camino que una acción", () => {
+    const onCambiarEscala = vi.fn();
+    render(<VerificacionPanel verificacion={entrega()} onCambiarEscala={onCambiarEscala} avisoEscala="Recalculado a 1:100" />);
+    const sel = screen.getByLabelText("Escala de la maqueta") as HTMLSelectElement;
+    expect(sel.value).toBe("50");
+    fireEvent.change(sel, { target: { value: "100" } });
+    expect(onCambiarEscala).toHaveBeenCalledWith(100);
+    expect(screen.getByText("Recalculado a 1:100")).toBeTruthy();
+  });
+});
+
+describe("textos (B2, B9, E3)", () => {
+  it("un aviso largo se parte en una frase y el detalle", () => {
+    const largo =
+      "A escala 1:50 la placa de 3 mm ocupa 15 cm de edificio: 18 superficie(s) paralela(s) se cortan como UNA sola pieza con su vecina. Pared Vertical - Sur #2 absorbe Pared Vertical - Norte #101; Pared Vertical - Sur #3 absorbe Pared Vertical - Norte #102…";
+    const { corta, detalle } = fraseCorta(largo);
+    expect(corta).toMatch(/con su vecina\.$/);
+    expect(detalle).toMatch(/^Pared Vertical - Sur #2 absorbe/);
+    expect(fraseCorta("Corto.").detalle).toBeNull();
+  });
+
+  it("coma decimal en los textos del backend", () => {
+    expect(comaDecimal("A1 · B1: no llegan a tocarse (1.5 mm)")).toBe("A1 · B1: no llegan a tocarse (1,5 mm)");
+    expect(comaDecimal("Pared #201")).toBe("Pared #201");
+  });
+
+  it("la medida de la pieza en la maqueta y en el edificio", () => {
+    expect(tamañoEnMaqueta(9.25, 2.7025, 50)).toBe("18,5 × 5,4 cm");
+    expect(tamañoEnMaqueta(0.3, 0.2, 100)).toBe("3 × 2 mm");
+    expect(tamañoEnEdificio(9.25, 2.7025)).toBe("925 × 270 cm");
+  });
+});
+
+describe("después de una acción (A5, B8)", () => {
+  it("la misma unión con otra medida no es 'no cambió nada'", async () => {
+    const { cambioDeMedida } = await import("@/core/revision-resumen");
+    expect(cambioDeMedida(1.3, { peorMm: 2.6 })).toEqual({ antes: 1.3, despues: 2.6, empeoro: true });
+    expect(cambioDeMedida(1.3, { peorMm: 1.32 })).toBeNull();
+    expect(cambioDeMedida(null, { peorMm: 2 })).toBeNull();
+  });
+
+  it("explica el recálculo por escala", async () => {
+    const { textoEscalaRecalculada } = await import("@/core/revision-resumen");
+    expect(textoEscalaRecalculada(100, 3, 4, 0)).toBe(
+      "Recalculado a 1:100: la placa de 3 mm equivale a 30 cm de edificio: antes 4 uniones no armaban, ahora ninguna.",
+    );
+    expect(textoEscalaRecalculada(50, 3, 2, 2)).toBe(
+      "Recalculado a 1:50: la placa de 3 mm equivale a 15 cm de edificio.",
+    );
+  });
+});

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   ChevronRight,
   CircleDashed,
+  Download,
   HelpCircle,
   Layers,
   Minus,
@@ -30,6 +31,7 @@ import {
   claveNoSeCorta,
   claveNudo,
   claveProblema,
+  formatoCm,
   medidaProblema,
   problemasSinNudo,
   titularVerificacion,
@@ -50,6 +52,20 @@ import { PRINT_SCALE_OPTIONS, formatPrintScaleRatio } from "@/core/print-scale";
 import DetalleNudoSvg from "@/components/DetalleNudoSvg";
 import { ACCIONES_DE_BORDE, type CorreccionDeBorde } from "@/core/correcciones-borde";
 import { MOTIVOS_EDICION, type EdicionDeBorde } from "@/core/ediciones-borde";
+import {
+  TEXTO_MARCA,
+  avisoImpide,
+  comaDecimal,
+  fraseCorta,
+  hayCorrecciones,
+  huecosSinRepetir,
+  listaDeCorrecciones,
+  marcaDeLugares,
+  nombreDePieza,
+  veredictoUnico,
+  type MarcaGrupo,
+  type NivelVeredicto,
+} from "@/core/revision-resumen";
 
 /**
  * Veredicto de la verificación del backend.
@@ -98,7 +114,8 @@ const BLOQUES: Bloque[] = [
     quien: "motor",
     titulo: "No lo pudimos resolver",
     // §6.9: no es del modelo. No pedir que se corrija.
-    ayuda: "Encuentros que el programa todavía no resuelve. El modelo 3D está bien ahí.",
+    ayuda:
+      "El modelo 3D está bien acá: es el programa el que todavía no encuentra cómo encastrar estas piezas. No hace falta tocar el modelo; probá los botones de cada lugar o corregilo a mano en la plancha.",
   },
 ];
 
@@ -191,6 +208,82 @@ export interface VerificacionPanelProps {
   onQuitarCorreccion?: (par: Pick<CorreccionDeBorde, "grupo" | "contra">) => void;
   /** §6.21: deshacer una edición de borde a mano (quita la entrada del estado y re-pide). */
   onQuitarEdicion?: (e: Pick<EdicionDeBorde, "grupo" | "borde">) => void;
+  /**
+   * La lista tiene su propio scroll (por omisión). En el instructivo va en
+   * `false`: la columna entera es la que se desplaza, y nada de lo que sigue
+   * (carteles, lista de piezas) puede quedar encima de un botón de la lista.
+   */
+  scrollPropio?: boolean;
+  /** Cambiar la escala de la maqueta desde la revisión (pasa por el mismo recálculo que una acción). */
+  onCambiarEscala?: (denominador: number) => void;
+  /** Una línea que explica que el reporte se recalculó por un cambio de escala. */
+  avisoEscala?: string | null;
+  /** Nombre del archivo, para la lista de correcciones. */
+  archivo?: string;
+}
+
+const NIVEL_TEXTO: Record<NivelVeredicto, string> = {
+  arma: "text-success",
+  mirar: "text-warning",
+  no_arma: "text-error",
+};
+const NIVEL_FONDO: Record<NivelVeredicto, string> = {
+  arma: "bg-success/5",
+  mirar: "bg-warning/5",
+  no_arma: "bg-error/5",
+};
+const MARCA_CLASE: Record<MarcaGrupo, string> = {
+  impide: "bg-error/15 text-error",
+  mirar: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+  info: "bg-base-300/40 text-base-content/55",
+};
+
+/** La marca del título de un grupo: dice si lo de adentro impide armar o es para mirar. */
+function Marca({ marca }: { marca: MarcaGrupo }) {
+  return (
+    <span
+      className={`ml-1.5 inline-block rounded px-1 py-px align-middle text-[9px] font-semibold normal-case tracking-normal ${MARCA_CLASE[marca]}`}
+    >
+      {TEXTO_MARCA[marca]}
+    </span>
+  );
+}
+
+/** Un texto largo: la frase corta a la vista y el resto detrás de "ver detalle". */
+export function TextoConDetalle({ texto, className = "" }: { texto: string; className?: string }) {
+  const [abierto, setAbierto] = useState(false);
+  const { corta, detalle } = fraseCorta(comaDecimal(texto));
+  return (
+    <span className={className}>
+      {abierto || !detalle ? comaDecimal(texto) : corta}
+      {detalle && (
+        <button
+          type="button"
+          className="ml-1 link link-hover text-[10px] text-primary/80 whitespace-nowrap"
+          aria-expanded={abierto}
+          onClick={(e) => {
+            e.stopPropagation();
+            setAbierto((v) => !v);
+          }}
+        >
+          {abierto ? "ver menos" : "ver detalle"}
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** Descarga un texto como archivo .txt. */
+function descargarTexto(nombre: string, texto: string) {
+  const blob = new Blob([texto], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** "luz de 1,45 mm" / "encaja": el antes y después de una sugerencia `mover_borde`. */
@@ -198,7 +291,7 @@ function textoDeUnion(u: { tipo: string; estado: string; medidaMm: number }): st
   if (u.tipo === "encaja" || (u.estado === "ok" && u.medidaMm === 0)) return "encaja";
   const nombre = u.tipo.replace(/_/g, " ");
   return u.medidaMm
-    ? `${nombre} de ${u.medidaMm.toLocaleString("es-AR", { maximumFractionDigits: 2 })} mm`
+    ? `${nombre} de ${u.medidaMm.toLocaleString("es-AR", { maximumFractionDigits: 1 })} mm`
     : nombre;
 }
 
@@ -338,8 +431,23 @@ export default function VerificacionPanel({
   soloNoArma = false,
   onQuitarCorreccion,
   onQuitarEdicion,
+  scrollPropio = true,
+  onCambiarEscala,
+  avisoEscala = null,
+  archivo = "",
 }: VerificacionPanelProps) {
   const aplicando = enCurso !== null;
+  // Al abrir un lugar, su ficha (con los botones) se trae a la vista: abajo de
+  // la lista quedaba fuera de la pantalla y parecía tapada.
+  const raiz = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!seleccion) return;
+    const t = setTimeout(() => {
+      const el = raiz.current?.querySelector<HTMLElement>("[data-ficha-abierta]");
+      el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    }, 60);
+    return () => clearTimeout(t);
+  }, [seleccion]);
   // Plegados (§2.6: en un modelo grande son ~100). Se abren solos si lo
   // seleccionado es un hueco, por ejemplo al volver a encontrarlo tras una acción.
   const [verHuecos, setVerHuecos] = useState(false);
@@ -393,6 +501,8 @@ export default function VerificacionPanel({
     acciones: AccionProblema[],
     peorCm: number,
     piezas: string[],
+    avisoId: number | null = null,
+    tipo = "",
   ) => (
     <div className="flex flex-wrap items-start gap-1.5">
       {/* §6.14: las correcciones de borde primero (el índice sigue siendo el original). */}
@@ -420,7 +530,7 @@ export default function VerificacionPanel({
                 type="button"
                 disabled={aplicando || !onAplicar}
                 onClick={() => onAplicar?.(a, clave, i)}
-                className={`btn btn-xs btn-primary ${destacar ? "" : "btn-outline"} ${
+                className={`btn btn-xs btn-primary h-auto min-h-6 py-1 whitespace-normal text-left leading-tight ${destacar ? "" : "btn-outline"} ${
                   // Atenuado, no deshabilitado: la decisión sigue siendo de la persona.
                   efecto?.resultado === "empeora" ? "opacity-50" : ""
                 }`}
@@ -488,12 +598,31 @@ export default function VerificacionPanel({
           );
         }
         if (a.tipo === "revisar_modelo") {
-          // Informativa: lo que necesita quien modela es la medida en edificio.
+          // A7: qué objeto del modelo tocar y cuánto, en cm de edificio. El
+          // objeto sale del aviso del modelo que explica este lugar o, si el
+          // backend lo manda, de los objetos de cada pieza.
+          const aviso = avisoId != null ? verificacion.avisosDelModelo.find((x) => x.id === avisoId) : undefined;
+          const objetos = aviso?.objetos.length
+            ? aviso.objetos.slice(0, 1)
+            : [...new Set(piezas.flatMap((k) => verificacion.piezas.get(k)?.objetos ?? []))];
+          const cm = formatoCm(peorCm);
+          const que =
+            tipo === "luz" ? `quedan ${cm} cm de aire` : tipo === "choque" || tipo === "superpuestas" ? `se pisan ${cm} cm` : `hay ${cm} cm de diferencia`;
           return (
-            <span key={i} className="text-[10px] text-base-content/50 px-1 py-0.5">
-              {a.etiqueta}: {peorCm.toLocaleString("es-AR", { maximumFractionDigits: 1 })} cm en{" "}
-              {piezas.join(", ")}
-            </span>
+            <p key={i} className="w-full rounded-md bg-amber-500/10 px-2 py-1 text-[11px] leading-snug text-base-content/85">
+              <b className="font-semibold">En tu modelo 3D:</b>{" "}
+              {objetos.length > 0 ? (
+                <>
+                  revisá <b className="font-semibold">{objetos.join(" y ")}</b>
+: acá {que} entre {piezas.map((k) => nombreDePieza(verificacion, k)).join(" y ")}.
+                </>
+              ) : (
+                <>
+                  entre las piezas {piezas.join(" y ")} {que}. Corregí los objetos que forman esas piezas en
+                  esa zona (tocá el lugar para verlo en el 3D).
+                </>
+              )}
+            </p>
           );
         }
         return null;
@@ -537,7 +666,7 @@ export default function VerificacionPanel({
                 item.colorIcono ?? (item.estado ? ESTADO_TEXTO[item.estado] : "text-info")
               }`}
             />
-            <span className="flex-1 text-[11px] leading-snug text-base-content/85">{item.titulo}</span>
+            <span className="flex-1 text-xs leading-snug text-base-content/90">{comaDecimal(item.titulo)}</span>
             {medida && (
               <span
                 className="text-[10px] tabular-nums text-base-content/45 shrink-0"
@@ -548,7 +677,11 @@ export default function VerificacionPanel({
             )}
           </div>
         </button>
-        {activo && ficha && <div className="mx-2.5 mb-2 mt-1.5 space-y-2">{ficha}</div>}
+        {activo && ficha && (
+          <div data-ficha-abierta className="mx-2.5 mb-2 mt-1.5 space-y-2 scroll-mb-4">
+            {ficha}
+          </div>
+        )}
       </li>
     );
   };
@@ -569,7 +702,7 @@ export default function VerificacionPanel({
           className="link link-hover text-amber-600 dark:text-amber-400"
           onClick={() => onSeleccionar?.(claveAvisoModelo(a.id))}
         >
-          {a.titulo}
+          {comaDecimal(a.titulo)}
         </button>
       </p>
     );
@@ -587,19 +720,33 @@ export default function VerificacionPanel({
     );
   };
 
+  /** B3: "A1 · Muro_Oeste": sólo si el backend manda el nombre del objeto. */
+  const nombresDePiezas = (piezas: string[]) => {
+    const conNombre = piezas.filter((k) => (verificacion.piezas.get(k)?.objetos.length ?? 0) > 0);
+    if (conNombre.length === 0) return null;
+    return (
+      <p className="text-[11px] leading-snug text-base-content/65">
+        En tu modelo: {piezas.map((k) => nombreDePieza(verificacion, k)).join(" · ")}
+      </p>
+    );
+  };
+
   const fichaNudo = (n: NudoVerificacion, clave: string) => (
     <>
       {n.detalle && <DetalleNudoSvg detalle={n.detalle} escala={verificacion.escala} />}
       {vinculoAviso(n.avisoDelModelo)}
       {n.avisoDelModelo == null && n.quienTexto && (
-        <p className="text-[11px] leading-snug text-base-content/60">{n.quienTexto}</p>
+        <p className="text-[11px] leading-snug text-base-content/75">{comaDecimal(n.quienTexto)}</p>
       )}
       {editadasAMano(n.piezas)}
+      {nombresDePiezas(n.piezas)}
       {accionesDe(
         clave,
-        [...n.acciones, ...accionesDeMoverBorde(verificacion, n)],
+        [...accionesDeMoverBorde(verificacion, n), ...n.acciones],
         n.peorCmEdificio,
         n.piezas,
+        n.avisoDelModelo,
+        n.tipos[0] ?? "",
       )}
     </>
   );
@@ -608,8 +755,8 @@ export default function VerificacionPanel({
   const fichaHueco = (h: HuecoVerificacion) => (
     <>
       {vinculoAviso(h.avisoDelModelo)}
-      <p className="text-[11px] leading-snug text-base-content/75">{h.texto}</p>
-      <p className="text-[11px] leading-snug text-base-content/55">{h.pregunta}</p>
+      <p className="text-[11px] leading-snug text-base-content/80">{comaDecimal(h.texto)}</p>
+      <p className="text-[11px] leading-snug text-base-content/65">{h.pregunta}</p>
     </>
   );
 
@@ -617,17 +764,20 @@ export default function VerificacionPanel({
     <>
       {vinculoAviso(p.avisoDelModelo)}
       {(p.quienTexto || p.detalle) && (
-        <p className="text-[11px] leading-snug text-base-content/60">{p.quienTexto ?? p.detalle}</p>
+        <p className="text-[11px] leading-snug text-base-content/75">{comaDecimal(p.quienTexto ?? p.detalle)}</p>
       )}
       {p.detalle && p.quienTexto && (
         <p className="text-[11px] leading-snug text-base-content/45">{p.detalle}</p>
       )}
       {editadasAMano(p.piezas)}
+      {nombresDePiezas(p.piezas)}
       {accionesDe(
         clave,
-        [...p.acciones, ...accionesDeMoverBorde(verificacion, p)],
+        [...accionesDeMoverBorde(verificacion, p), ...p.acciones],
         p.peorCmEdificio,
         p.piezas,
+        p.avisoDelModelo,
+        p.tipo,
       )}
     </>
   );
@@ -685,31 +835,128 @@ export default function VerificacionPanel({
   const filtro = <T extends { estado: EstadoVerificacion }>(xs: T[]) =>
     soloNoArma ? xs.filter((x) => x.estado === "no_arma") : xs;
 
+  // A3: UNA frase arriba, que sale del veredicto del backend y no se contradice
+  // con lo que se lista abajo (con `soloNoArma` se lista sólo lo que no arma).
+  const unico = veredictoUnico(verificacion);
+  const nivel: NivelVeredicto = soloNoArma && unico.nivel !== "no_arma" ? "arma" : unico.nivel;
+  const huecosVisibles = huecosSinRepetir(verificacion);
+  const huecosRepetidos = verificacion.huecos.length - huecosVisibles.length;
+  // E1: dos preguntas distintas, cada una con su respuesta.
+  const r = verificacion.resumen;
+  const encuentros =
+    r.unionesNoArma > 0
+      ? `${r.unionesNoArma === 1 ? "1 unión no arma" : `${r.unionesNoArma} uniones no arman`} y ${r.unionesOk + r.unionesRevisar} encajan (de ${r.uniones} medidas)`
+      : r.unionesRevisar > 0
+        ? `${r.unionesOk} de ${r.uniones} uniones encajan justo; ${r.unionesRevisar} quedan con poco juego`
+        : `las ${r.uniones} uniones medidas encajan`;
+  const comparado: string[] = [];
+  if (verificacion.faltantes.length > 0)
+    comparado.push(
+      verificacion.faltantes.length === 1
+        ? "falta 1 parte del modelo"
+        : `faltan ${verificacion.faltantes.length} partes del modelo`,
+    );
+  if (verificacion.inventado.length > 0)
+    comparado.push(
+      verificacion.inventado.length === 1
+        ? "1 pieza tiene material que el modelo no tiene"
+        : `${verificacion.inventado.length} piezas tienen material que el modelo no tiene`,
+    );
+  const sinComparar = sinMedirPartes.has("faltantes") || sinMedirPartes.has("inventado");
+
   return (
-    <div className={`border-b border-base-300/30 ${ESTADO_FONDO[estadoTitular]}`}>
-      <div className="flex items-center gap-2 px-3 pt-2.5 pb-2">
-        {veredicto === "listo" ? (
-          <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
-        ) : veredicto === "revisar" ? (
-          <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
+    <div ref={raiz} className={`border-b border-base-300/30 ${NIVEL_FONDO[nivel]}`}>
+      <div className="flex items-start gap-2 px-3 pt-2.5 pb-2">
+        {nivel === "arma" ? (
+          <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
+        ) : nivel === "mirar" ? (
+          <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
         ) : (
-          <XCircle className="w-4 h-4 text-error shrink-0" />
+          <XCircle className="w-4 h-4 text-error shrink-0 mt-0.5" />
         )}
-        <div className="min-w-0">
-          <p className={`text-xs font-semibold ${ESTADO_TEXTO[estadoTitular]}`}>
-            {titularVerificacion(verificacion)}
+        <div className="min-w-0 flex-1">
+          <p className={`text-sm font-semibold leading-snug ${NIVEL_TEXTO[nivel]}`} data-veredicto={nivel}>
+            {unico.frase}
           </p>
+          {unico.nivel === "no_arma" && unico.paraMirar > 0 && !soloNoArma && (
+            <p className="text-[11px] text-base-content/70">
+              Además hay {unico.paraMirar === 1 ? "1 cosa" : `${unico.paraMirar} cosas`} para mirar, que no
+              impiden armar.
+            </p>
+          )}
           {aplicando && (
             <p className="text-[11px] text-primary flex items-center gap-1">
               <span className="loading loading-spinner loading-xs" />
               Recalculando la verificación… puede tardar unos segundos.
             </p>
           )}
-          <p className="text-[11px] text-base-content/50">{explicacionVeredicto(verificacion)}</p>
+          {/* De dónde sale el "no arma", si no es de uniones (ésas ya están en la frase). */}
+          {unico.nivel === "no_arma" && verificacion.resumen.unionesNoArma === 0 && (
+            <p className="text-[11px] text-base-content/70">{explicacionVeredicto(verificacion)}</p>
+          )}
+          {!soloNoArma && (
+            <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-base-content/75">
+              <li>
+                <b className="font-semibold">Encuentros entre piezas:</b> {encuentros}.
+              </li>
+              <li>
+                <b className="font-semibold">Comparado con tu modelo:</b>{" "}
+                {sinComparar
+                  ? "no lo pudimos comparar entero (mirá el aviso amarillo)."
+                  : comparado.length > 0
+                    ? `${comparado.join("; ")}.`
+                    : "las piezas reproducen todo el modelo."}
+              </li>
+            </ul>
+          )}
+          {avisoEscala && <p className="mt-0.5 text-[11px] text-info">{avisoEscala}</p>}
         </div>
+        {!soloNoArma && (
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            {/* B8: la escala de la maqueta, visible y cambiable desde la revisión. */}
+            <label className="flex items-center gap-1 text-[10px] text-base-content/65">
+              Escala
+              {onCambiarEscala ? (
+                <select
+                  className="select select-bordered select-xs h-6 min-h-6 bg-base-100 text-[11px]"
+                  aria-label="Escala de la maqueta"
+                  value={verificacion.escala}
+                  disabled={aplicando}
+                  onChange={(e) => onCambiarEscala(Number(e.target.value))}
+                >
+                  {[...new Set([...PRINT_SCALE_OPTIONS, verificacion.escala])]
+                    .sort((a, b) => a - b)
+                    .map((d) => (
+                      <option key={d} value={d}>
+                        {formatPrintScaleRatio(d)}
+                      </option>
+                    ))}
+                </select>
+              ) : (
+                <b className="font-semibold text-base-content/75">{formatPrintScaleRatio(verificacion.escala)}</b>
+              )}
+            </label>
+            {hayCorrecciones(verificacion) && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs h-6 min-h-6 gap-1 text-[10px] font-medium text-base-content/75"
+                title="Un archivo de texto con lo que hay que corregir en el programa de 3D: objeto, problema, medida y lugar"
+                onClick={() =>
+                  descargarTexto(
+                    `correcciones_${(archivo || "modelo").replace(/\.[^.]+$/, "")}.txt`,
+                    listaDeCorrecciones(verificacion, archivo),
+                  )
+                }
+              >
+                <Download className="w-3 h-3" />
+                Descargar lista de correcciones
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      <div className="max-h-[55vh] overflow-y-auto custom-scrollbar pb-2">
+      <div className={`${scrollPropio ? "max-h-[55vh] overflow-y-auto custom-scrollbar" : ""} pb-2`}>
         {verificacion.sinMedir.length > 0 && (
           // §2.11: arriba de todo y en amarillo. El veredicto ya no es "listo".
           <section className="px-2 pt-1" aria-label="Sin medir">
@@ -730,6 +977,7 @@ export default function VerificacionPanel({
           <section className="px-2 pt-1" aria-label="Errores del modelo 3D">
             <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
               El modelo 3D trae estos errores <span className="font-normal">({cuenta("avisos_del_modelo", avisosModelo.length)})</span>
+              <Marca marca={avisosModelo.some(avisoImpide) ? "impide" : "mirar"} />
             </h4>
             {verificacion.avisosDelModeloTexto && (
               <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/60">
@@ -754,22 +1002,32 @@ export default function VerificacionPanel({
                       <div className="flex items-start gap-2">
                         <AlertTriangle
                           className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
-                            a.gravedad === "impide" ? "text-error" : "text-amber-500"
+                            avisoImpide(a) ? "text-error" : "text-amber-500"
                           }`}
                         />
-                        <span className="flex-1 text-[11px] leading-snug text-base-content/85">{a.titulo}</span>
+                        <span className="flex-1 text-xs leading-snug text-base-content/90">
+                          {comaDecimal(a.titulo)}
+                        </span>
+                        {/* El rótulo sale del `estado` (el que decide el veredicto): así no
+                            dice "impide" en una maqueta que el encabezado da por armable. */}
                         <span
                           className={`shrink-0 rounded px-1 text-[9px] font-semibold uppercase ${
-                            a.gravedad === "impide" ? "bg-error/15 text-error" : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                            avisoImpide(a)
+                              ? "bg-error/15 text-error"
+                              : a.gravedad === "impide"
+                                ? "bg-warning/20 text-warning"
+                                : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
                           }`}
                         >
-                          {a.gravedad === "impide" ? "Impide armar" : "Para mirar"}
+                          {avisoImpide(a) ? "Impide armar" : a.gravedad === "impide" ? "Corregilo antes de cortar" : "Para mirar"}
                         </span>
                       </div>
                     </button>
                     {activo && (
                       <div className="mx-2.5 mb-2 mt-1.5 space-y-1.5">
-                        <p className="text-[11px] leading-snug text-base-content/70">{a.texto}</p>
+                        <p className="text-[11px] leading-snug text-base-content/80">
+                          <TextoConDetalle texto={a.texto} />
+                        </p>
                         {a.lugares.length > 1 && (
                           <div className="flex flex-wrap items-center gap-1 text-[10px] text-base-content/55">
                             <span>Se repite en {a.lugares.length} lugares:</span>
@@ -870,12 +1128,11 @@ export default function VerificacionPanel({
               if (nudos.length + sueltos.length === 0) return null;
               return (
                 <section key={b.quien ?? "sin-quien"} className="px-2 pt-1">
-                  <h4
-                    className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50"
-                    title={b.ayuda}
-                  >
+                  <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/65">
                     {b.titulo} <span className="font-normal">({nudos.length + sueltos.length})</span>
+                    <Marca marca={marcaDeLugares([...nudos, ...sueltos])} />
                   </h4>
+                  <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/60">{b.ayuda}</p>
                   <ul className="space-y-1">
                     {nudos.map((n) =>
                       fila(claveNudo(n.id), n, n.tipos[0] ?? "", fichaNudo(n, claveNudo(n.id))),
@@ -903,10 +1160,11 @@ export default function VerificacionPanel({
                 <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50">
                   Partes del modelo que no quedaron en ninguna pieza{" "}
                   <span className="font-normal">({cuenta("faltantes", verificacion.faltantes.length)})</span>
+                  <Marca marca="mirar" />
                 </h4>
                 <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/50">
-                  Las piezas encajan, pero a la maqueta le falta esto del modelo. Avisanos si no es
-                  intencional.
+                  A la maqueta le falta esto del modelo: no va en ninguna pieza. Si no es a propósito,
+                  revisalo antes de cortar. Tocá cada uno para verlo marcado en el 3D.
                 </p>
                 <ul className="space-y-1">
                   {verificacion.faltantes.map((f) =>
@@ -934,6 +1192,7 @@ export default function VerificacionPanel({
                 <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50">
                   Piezas que agregan material que el modelo no tiene{" "}
                   <span className="font-normal">({cuenta("inventado", verificacion.inventado.length)})</span>
+                  <Marca marca="mirar" />
                 </h4>
                 <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/50">
                   Tapan un hueco o sobresalen del modelo. Revisalas antes de cortar.
@@ -964,13 +1223,13 @@ export default function VerificacionPanel({
               </section>
             )}
 
-            {!soloNoArma && verificacion.huecos.length > 0 && (
+            {!soloNoArma && huecosVisibles.length > 0 && (
               <section className="px-2 pt-2">
                 <button
                   type="button"
                   aria-expanded={verHuecos || seleccion?.startsWith("h:")}
                   onClick={() => setVerHuecos((v) => !v)}
-                  className="w-full flex items-center gap-1 px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50"
+                  className="w-full flex flex-wrap items-center gap-1 px-1 pt-1 pb-0.5 text-left text-[10px] font-semibold uppercase tracking-wider text-base-content/65"
                 >
                   <ChevronRight
                     className={`w-3 h-3 transition-transform ${
@@ -978,16 +1237,19 @@ export default function VerificacionPanel({
                     }`}
                   />
                   Huecos que quedan en la maqueta{" "}
-                  <span className="font-normal">({cuenta("huecos", verificacion.huecos.length)})</span>
+                  <span className="font-normal">({cuenta("huecos", huecosVisibles.length)})</span>
+                  <Marca marca="mirar" />
                 </button>
                 {(verHuecos || seleccion?.startsWith("h:")) && (
                   <>
                     <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/50">
                       Puede ser diseño (un vano, una junta) o un error del modelo. Revisalos antes de
                       cortar.
+                      {huecosRepetidos > 0 &&
+                        ` No se repiten acá ${huecosRepetidos === 1 ? "1 hueco que ya figura" : `${huecosRepetidos} huecos que ya figuran`} arriba, como unión.`}
                     </p>
                     <ul className="space-y-1">
-                      {verificacion.huecos.map((h) =>
+                      {huecosVisibles.map((h) =>
                         fila(
                           claveHueco(h.id),
                           {
@@ -1028,7 +1290,7 @@ export default function VerificacionPanel({
                   type="button"
                   aria-expanded={verNoSeCortan || seleccion?.startsWith("s:")}
                   onClick={() => setVerNoSeCortan((v) => !v)}
-                  className="w-full flex items-center gap-1 px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50"
+                  className="w-full flex flex-wrap items-center gap-1 px-1 pt-1 pb-0.5 text-left text-[10px] font-semibold uppercase tracking-wider text-base-content/65"
                 >
                   <ChevronRight
                     className={`w-3 h-3 transition-transform ${
@@ -1037,6 +1299,7 @@ export default function VerificacionPanel({
                   />
                   Objetos del modelo que no se cortan{" "}
                   <span className="font-normal">({cuenta("no_se_cortan", verificacion.noSeCortan.length)})</span>
+                  <Marca marca="info" />
                 </button>
                 {(verNoSeCortan || seleccion?.startsWith("s:")) && (
                   <>
