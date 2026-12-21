@@ -7,9 +7,7 @@ const SYMBOLS = [
   "n·p = d",
   "A = l×h",
   "∠90°",
-  "1:100",
   "∑ aᵢ",
-  "1:50",
   "△",
   "⊿",
   "⊥",
@@ -23,14 +21,11 @@ const SYMBOLS = [
   "∥",
   "≈",
   "∠45°",
-  "⌀ 20",
   "dx/dy",
   "ax + by + c",
   "x² + y²",
   "θ = 30°",
   "k · n",
-  "h = 2.40 m",
-  "1:25",
   "▲",
   "◢",
   "⬡",
@@ -82,17 +77,23 @@ function buildPlacements(count: number): Placed[] {
       delay: -rand() * 30,
       driftX: (rand() - 0.5) * 80,
       driftY: -40 - rand() * 80,
-      opacity: 0.1 + rand() * 0.08,
+      // Bien tenue: es decoración, no tiene que parecer parte de la interfaz (D).
+      opacity: 0.05 + rand() * 0.05,
     });
   }
   return result;
 }
 
+/**
+ * Fondo decorativo de /home. No recibe clics (`pointer-events-none`), queda detrás del
+ * contenido y NO usa escalas ("1:50", "1:100") ni medidas: se confundían con las
+ * opciones del formulario de subida.
+ */
 export default function BackgroundSymbols() {
   const placements = useMemo(() => buildPlacements(48), []);
 
   return (
-    <div className="fixed inset-0 pointer-events-none overflow-hidden z-0 text-base-content" aria-hidden="true">
+    <div className="fixed inset-0 pointer-events-none select-none overflow-hidden z-0 text-base-content" aria-hidden="true" data-testid="fondo-decorativo">
       {placements.map((p, i) => (
         <span
           key={i}

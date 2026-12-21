@@ -6,11 +6,15 @@
 
 export type FlowStep = "upload" | "review" | "nesting" | "payment";
 
-const STEPS: { key: FlowStep; label: string }[] = [
+/** Mismo criterio que `src/app/payment`: con el pago desactivado, el último paso sólo descarga. */
+const PAGO_DESACTIVADO = process.env.NEXT_PUBLIC_PAGO_DESACTIVADO === "1";
+
+export const STEPS: { key: FlowStep; label: string }[] = [
   { key: "upload", label: "Subir" },
   { key: "review", label: "Revisar y armar" },
   { key: "nesting", label: "Planchas" },
-  { key: "payment", label: "Pago" },
+  // "Pago" a secas asustaba en el primer paso cuando no se cobra nada.
+  { key: "payment", label: PAGO_DESACTIVADO ? "Descargar" : "Pago y descarga" },
 ];
 
 export default function StepIndicator({

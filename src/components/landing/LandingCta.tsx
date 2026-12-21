@@ -7,6 +7,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowRight } from "lucide-react";
 import { revealOnSectionLand, scheduleLandingScrollRefresh } from "./landingScroll";
 import LandingFooter from "./LandingFooter";
+import { CTA_HREF, CTA_PRINCIPAL } from "./HeroIntro";
 
 function LandingCta() {
   const sectionRef = useRef<HTMLElement>(null);
@@ -71,16 +72,16 @@ function LandingCta() {
             className="landing-cta-inner max-w-xl mx-auto text-center p-10 md:p-12 rounded-3xl border border-primary/30 bg-gradient-to-br from-primary/12 via-base-100/80 to-secondary/10 shadow-[0_0_60px_color-mix(in_oklch,var(--color-primary)_12%,transparent)]"
           >
             <h2 className="text-2xl md:text-3xl font-extrabold mb-3 e2d-title-glow">
-              Probar Eficiencia2D
+              Empezá con tu modelo
             </h2>
             <p className="text-base-content/65 mb-8 leading-relaxed">
               Subí un .obj, recorré el visor 3D y llegá a tus planchas cuando estés listo.
             </p>
             <Link
-              href="/home"
+              href={CTA_HREF}
               className="btn btn-primary btn-lg gap-2 shadow-xl shadow-primary/35 px-10"
             >
-              Ir a la app
+              {CTA_PRINCIPAL}
               <ArrowRight size={18} />
             </Link>
           </div>

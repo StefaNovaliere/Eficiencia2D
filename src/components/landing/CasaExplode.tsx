@@ -1,10 +1,10 @@
 "use client";
 
 import { memo, useLayoutEffect, useRef } from "react";
-import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ArrowRight, Cloud, Laptop, Smartphone, Check } from "lucide-react";
+import { Cloud, Laptop, Smartphone, Check } from "lucide-react";
+import HeroIntro from "./HeroIntro";
 import { CASA_EXPLODE_SVG, CASA_VIEWBOX } from "./casaExplodeSvg";
 import { scheduleLandingScrollRefresh } from "./landingScroll";
 
@@ -107,7 +107,7 @@ const BEATS = [
   },
   {
     start: 0.14,
-    step: "02 · componentes",
+    step: "02 · piezas",
     title: "Cada parte, identificada",
     body: "El modelo se descompone pieza por pieza. Hasta las paredes de cada piso se reparten una por una.",
   },
@@ -115,7 +115,7 @@ const BEATS = [
     start: 0.34,
     step: "03 · anidado",
     title: "Vuelan a la plancha",
-    body: "Cada componente se acomoda solo en la lámina de corte, agrupado por tipo y aprovechando el material.",
+    body: "Cada pieza se acomoda sola en la lámina de corte, agrupado por tipo y aprovechando el material.",
   },
   {
     start: 0.5,
@@ -838,36 +838,7 @@ function CasaExplode() {
   return (
     <section ref={sectionRef} id="recorrido" className="casa-explode-section">
       <div ref={pinRef} className="casa-explode-pin">
-      <div ref={introRef} className="casa-intro">
-        <p className="casa-intro-badge">modelos 3D · corte · nube</p>
-        <img
-          src="/images/logoFaviconE2d.svg"
-          alt="Eficiencia2D"
-          width={239}
-          height={107}
-          className="casa-intro-logo e2d-logo-glow"
-        />
-        <h1 className="casa-intro-title e2d-title-glow">
-          Cortá en{" "}
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-secondary to-primary">
-            3D
-          </span>
-          . Exportá planchas.
-        </h1>
-        <p className="casa-intro-lead">
-          La mayor parte del trabajo es revisar el modelo, medir y marcar cortes.
-          Las planchas vienen al final.
-        </p>
-        <div className="casa-intro-cta">
-          <Link href="/home" className="btn btn-primary gap-2 shadow-lg shadow-primary/35 px-8">
-            Empezar
-            <ArrowRight size={16} />
-          </Link>
-          <a href="#probar" className="btn btn-ghost border border-primary/25 text-primary/90">
-            Ver el flujo
-          </a>
-        </div>
-      </div>
+      <HeroIntro ref={introRef} />
 
       <div ref={copyRef} className="casa-explode-copy" style={{ opacity: 0 }}>
         <p className="casa-explode-kicker">de la casa a la plancha</p>

@@ -13,7 +13,13 @@ import {
   whenLandingSectionsReady,
 } from "./landingScroll";
 
-const CasaExplode = dynamic(() => import("./CasaExplode"), { ssr: false });
+import { CTA_HREF, CTA_PRINCIPAL, HeroIntroCargando } from "./HeroIntro";
+
+// Mientras baja la animación se ve el inicio con su botón (antes: pantalla negra).
+const CasaExplode = dynamic(() => import("./CasaExplode"), {
+  ssr: false,
+  loading: () => <HeroIntroCargando />,
+});
 const LandingPlans = dynamic(() => import("./LandingPlans"), { ssr: false });
 const LandingCta = dynamic(() => import("./LandingCta"), { ssr: false });
 
@@ -73,17 +79,14 @@ export default function LandingPage() {
           <a href="#planes" className="hover:text-primary transition-colors">
             Planes
           </a>
-          <a href="#probar" className="hover:text-primary transition-colors">
-            Probar
-          </a>
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
           <NeonThemeSwitch />
           <Link href="/login" className="btn btn-ghost btn-sm hidden sm:inline-flex">
             Ingresar
           </Link>
-          <Link href="/home" className="btn btn-primary btn-sm gap-1 shadow-lg shadow-primary/30">
-            Abrir app
+          <Link href={CTA_HREF} className="btn btn-primary btn-sm gap-1 shadow-lg shadow-primary/30">
+            {CTA_PRINCIPAL}
             <ArrowRight size={14} />
           </Link>
         </div>
