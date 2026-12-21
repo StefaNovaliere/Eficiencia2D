@@ -88,7 +88,7 @@ function textoHerramienta(
         ? "Elegí una pared y dibujá arrastrando: la línea se graba en rojo (no corta). Esc para salir."
         : "Elegí una pared y arrastrá sobre ella: la marca se graba en rojo (no corta). Esc para salir.";
     case "rib":
-      return "Acercá el mouse a una unión entre dos paredes y hacé clic para colocar el nervio. Esc para salir.";
+      return "Acercá el mouse a la junta entre una pared y un piso (se ve mejor con Rayos X) y hacé clic para colocar el nervio. Esc para salir.";
     case "angle":
       return opciones.anguloModo === "panels"
         ? `${tocá} dos piezas para ver el ángulo entre ellas. Esc para salir.`
