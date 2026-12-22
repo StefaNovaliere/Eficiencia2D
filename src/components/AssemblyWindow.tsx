@@ -1,7 +1,7 @@
 "use client";
 
 import AvisoPlaca from "@/components/AvisoPlaca";
-import { espesorMm } from "@/core/planchas-corte";
+import { espesorMm, textoMaterial } from "@/core/planchas-corte";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -442,7 +442,7 @@ export function HojaDeImpresion({
         <h1 style={{ fontSize: "18pt", fontWeight: 700, margin: 0 }}>Instructivo de armado · {proyecto}</h1>
         <p style={{ margin: "2px 0 0", color: TINTA_SUAVE }}>
           Escala {formatPrintScaleRatio(escala)} · {totales.total_panels} piezas ({totales.wall_count} muros
-          {totales.floor_count > 0 ? `, ${totales.floor_count} pisos` : ""}) · MDF {espesorMm(verificacion)} mm
+          {totales.floor_count > 0 ? `, ${totales.floor_count} pisos` : ""}) · {textoMaterial(espesorMm(verificacion))}
         </p>
       </header>
       <p
@@ -1842,14 +1842,14 @@ export default function AssemblyWindow({
                 {!vanosAbiertos && pedidasCerrar > 0 && (
                   <p className="text-[11px] leading-snug text-base-content/85">
                     <b className="font-semibold text-info">Aberturas cerradas, como elegiste.</b>{" "}
-                    {pedidasCerrar === 1 ? "1 abertura sale" : `${pedidasCerrar} aberturas salen`} en MDF con su
+                    {pedidasCerrar === 1 ? "1 abertura sale" : `${pedidasCerrar} aberturas salen`} cortadas en la placa con su
                     muro.
                   </p>
                 )}
                 {!vanosAbiertos && aberturasCerradas === null && (
                   <p className="text-[11px] leading-snug text-base-content/85">
                     <b className="font-semibold text-info">Aberturas cerradas, como elegiste.</b> Lo que hay en
-                    los vanos sale en MDF con su muro.
+                    los vanos se corta en la placa con su muro.
                   </p>
                 )}
                 {avisoAberturasNaranja && (
@@ -1887,7 +1887,7 @@ export default function AssemblyWindow({
                         )
                       }
                     />
-                    Cerrar las aberturas (los vidrios salen en MDF con su muro)
+                    Cerrar las aberturas (los vidrios se cortan en la placa con su muro)
                     {enCurso?.clave === CLAVE_VANOS && (
                       <span className="inline-flex items-center gap-1 text-base-content/55">
                         <span className="loading loading-spinner loading-xs" />
@@ -2008,7 +2008,7 @@ export default function AssemblyWindow({
                   title={colorPorEstado ? "Volver a ver la madera; los problemas siguen marcados" : "Pintar cada pieza según si encaja"}
                 >
                   <Palette className="w-3 h-3" />
-                  {colorPorEstado ? "Color: estado" : "Color: MDF"}
+                  {colorPorEstado ? "Color: estado" : "Color: madera"}
                 </button>
               )}
               {selectedPanelId && (

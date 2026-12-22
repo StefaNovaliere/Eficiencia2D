@@ -872,7 +872,7 @@ export default function NestingPreview({
   // papel. En láser la plancha es la que se elige acá.
   const isCardboard = !esLaser(pageMode);
   const espesor = espesorMm(nesting.verificacion);
-  const material = textoMaterial(pageMode, espesor);
+  const material = textoMaterial(espesor);
   // La plancha efectiva es siempre la que usó el backend (`nesting.config`):
   // en cartón es la derivada del papel, en láser coincide con `sheetConfig`.
   const plancha = nesting.config;
@@ -1280,7 +1280,7 @@ export default function NestingPreview({
           <span className="join" role="radiogroup" aria-label="Cómo vas a cortar">
             {MODOS_DE_CORTE.map((m) => {
               const activo = m.valor === pageMode;
-              const titulo = m.valor === "one_per_sheet" ? `A mano · cartón, hojas ${paper}` : m.titulo;
+              const titulo = m.valor === "one_per_sheet" ? `A mano · hojas ${paper}` : m.titulo;
               return (
                 <button
                   key={m.valor}
@@ -1472,7 +1472,7 @@ export default function NestingPreview({
                 ✕
               </button>
             </div>
-            <p className="mt-2"><b>{modoActual.valor === "one_per_sheet" ? `A mano · cartón, hojas ${paper}` : modoActual.titulo}:</b> {modoActual.detalle(espesor)}</p>
+            <p className="mt-2"><b>{modoActual.valor === "one_per_sheet" ? `A mano · hojas ${paper}` : modoActual.titulo}:</b> {modoActual.detalle(espesor)}</p>
             {isCardboard && (
               <p className="mt-1.5">
                 Plancha de <b>{formatSheetSizeCm(plancha.widthM, plancha.heightM)}</b>: la hoja menos el margen.

@@ -81,7 +81,7 @@ export const PASOS_DEL_RECORRIDO: TourStep[] = [
     id: "color",
     pantalla: "armado",
     target: "armado-color",
-    title: "Color: MDF o estado",
+    title: "Color: madera o estado",
     body: "La maqueta abre en color madera. Con este botón se pinta según si encaja, como la ves ahora: verde encaja, amarillo para mirar, magenta no arma y gris sin comprobar.",
     placement: "top",
     companions: ["armado-visor", "armado-referencia"],

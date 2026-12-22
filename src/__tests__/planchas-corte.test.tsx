@@ -128,7 +128,7 @@ describe("A1: cómo se corta y de qué tamaño es la plancha", () => {
     expect(resumen).toContain("2 planchas de 100 × 60 cm: 1 de paredes y 1 de pisos");
     // E5: el modo láser no promete "todo en una plancha".
     expect(screen.queryByText(/todo en una plancha/)).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: /A mano · cartón, hojas A4/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /A mano · hojas A4/ }));
     expect(onPageModeChange).toHaveBeenCalledWith("one_per_sheet");
   });
 

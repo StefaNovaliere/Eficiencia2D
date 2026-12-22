@@ -1,6 +1,6 @@
 "use client";
 
-import { PLACAS_MM, PLACA_POR_DEFECTO, parsePlaca, type PlacaMm } from "@/core/placa";
+import { PLACAS_MM, PLACA_POR_DEFECTO, parsePlaca, type PlacaMm, nombrePlaca } from "@/core/placa";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -151,6 +151,7 @@ function IconoTipo({ tipo, className }: { tipo: string; className: string }) {
     case "superpuestas":
       return <Layers className={className} />;
     case "pieza_fina":
+    case "tira_fragil":
       return <Minus className={className} />;
     case "sin_cubrir":
       return <CircleDashed className={className} />;
@@ -973,7 +974,7 @@ export default function VerificacionPanel({
                 >
                   {PLACAS_MM.map((mm) => (
                     <option key={mm} value={mm}>
-                      {mm} mm
+                      {nombrePlaca(mm)}
                     </option>
                   ))}
                 </select>
@@ -1439,7 +1440,7 @@ export default function VerificacionPanel({
                 {(verNoSeCortan || seleccion?.startsWith("s:")) && (
                   <>
                     <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/50">
-                      No están en ninguna plancha de MDF. No cambian el veredicto.
+                      No están en ninguna plancha de corte. No cambian el veredicto.
                     </p>
                     <ul className="space-y-1">
                       {verificacion.noSeCortan.map((x) =>

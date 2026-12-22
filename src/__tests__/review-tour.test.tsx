@@ -122,7 +122,7 @@ describe("Recorrido", () => {
     siguiente();
     esperar(ESPERA_ANCLA_MS + 200);
     esperar();
-    expect(screen.getByText("Color: MDF o estado")).toBeInTheDocument();
+    expect(screen.getByText("Color: madera o estado")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
     esperar(ESPERA_ANCLA_MS + 200);
     esperar();

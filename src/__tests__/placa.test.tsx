@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { consejoDePlaca, nombrePlaca } from "@/core/placa";
+import { textoMaterial } from "@/core/planchas-corte";
 import AvisoPlaca from "@/components/AvisoPlaca";
 import { SelectorPlaca } from "@/components/SelectorPlaca";
 import VerificacionPanel from "@/components/VerificacionPanel";
@@ -38,7 +40,7 @@ describe("espesor de la placa", () => {
     const onChange = vi.fn();
     render(<SelectorPlaca value={3} onChange={onChange} escala={50} />);
     expect(screen.getByText("10 cm de edificio")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "2 mm" }));
+    fireEvent.click(screen.getByRole("button", { name: "MDF 2 mm" }));
     expect(onChange).toHaveBeenCalledWith(2);
   });
 
@@ -50,6 +52,22 @@ describe("espesor de la placa", () => {
     expect(s.value).toBe("2");
     fireEvent.change(s, { target: { value: "3" } });
     expect(onCambiarPlaca).toHaveBeenCalledWith(3);
+  });
+
+  it("hasta 1,5 mm es cartón gris; el material sale del espesor", () => {
+    expect([3, 2, 1.5, 1].map(nombrePlaca)).toEqual(["MDF 3 mm", "MDF 2 mm", "Cartón gris 1,5 mm", "Cartón gris 1 mm"]);
+    expect(textoMaterial(1.5)).toBe("Cartón gris de 1,5 mm");
+    expect(restoreProjectState({ espesor_placa_mm: 1.5, vanos_abiertos: true })?.placaMm).toBe(1.5);
+    expect(opcionesDeArmado(true, {}, 1)).toEqual({ espesor_placa_mm: 1 });
+  });
+
+  it("recomienda otra placa sólo cuando ésa no va con la escala", () => {
+    expect(consejoDePlaca(3, 50)).toBeNull();
+    expect(consejoDePlaca(3, 100)).toBeNull();
+    expect(consejoDePlaca(1, 200)).toBeNull();
+    expect(consejoDePlaca(3, 200)).toMatch(/60 cm de edificio.*Para esa escala conviene Cartón gris 1 mm/);
+    expect(consejoDePlaca(1, 50)).toMatch(/5 cm de edificio.*huecos.*conviene MDF 3 mm/);
+    expect(consejoDePlaca(3, 500)).toMatch(/Conviene otra escala/);
   });
 
   // Un servidor sin actualizar ignora el campo y contesta con 3 mm.

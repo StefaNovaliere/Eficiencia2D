@@ -60,7 +60,7 @@ export default function ContenidoDescarga({
         resultado del control de armado.
       </p>
       <p className="text-sm text-base-content/70">
-        <b>{textoMaterial(pageMode, espesor)}</b> · escala 1:{escala}
+        <b>{textoMaterial(espesor)}</b> · escala 1:{escala}
         {planchas && <> · {planchas}</>}
       </p>
       <ul className="text-sm space-y-1.5">
@@ -73,7 +73,7 @@ export default function ContenidoDescarga({
             </span>
           ))}
           ). Tienen las líneas que corta o marca la máquina y el recuadro de cada plancha.
-          {!laser && " Si cortás a mano, imprimí los _corte.pdf al 100 % (sin ajustar a la hoja) y pegalos sobre el cartón."}
+          {!laser && " Si cortás a mano, imprimí los _corte.pdf al 100 % (sin ajustar a la hoja) y pegalos sobre la placa."}
         </li>
         <li>
           <b>Para armar:</b> los <code className={code}>_con_referencias</code> (

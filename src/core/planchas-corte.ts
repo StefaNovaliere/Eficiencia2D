@@ -15,6 +15,7 @@
 // para el mismo espesor de placa (el que informa la verificación).
 // ============================================================================
 
+import { nombreMaterial } from "./placa";
 import type { PdfPageMode } from "@/context/ProjectContext";
 import type { NestingPanel, NestingResult, SheetConfig } from "./sheet-nester";
 import type { Verificacion } from "./verificacion";
@@ -24,7 +25,7 @@ export const MODO_POR_DEFECTO: PdfPageMode = "single_page";
 
 /**
  * Espesor de placa para el que se calcula todo, si todavía no llegó la
- * verificación. Es el del backend (`PLATE_THICKNESS_M = 0.003`): no se elige.
+ * verificación. Es el que usa el backend si no se le dice otro (§7.11).
  */
 export const ESPESOR_PLACA_MM = 3;
 
@@ -39,9 +40,9 @@ export function espesorMm(v: Verificacion | null | undefined): number {
 
 const fmt = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 1 });
 
-/** "MDF de 3 mm" / "cartón de 3 mm": el material que se ve siempre. */
-export function textoMaterial(modo: PdfPageMode, espesor: number): string {
-  return esLaser(modo) ? `MDF de ${fmt(espesor)} mm` : `cartón de ${fmt(espesor)} mm`;
+/** "MDF de 3 mm" / "Cartón gris de 1 mm": sale del espesor, se corte como se corte. */
+export function textoMaterial(espesor: number): string {
+  return `${nombreMaterial(espesor)} de ${fmt(espesor)} mm`;
 }
 
 export const MODOS_DE_CORTE: Array<{
@@ -52,15 +53,15 @@ export const MODOS_DE_CORTE: Array<{
   {
     valor: "single_page",
     // E5: no es "todo en una plancha": salen tantas placas como hagan falta.
-    titulo: "Láser · placas de MDF",
+    titulo: "Láser · planchas grandes",
     detalle: (e) =>
       `Las piezas se acomodan en planchas del tamaño que elijas. Mandás los DXF de corte al láser. Ranuras y encastres calculados para placa de ${fmt(e)} mm.`,
   },
   {
     valor: "one_per_sheet",
-    titulo: "A mano · cartón, hojas A4",
+    titulo: "A mano · hojas A4",
     detalle: (e) =>
-      `Cada plancha es una hoja de papel (menos el margen): imprimís cada hoja a tamaño real, la pegás sobre el cartón y cortás. Ranuras y encastres calculados para placa de ${fmt(e)} mm.`,
+      `Cada plancha es una hoja de papel (menos el margen): imprimís cada hoja a tamaño real, la pegás sobre la placa y cortás. Ranuras y encastres calculados para placa de ${fmt(e)} mm.`,
   },
 ];
 

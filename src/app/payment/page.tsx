@@ -455,7 +455,7 @@ function PaymentPageContent() {
             Tus planchas están listas
           </h1>
           <p className="mx-5 mt-2 md:mx-10 md:text-lg">
-            {textoMaterial(pdfPageMode, espesorMm(nestingData?.verificacion))} · escala 1:{scale}
+            {textoMaterial(espesorMm(nestingData?.verificacion))} · escala 1:{scale}
             {planchas && <> · {planchas}</>}
           </p>
           <AvisoPlaca elegida={placaMm} calculada={nestingData?.verificacion?.espesorPlacaMm} />

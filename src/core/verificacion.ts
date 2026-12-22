@@ -51,6 +51,7 @@ export type TipoProblema =
   | "pieza_fina"
   | "sin_verificar"
   | "pieza_partida"
+  | "tira_fragil"
   /** §2.3: el usuario dejó una ranura de encastre o un contorno en «marcar»/«omitir». */
   | "ranura_sin_cortar"
   | "contorno_sin_cortar";

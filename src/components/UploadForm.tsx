@@ -509,7 +509,7 @@ export default function UploadForm() {
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span className="w-full font-bold">Escala de la maqueta</span>
                 <SelectorEscalaMaqueta value={scale} onChange={setScale} />
-                <span className="w-full font-bold">Espesor de la placa</span>
+                <span className="w-full font-bold">Material y espesor</span>
                 <SelectorPlaca value={placaMm} onChange={setPlacaMm} escala={scale} />
               </div>
             )}
@@ -623,10 +623,10 @@ export default function UploadForm() {
           </div>
 
           <div className="mt-6">
-            <h2 className="mb-3 text-xl font-bold">¿De qué espesor es la placa?</h2>
+            <h2 className="mb-3 text-xl font-bold">¿Con qué la vas a hacer?</h2>
             <SelectorPlaca value={placaMm} onChange={setPlacaMm} escala={scale} />
             <p className="text-sm text-base-content/60 mt-2.5 leading-relaxed">
-              Tiene que ser la misma que vas a cortar: los encuentros se calculan con ese espesor. Si no sabés, dejá 3 mm.
+              Lo que importa es el espesor: los encuentros se calculan con esa medida. Si usás otro material, elegí el que mida lo mismo. Si no sabés, dejá MDF de 3 mm.
             </p>
           </div>
 
