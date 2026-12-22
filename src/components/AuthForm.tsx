@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import BackgroundSymbols from "@/components/BackgroundSymbols";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -10,7 +10,6 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from "@/services/auth";
-import { getRols, type Rol } from "@/services/rols";
 import { Mail, CheckCircle2, ArrowRight, Eye, EyeOff } from "lucide-react";
 import TermsAcceptance from "@/components/TermsAcceptance";
 import GoogleLoginButton from "@/components/GoogleLoginButton";
@@ -46,9 +45,6 @@ export default function AuthForm({ mode, passwordUpdatedNotice }: AuthFormProps)
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [nombre, setNombre] = useState("");
-  const [rols, setRols] = useState<Rol[]>([]);
-  const [selectedRolId, setSelectedRolId] = useState<number | "">("");
-  const [isLoadingRols, setIsLoadingRols] = useState(false);
   const [error, setError] = useState("");
   const [unverifiedEmail, setUnverifiedEmail] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -56,37 +52,6 @@ export default function AuthForm({ mode, passwordUpdatedNotice }: AuthFormProps)
   const [aceptoTerminos, setAceptoTerminos] = useState(false);
 
   const isRegister = mode === "register";
-
-  useEffect(() => {
-    if (!isRegister) return;
-
-    let cancelled = false;
-    setIsLoadingRols(true);
-
-    getRols()
-      .then((loadedRols) => {
-        if (cancelled) return;
-        const safeRols = Array.isArray(loadedRols) ? loadedRols : [];
-        setRols(safeRols);
-        if (safeRols.length === 1) {
-          setSelectedRolId(safeRols[0].id);
-        }
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setRols([]);
-        setError("No se pudieron cargar los roles disponibles.");
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsLoadingRols(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isRegister]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -112,10 +77,6 @@ export default function AuthForm({ mode, passwordUpdatedNotice }: AuthFormProps)
         setError(`El nombre no puede superar ${NOMBRE_MAX_LENGTH} caracteres.`);
         return;
       }
-      if (selectedRolId === "") {
-        setError("Seleccioná un rol para tu cuenta.");
-        return;
-      }
       if (!aceptoTerminos) {
         setError("Debés aceptar los términos y condiciones para registrarte.");
         return;
@@ -126,12 +87,9 @@ export default function AuthForm({ mode, passwordUpdatedNotice }: AuthFormProps)
 
     try {
       if (isRegister) {
-        // El rol ya se validó arriba; este guard estrecha el tipo (number | "" -> number).
-        if (selectedRolId === "") return;
         const res = await register(
           trimmedEmail,
           password,
-          selectedRolId,
           nombre.trim() || undefined,
           true,
         );
@@ -341,31 +299,6 @@ export default function AuthForm({ mode, passwordUpdatedNotice }: AuthFormProps)
               )}
 
               {isRegister && (
-                <label className="form-control w-full gap-1.5">
-                  <span className="label-text font-medium">Rol</span>
-                  <select
-                    className="select select-bordered w-full bg-base-100"
-                    value={selectedRolId}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setSelectedRolId(value === "" ? "" : Number(value));
-                    }}
-                    required
-                    disabled={isLoadingRols || rols.length === 0}
-                  >
-                    <option value="" disabled>
-                      {isLoadingRols ? "Cargando roles…" : "Seleccioná un rol"}
-                    </option>
-                    {rols.map((rol) => (
-                      <option key={rol.id} value={rol.id}>
-                        {rol.rol}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-
-              {isRegister && (
                 <TermsAcceptance
                   id="registro-acepto-terminos"
                   checked={aceptoTerminos}
@@ -397,7 +330,7 @@ export default function AuthForm({ mode, passwordUpdatedNotice }: AuthFormProps)
                 disabled={
                   isLoading ||
                   (isRegister &&
-                    (isLoadingRols || selectedRolId === "" || !aceptoTerminos))
+                    !aceptoTerminos)
                 }
                 className="btn btn-primary btn-block rounded-xl shadow-lg shadow-primary/20 mt-2"
               >

@@ -36,7 +36,6 @@ interface AuthContextType {
   register: (
     email: string,
     password: string,
-    rolId: number,
     nombre?: string,
     aceptoTerminos?: boolean,
   ) => Promise<RegisterResponse>;
@@ -122,11 +121,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (
       email: string,
       password: string,
-      rolId: number,
       nombre?: string,
       aceptoTerminos = false,
     ): Promise<RegisterResponse> => {
-      return registerUser(email, password, rolId, nombre, aceptoTerminos);
+      return registerUser(email, password, nombre, aceptoTerminos);
     },
     [],
   );

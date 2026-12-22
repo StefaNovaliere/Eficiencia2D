@@ -110,11 +110,10 @@ export function clearStoredAuth(): void {
   localStorage.removeItem(AUTH_STORAGE_KEY);
 }
 
-/** Crea la cuenta — devuelve mensaje de verificación, NO devuelve JWT. */
+/** Crea la cuenta (el servidor la hace siempre de estudiante) — devuelve mensaje de verificación, NO devuelve JWT. */
 export async function registerUser(
   email: string,
   password: string,
-  rolId: number,
   nombre?: string,
   aceptoTerminos = false,
 ): Promise<RegisterResponse> {
@@ -122,7 +121,6 @@ export async function registerUser(
   const body: Record<string, string | number | boolean> = {
     email: normalizeEmail(email),
     password,
-    rol_id: rolId,
     acepto_terminos: aceptoTerminos,
   };
   if (trimmedNombre) {
