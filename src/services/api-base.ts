@@ -40,6 +40,16 @@ export function soloBackendLocal(): boolean {
   return typeof v === "string" && v.trim() !== "";
 }
 
+/**
+ * ¿La página se está viendo en la misma máquina donde se programa? Publicada, buscar
+ * `localhost` es mirar la computadora de quien la visita: no hay nada y el navegador
+ * puede pedirle un permiso de red local.
+ */
+export function paginaEnEstaMaquina(host?: string): boolean {
+  const h = host ?? (typeof window === "undefined" ? "localhost" : window.location.hostname);
+  return h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h === "";
+}
+
 export function getRemoteApiUrl(): string {
   return normalizeBaseUrl(
     process.env.NEXT_PUBLIC_API_URL ?? DEFAULT_REMOTE,
@@ -61,7 +71,7 @@ async function isApiReachable(baseUrl: string): Promise<boolean> {
   }
 }
 
-/** Resuelve la URL del backend: localhost primero, remoto si no responde. */
+/** La URL del backend: localhost primero (sólo en desarrollo), remoto si no responde. */
 export async function resolveApiBaseUrl(force = false): Promise<string> {
   if (!force && cachedBaseUrl) return cachedBaseUrl;
   if (!force && resolvePromise) return resolvePromise;
@@ -74,7 +84,7 @@ export async function resolveApiBaseUrl(force = false): Promise<string> {
     }
     const remote = getRemoteApiUrl();
 
-    if (await isApiReachable(local)) {
+    if (paginaEnEstaMaquina() && (await isApiReachable(local))) {
       cachedBaseUrl = local;
       return local;
     }

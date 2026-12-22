@@ -39,6 +39,17 @@ describe("fetchWithApiFallback", () => {
     );
   });
 
+  it("publicada, no busca un backend en la computadora de quien visita", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(healthOk());
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("window", { location: { hostname: "eficiencia2d.vercel.app" } });
+
+    const { fetchWithApiFallback } = await import("@/services/api-base");
+    await fetchWithApiFallback("/api/upload", { method: "POST" });
+
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([`${REMOTE}/api/upload`]);
+  });
+
   it("cae al remoto si local no responde", async () => {
     const fetchMock = vi
       .fn()
