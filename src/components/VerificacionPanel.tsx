@@ -158,6 +158,7 @@ function IconoTipo({ tipo, className }: { tipo: string; className: string }) {
     case "sin_verificar":
       return <HelpCircle className={className} />;
     case "pieza_partida":
+    case "pieza_en_pedazos":
       return <Unlink className={className} />;
     case "ranura_sin_cortar":
     case "contorno_sin_cortar":
@@ -851,7 +852,7 @@ export default function VerificacionPanel({
   /** La medida de un problema sin nudo: una pieza sin verificar no tiene; una partida, sus pedazos. */
   const medidaDeProblema = (p: ProblemaVerificacion): string | null | undefined => {
     if (p.tipo === "sin_verificar") return null;
-    if (p.tipo === "pieza_partida") return p.partes > 1 ? `${p.partes} pedazos` : null;
+    if (p.tipo === "pieza_partida" || p.tipo === "pieza_en_pedazos") return p.partes > 1 ? `${p.partes} pedazos` : null;
     if (p.tipo === "ranura_sin_cortar" || p.tipo === "contorno_sin_cortar") return null;
     return undefined;
   };

@@ -52,6 +52,8 @@ export type TipoProblema =
   | "sin_verificar"
   | "pieza_partida"
   | "tira_fragil"
+  /** §7.14: una etiqueta, varios pedazos que no se tocan. */
+  | "pieza_en_pedazos"
   /** §2.3: el usuario dejó una ranura de encastre o un contorno en «marcar»/«omitir». */
   | "ranura_sin_cortar"
   | "contorno_sin_cortar";
