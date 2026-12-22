@@ -17,7 +17,10 @@ export interface PropuestaIA {
   informe: string | null;
   veredictoAntes: Veredicto;
   veredictoDespues: Veredicto;
-  medidas: { que: string; antes: number; despues: number }[];
+  /** `motor`: después del motor solo, antes de la IA. */
+  medidas: { que: string; antes: number; motor: number; despues: number }[];
+  /** `false`: la mejora es toda del motor, la IA no encontró nada más. */
+  iaCambio: boolean;
   empeora: string[];
   omitidas: string[];
   /** `null`: no hay nada para aplicar. */
@@ -80,8 +83,10 @@ export function parseArregloIA(v: unknown): ArregloIA {
       medidas: (Array.isArray(r.medidas) ? r.medidas : []).map(rec).map((m) => ({
         que: String(m.que ?? ""),
         antes: numero(m.antes),
+        motor: numero(m.motor ?? m.antes),
         despues: numero(m.despues),
       })),
+      iaCambio: r.ia_cambio !== false,
       empeora: textos(r.empeora),
       omitidas: textos(r.omitidas),
       accion: r.accion ? (acciones([r.accion])[0] ?? null) : null,

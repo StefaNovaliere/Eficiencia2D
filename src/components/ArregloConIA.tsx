@@ -17,13 +17,23 @@ const CORTES: Record<string, string> = {
 };
 
 function Propuesta({ p }: { p: PropuestaIA }) {
+  const conIA = !p.sinIA && p.iaCambio;
   return (
     <div className="space-y-2 text-xs leading-snug">
       {p.corte && <p className="text-amber-600 dark:text-amber-400">{CORTES[p.corte] ?? "La IA se cortó antes de terminar."}</p>}
       {p.accion ? (
         <p>
-          La maqueta pasa de <b>{VEREDICTOS[p.veredictoAntes]}</b> a <b>{VEREDICTOS[p.veredictoDespues]}</b>, medido por el
-          motor.
+          {p.veredictoAntes === p.veredictoDespues ? (
+            <>
+              La maqueta mejora, pero sigue <b>{VEREDICTOS[p.veredictoDespues]}</b>.
+            </>
+          ) : (
+            <>
+              La maqueta pasa de <b>{VEREDICTOS[p.veredictoAntes]}</b> a <b>{VEREDICTOS[p.veredictoDespues]}</b>, medido por
+              el motor.
+            </>
+          )}
+          {!p.sinIA && !p.iaCambio && " Los cambios los encontró el motor; la IA revisó lo que queda y no encontró nada mejor."}
         </p>
       ) : (
         <p>No se encontró ningún cambio que mejore la maqueta. Queda como estaba.</p>
@@ -34,7 +44,8 @@ function Propuesta({ p }: { p: PropuestaIA }) {
             <tr>
               <th className="text-left font-normal">Lo que mide el motor</th>
               <th className="text-right font-normal">Antes</th>
-              <th className="text-right font-normal">Después</th>
+              {conIA && <th className="text-right font-normal">Motor solo</th>}
+              <th className="text-right font-normal">{conIA ? "Con la IA" : "Después"}</th>
             </tr>
           </thead>
           <tbody>
@@ -42,6 +53,7 @@ function Propuesta({ p }: { p: PropuestaIA }) {
               <tr key={m.que} className="border-t border-base-300/40">
                 <td className="py-0.5">{m.que}</td>
                 <td className="text-right tabular-nums">{m.antes}</td>
+                {conIA && <td className="text-right tabular-nums">{m.motor}</td>}
                 <td className={`text-right tabular-nums ${m.despues < m.antes ? "font-semibold" : ""}`}>{m.despues}</td>
               </tr>
             ))}

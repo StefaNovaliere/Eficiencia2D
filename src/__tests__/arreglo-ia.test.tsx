@@ -68,6 +68,19 @@ describe("arreglo con IA (§7.15)", () => {
     expect(screen.getByText(/dejan de cortarse: A7/)).toBeTruthy();
   });
 
+  it("si la IA no cambió nada, no se le atribuye la mejora del motor", async () => {
+    montar(fin({ ia_cambio: false, veredicto_despues: "revisar" }));
+    await screen.findByText(/Los cambios los encontró el motor/, {}, { timeout: 3000 });
+    expect(screen.getByText(/La maqueta mejora, pero sigue/)).toBeTruthy();
+    expect(screen.queryByText("Motor solo")).toBeNull();
+  });
+
+  it("si la IA cambió algo, separa lo que hizo el motor de lo que hizo ella", async () => {
+    montar(fin({ ia_cambio: true, medidas: [{ que: "Separaciones a la vista", antes: 17, motor: 3, despues: 1 }] }));
+    await screen.findByText("Motor solo", {}, { timeout: 3000 });
+    expect(screen.getByRole("row", { name: "Separaciones a la vista 17 3 1" })).toBeTruthy();
+  });
+
   it("sin mejora no ofrece aplicar", async () => {
     montar(fin({ accion: null }));
     await screen.findByText(/No se encontró ningún cambio/, {}, { timeout: 3000 });
