@@ -1,5 +1,7 @@
 "use client";
 
+import { SelectorPlaca } from "@/components/SelectorPlaca";
+import { PLACA_POR_DEFECTO, placaParaApi } from "@/core/placa";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useUIStore } from "@/stores/uiStore";
 import { useRouter } from "next/navigation";
@@ -123,6 +125,8 @@ export default function UploadForm() {
     setProjectFileName,
     scale,
     setScale,
+    placaMm,
+    setPlacaMm,
     setFileId,
     setPreviewObj,
     setPhase1Result,
@@ -270,6 +274,7 @@ export default function UploadForm() {
       const backendRes = await uploadDemoObj(textContent, ejemplo.nombre, token);
 
       setScale(ejemplo.escala);
+      setPlacaMm(PLACA_POR_DEFECTO);
       setFile(new File([textContent], ejemplo.nombre, { type: "text/plain" }));
       setProjectFileName(ejemplo.nombre);
       setFileId(backendRes.file_id);
@@ -379,6 +384,7 @@ export default function UploadForm() {
                   overrides: overridesToRecord(restored.savedOverrides ?? []),
                   // §6.20: el visor arma con las mismas aberturas que el instructivo.
                   ...(restored.vanosAbiertos === false ? { vanos_abiertos: false } : {}),
+                  ...placaParaApi(restored.placaMm ?? PLACA_POR_DEFECTO),
                 },
                 token,
               );
@@ -503,6 +509,8 @@ export default function UploadForm() {
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span className="w-full font-bold">Escala de la maqueta</span>
                 <SelectorEscalaMaqueta value={scale} onChange={setScale} />
+                <span className="w-full font-bold">Espesor de la placa</span>
+                <SelectorPlaca value={placaMm} onChange={setPlacaMm} escala={scale} />
               </div>
             )}
             <div>
@@ -611,6 +619,14 @@ export default function UploadForm() {
             </div>
             <p className="text-sm text-base-content/60 mt-2.5 leading-relaxed">
               1:{scale} = la maqueta es {scale} veces más chica que el edificio. La podés cambiar después.
+            </p>
+          </div>
+
+          <div className="mt-6">
+            <h2 className="mb-3 text-xl font-bold">¿De qué espesor es la placa?</h2>
+            <SelectorPlaca value={placaMm} onChange={setPlacaMm} escala={scale} />
+            <p className="text-sm text-base-content/60 mt-2.5 leading-relaxed">
+              Tiene que ser la misma que vas a cortar: los encuentros se calculan con ese espesor. Si no sabés, dejá 3 mm.
             </p>
           </div>
 

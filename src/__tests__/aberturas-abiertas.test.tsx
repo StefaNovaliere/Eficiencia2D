@@ -31,21 +31,22 @@ describe("qué se manda", () => {
     overrides: {},
     scaleDenom: 100,
     wallWallDecisions: {},
+    placaMm: 3,
   };
 
   it("abiertas (por defecto): ningún pedido lleva el campo", () => {
-    expect(opcionesDeArmado(true, {})).toEqual({});
+    expect(opcionesDeArmado(true, {}, 3)).toEqual({});
     expect(buildRecomputePayload({ ...base, vanosAbiertos: true })).not.toHaveProperty("vanos_abiertos");
     expect(buildRecomputePayload(base)).not.toHaveProperty("vanos_abiertos");
   });
 
   it("\"Cerrar las aberturas\": false a todos, /recompute incluido", () => {
-    expect(opcionesDeArmado(false, {})).toEqual({ vanos_abiertos: false });
+    expect(opcionesDeArmado(false, {}, 3)).toEqual({ vanos_abiertos: false });
     expect(buildRecomputePayload({ ...base, vanosAbiertos: false }).vanos_abiertos).toBe(false);
   });
 
   it("cerrarlas cambia las piezas: el visor vuelve a pedir la topología", () => {
-    const firma = { overrides: {}, scaleDenom: 100, wallWallDecisions: {} };
+    const firma = { overrides: {}, scaleDenom: 100, wallWallDecisions: {}, placaMm: 3 as const };
     expect(topologySignature({ ...firma, vanosAbiertos: true })).toBe(topologySignature(firma));
     expect(topologySignature({ ...firma, vanosAbiertos: false })).not.toBe(topologySignature(firma));
   });

@@ -1,5 +1,6 @@
 "use client";
 
+import { PLACAS_MM, PLACA_POR_DEFECTO, parsePlaca, type PlacaMm } from "@/core/placa";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -217,6 +218,8 @@ export interface VerificacionPanelProps {
   scrollPropio?: boolean;
   /** Cambiar la escala de la maqueta desde la revisión (pasa por el mismo recálculo que una acción). */
   onCambiarEscala?: (denominador: number) => void;
+  /** §7.11: cambiar el espesor de la placa. */
+  onCambiarPlaca?: (mm: PlacaMm) => void;
   /** Una línea que explica que el reporte se recalculó por un cambio de escala. */
   avisoEscala?: string | null;
   /** Nombre del archivo, para la lista de correcciones. */
@@ -442,6 +445,7 @@ export default function VerificacionPanel({
   onQuitarEdicion,
   scrollPropio = true,
   onCambiarEscala,
+  onCambiarPlaca,
   avisoEscala = null,
   archivo = "",
   onElegirPieza,
@@ -954,6 +958,27 @@ export default function VerificacionPanel({
                 <b className="font-semibold text-base-content/75">{formatPrintScaleRatio(verificacion.escala)}</b>
               )}
             </label>
+            {onCambiarPlaca && (
+              <label className="flex items-center gap-1 text-[10px] text-base-content/65">
+                Placa
+                <select
+                  className="select select-bordered select-xs h-6 min-h-6 max-sm:h-10 max-sm:min-h-10 max-sm:text-sm bg-base-100 text-[11px]"
+                  aria-label="Espesor de la placa"
+                  value={verificacion.espesorPlacaMm || PLACA_POR_DEFECTO}
+                  disabled={aplicando}
+                  onChange={(e) => {
+                    const mm = parsePlaca(Number(e.target.value));
+                    if (mm) onCambiarPlaca(mm);
+                  }}
+                >
+                  {PLACAS_MM.map((mm) => (
+                    <option key={mm} value={mm}>
+                      {mm} mm
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {hayCorrecciones(verificacion) && (
               <button
                 type="button"

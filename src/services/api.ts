@@ -1,3 +1,4 @@
+import { PLACA_POR_DEFECTO, placaParaApi, type PlacaMm } from "@/core/placa";
 import { decodePackedFaces } from "@/core/packed-faces";
 import type { AristaPieza, NestingPanel, NestingResult } from "@/core/sheet-nester";
 import {
@@ -311,6 +312,8 @@ export interface RecomputePayload {
   wall_wall_decisions_by_pair?: DecisionPorPar[];
   /** §7.1 / §6.20: sólo `false` ("Cerrar las aberturas"); sin el campo salen abiertas. */
   vanos_abiertos?: boolean;
+  /** §7.11: espesor de la placa. Sin el campo, 3 mm. */
+  espesor_placa_mm?: PlacaMm;
 }
 
 /** `[{ groupId, newCategory }]` → `{ groupId: categoría }` para el backend. */
@@ -352,12 +355,15 @@ export function topologySignature(input: {
   wallWallDecisions: Record<number, number>;
   /** §7.1: con las aberturas cerradas las piezas son otras (el vidrio va con el muro). */
   vanosAbiertos?: boolean;
+  /** §7.11: con otra placa los recortes son otros. */
+  placaMm: PlacaMm;
 }): string {
   const juntas = Object.entries(input.wallWallDecisions)
     .map(([joint, groupId]) => `${joint}>${groupId}`)
     .sort()
     .join(",");
-  const firma = `${categorySignature(input.overrides)}#${input.scaleDenom}#${juntas}`;
+  const placa = input.placaMm === PLACA_POR_DEFECTO ? "" : `#${input.placaMm}mm`;
+  const firma = `${categorySignature(input.overrides)}#${input.scaleDenom}#${juntas}${placa}`;
   return input.vanosAbiertos === false ? `${firma}#cerradas` : firma;
 }
 
@@ -400,6 +406,7 @@ export interface RecomputeBase {
   wallWallDecisionsByPair?: DecisionPorPar[];
   /** §7.1: `false` = "Cerrar las aberturas". Sin el campo, abiertas. */
   vanosAbiertos?: boolean;
+  placaMm: PlacaMm;
 }
 
 /**
@@ -444,6 +451,7 @@ export function buildRecomputePayload(
     // §6.20: `/recompute` también recibe las aberturas, para que el visor arme
     // las mismas piezas que el instructivo. Abiertas es el valor por defecto.
     ...(base.vanosAbiertos === false ? { vanos_abiertos: false } : {}),
+    ...placaParaApi(base.placaMm),
   };
 }
 
@@ -494,6 +502,8 @@ export interface NestingPreviewPayload {
    * el vano va en acetato. Se manda sólo `false`: "Cerrar las aberturas".
    */
   vanos_abiertos?: boolean;
+  /** §7.11: espesor de la placa. Sin el campo, 3 mm. */
+  espesor_placa_mm?: PlacaMm;
   /** §7.2: con qué cara de su muro va cada placa. Se manda sólo si hay alguna. */
   caras?: Record<number, "exterior" | "interior">;
   /** §7.3: cortar / marcar / omitir cada elemento. Se manda sólo si hay alguna. */
@@ -516,17 +526,19 @@ export function operacionesParaApi(
 }
 
 /**
- * Las dos preferencias del §7 tal como van en un pedido: sólo si cambian algo.
+ * Las preferencias del §7 tal como van en un pedido: sólo si cambian algo.
  * Sin ellas el pedido es el de siempre, y el backend lo reconoce como el mismo
  * estado (responde de memoria).
  */
 export function opcionesDeArmado(
   vanosAbiertos: boolean,
   caras: Record<number, "exterior" | "interior">,
-): Pick<NestingPreviewPayload, "vanos_abiertos" | "caras"> {
+  placaMm: PlacaMm,
+): Pick<NestingPreviewPayload, "vanos_abiertos" | "caras" | "espesor_placa_mm"> {
   return {
     // §6.20: abiertas es el valor por defecto; sólo se avisa si se cerraron.
     ...(vanosAbiertos ? {} : { vanos_abiertos: false }),
+    ...placaParaApi(placaMm),
     ...(Object.keys(caras).length > 0 ? { caras } : {}),
   };
 }
@@ -571,6 +583,8 @@ export interface GenerateRequestPayload {
   forzar?: boolean;
   /** §7.1: con las aberturas abiertas (por defecto), `/generate` agrega los archivos `Acetato_*`. */
   vanos_abiertos?: boolean;
+  /** §7.11: espesor de la placa. Sin el campo, 3 mm. */
+  espesor_placa_mm?: PlacaMm;
   /** §7.2: con qué cara de su muro va cada placa. */
   caras?: Record<number, "exterior" | "interior">;
   /** §7.3: cortar / marcar / omitir cada elemento. */
@@ -1644,7 +1658,7 @@ export interface ProbetaResponse {
  * cortar la maqueta. No necesita modelo. Ver CONTRATO_verificacion.md §6.
  */
 export async function fetchProbeta(
-  payload: { sheet_config?: { width_m: number; height_m: number; gap_m: number }; paper?: string } = {},
+  payload: { sheet_config?: { width_m: number; height_m: number; gap_m: number }; paper?: string; espesor_placa_mm?: PlacaMm } = {},
   token?: string | null,
 ): Promise<ProbetaResponse> {
   const res = await apiFetch(

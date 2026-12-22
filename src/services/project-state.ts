@@ -1,3 +1,4 @@
+import { PLACA_POR_DEFECTO, parsePlaca, type PlacaMm } from "@/core/placa";
 import type { ClassificationOverride, SplitOp } from "@/core/pipeline";
 import type { SheetConfig } from "@/core/types";
 import type { UserCut } from "@/core/user-cuts";
@@ -36,6 +37,8 @@ export interface ProjectSavedState {
   combine_sheets?: boolean;
   /** §7.1: vanos abiertos, con la carpintería en acetato. */
   vanos_abiertos?: boolean;
+  /** §7.11: espesor de la placa, en mm. Un proyecto sin el campo es de 3 mm. */
+  espesor_placa_mm?: PlacaMm;
   /** §7.2: con qué cara de su muro va cada placa, por id de grupo. */
   caras?: Record<string, "exterior" | "interior">;
   /**
@@ -79,6 +82,7 @@ export interface RestoredProjectState {
   sheetConfig?: SheetConfig;
   axis?: "Y" | "Z";
   vanosAbiertos?: boolean;
+  placaMm?: PlacaMm;
   caras?: Record<number, "exterior" | "interior">;
   operaciones?: OperacionesProyecto;
   correccionesDeBorde?: CorreccionDeBorde[];
@@ -198,6 +202,8 @@ export function parseSavedState(raw: unknown): ProjectSavedState | null {
   if (typeof combine === "boolean") state.combine_sheets = combine;
 
   if (typeof o.vanos_abiertos === "boolean") state.vanos_abiertos = o.vanos_abiertos;
+  const placa = parsePlaca(o.espesor_placa_mm);
+  if (placa) state.espesor_placa_mm = placa;
 
   const caras = parseRecordOfStrings(o.caras);
   if (caras) {
@@ -264,6 +270,7 @@ export function restoreProjectState(raw: unknown): RestoredProjectState | null {
   // guardado antes sin el campo se armó con ellas cerradas (lo que era "sin
   // campo" entonces): se abre igual que se guardó.
   restored.vanosAbiertos = state.vanos_abiertos ?? false;
+  restored.placaMm = state.espesor_placa_mm ?? PLACA_POR_DEFECTO;
   if (state.caras) {
     restored.caras = Object.fromEntries(
       Object.entries(state.caras).map(([g, c]) => [Number(g), c]),

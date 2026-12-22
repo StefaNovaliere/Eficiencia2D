@@ -151,6 +151,7 @@ function PaymentPageContent() {
     savedRibs,
     savedColumns,
     vanosAbiertos,
+    placaMm,
     caras,
     operaciones,
     correccionesDeBorde,
@@ -285,7 +286,7 @@ function PaymentPageContent() {
         // devuelve el reporte. `forzar` es la salida "Generar igual".
         bloquear_si_no_arma: true,
         forzar,
-        ...opcionesDeArmado(vanosAbiertos, caras),
+        ...opcionesDeArmado(vanosAbiertos, caras, placaMm),
         ...operacionesParaApi(operaciones),
         ...correccionesParaApi(correccionesDeBorde),
         ...edicionesParaApi(edicionesDeBorde),
@@ -348,6 +349,7 @@ function PaymentPageContent() {
     savedRibs,
     savedColumns,
     vanosAbiertos,
+    placaMm,
     caras,
     operaciones,
     correccionesDeBorde,
@@ -484,7 +486,7 @@ function PaymentPageContent() {
             </div>
           )}
           {contenido(download?.name)}
-          <ProbetaCard token={token} destacada enBarra />
+          <ProbetaCard token={token} destacada enBarra placaMm={placaMm} />
           {download && (
             <div className="flex flex-wrap gap-3">
               <button type="button" className="btn btn-outline gap-2" onClick={handleGoToAssembly}>
@@ -617,7 +619,7 @@ function PaymentPageContent() {
         despues={
           <div className="space-y-3">
             {contenido()}
-            <ProbetaCard token={token} destacada />
+            <ProbetaCard token={token} destacada placaMm={placaMm} />
           </div>
         }
       />

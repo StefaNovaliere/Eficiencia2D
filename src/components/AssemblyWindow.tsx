@@ -1,5 +1,6 @@
 "use client";
 
+import { espesorMm } from "@/core/planchas-corte";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -80,10 +81,6 @@ import { FRASES_INSTRUCTIVO, SEGUNDOS_DEMORA_LARGA } from "@/core/espera";
 import type { EdicionDeBorde } from "@/core/ediciones-borde";
 import { useColoresDeArmado } from "@/context/ThemeContext";
 import { useUIStore } from "@/stores/uiStore";
-
-/** Espesor del material físico de la maqueta. MDF 3 mm por defecto (futuro:
- *  selector MDF/cartón por proyecto). Se escala por la escala de impresión. */
-const MATERIAL_THICKNESS_M = 0.003;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -444,7 +441,7 @@ export function HojaDeImpresion({
         <h1 style={{ fontSize: "18pt", fontWeight: 700, margin: 0 }}>Instructivo de armado · {proyecto}</h1>
         <p style={{ margin: "2px 0 0", color: TINTA_SUAVE }}>
           Escala {formatPrintScaleRatio(escala)} · {totales.total_panels} piezas ({totales.wall_count} muros
-          {totales.floor_count > 0 ? `, ${totales.floor_count} pisos` : ""}) · MDF 3 mm
+          {totales.floor_count > 0 ? `, ${totales.floor_count} pisos` : ""}) · MDF {espesorMm(verificacion)} mm
         </p>
       </header>
       <p
@@ -613,14 +610,10 @@ export default function AssemblyWindow({
   const [view, setView] = useState<"elevations" | "table">("elevations");
   // Reporte y piezas recortadas de `/verificacion`. Se llama `nestingData` en
   // lo que sigue porque tiene la misma forma, sin las planchas.
-  const { instructivoData: nestingData, scale, vanosAbiertos, caras } = useProjectContext();
-  // Espesor MDF 3 mm a escala de impresión (fiel a la maqueta física).
-  // El backend manda el espesor en metros de edificio junto con la topología
-  // fiel; sólo si no viene se deriva de la escala en el front.
-  const slabThicknessM =
-    phase1.plateThicknessM && phase1.plateThicknessM > 0
-      ? phase1.plateThicknessM
-      : resolveSlabThicknessM(MATERIAL_THICKNESS_M, scale);
+  const { instructivoData: nestingData, scale, vanosAbiertos, caras, placaMm } = useProjectContext();
+  // Espesor de la placa elegida (§7.11) a la escala actual. No se lee de la topología:
+  // con el instructivo abierto queda la de antes de cambiar la escala o la placa.
+  const slabThicknessM = resolveSlabThicknessM(placaMm / 1000, scale);
 
   /**
    * El set de corte (`placements` de `/nesting-preview`) es la ÚNICA fuente del
@@ -1679,6 +1672,20 @@ export default function AssemblyWindow({
                             tipo: "cambiar_escala",
                             etiqueta: `Escala ${formatPrintScaleRatio(d)}`,
                             aplicar: { scale_denom: d },
+                          },
+                          CLAVE_ESCALA,
+                          0,
+                        )
+                    : undefined
+                }
+                onCambiarPlaca={
+                  onAplicarAccion
+                    ? (mm) =>
+                        void aplicarAccion(
+                          {
+                            tipo: "cambiar_placa",
+                            etiqueta: `Placa de ${mm} mm`,
+                            aplicar: { espesor_placa_mm: mm },
                           },
                           CLAVE_ESCALA,
                           0,

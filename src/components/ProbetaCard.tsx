@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Ruler } from "lucide-react";
 import { INTENCION_PROBETA, useUIStore } from "@/stores/uiStore";
+import { PLACA_POR_DEFECTO, placaParaApi, type PlacaMm } from "@/core/placa";
 import { base64ToBlob, fetchProbeta, type ProbetaResponse } from "@/services/api";
 
 /**
@@ -16,6 +17,7 @@ export default function ProbetaCard({
   destacada = false,
   enBarra = false,
   compacta = false,
+  placaMm = PLACA_POR_DEFECTO,
 }: {
   token?: string | null;
   /** A8: en la descarga, más visible y recomendada antes del primer corte. */
@@ -24,6 +26,8 @@ export default function ProbetaCard({
   enBarra?: boolean;
   /** Una línea con su botón: en el inicio y en Planchas. */
   compacta?: boolean;
+  /** §7.11: la probeta se corta en la misma placa que la maqueta. */
+  placaMm?: PlacaMm;
 }) {
   const [probeta, setProbeta] = useState<ProbetaResponse | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -33,7 +37,7 @@ export default function ProbetaCard({
     setCargando(true);
     setError("");
     try {
-      const p = probeta ?? (await fetchProbeta({}, token));
+      const p = probeta ?? (await fetchProbeta(placaParaApi(placaMm), token));
       setProbeta(p);
       const url = URL.createObjectURL(base64ToBlob(p.zipBase64));
       const a = document.createElement("a");

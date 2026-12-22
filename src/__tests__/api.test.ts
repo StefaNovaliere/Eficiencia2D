@@ -218,6 +218,7 @@ describe("topología sin raw_faces_packed (CONTRATO_verificacion §7)", () => {
         overrides: {},
         scaleDenom: 100,
         wallWallDecisions: {},
+        placaMm: 3 as const,
       }),
     );
     expect(r.faces).toHaveLength(1);
@@ -261,6 +262,7 @@ describe("buildRecomputePayload", () => {
     overrides: { 243: "wall", 100: "discard" },
     scaleDenom: 50,
     wallWallDecisions: {},
+    placaMm: 3 as const,
   };
 
   it("arrastra las recategorizaciones guardadas cuando el cambio es otro", () => {
@@ -685,6 +687,7 @@ describe("topologySignature", () => {
     overrides: { 3: "wall" },
     scaleDenom: 50,
     wallWallDecisions: { 12: 250 },
+    placaMm: 3 as const,
   };
 
   /**

@@ -1,5 +1,6 @@
 "use client";
 
+import { PLACA_POR_DEFECTO, parsePlaca } from "@/core/placa";
 import { useCallback, useMemo, useEffect, useState } from "react";
 import { HelpCircle, PanelRightClose, PanelRightOpen } from "lucide-react";
 import type { NestingPreviewData } from "@/core/pipeline";
@@ -1913,7 +1914,7 @@ export default function NestingPreview({
                     · si es de pocos mm, preguntá en el taller si su láser lo resuelve
                   </p>
                 )}
-                <ProbetaCard compacta />
+                <ProbetaCard key={espesor} compacta placaMm={parsePlaca(espesor) ?? PLACA_POR_DEFECTO} />
               </section>
             </div>
           </aside>

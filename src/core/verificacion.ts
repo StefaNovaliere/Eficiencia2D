@@ -14,6 +14,7 @@
 // Ver CONTRATO_verificacion.md.
 // ============================================================================
 
+import { type PlacaMm } from "@/core/placa";
 import { parseOperacionesProyecto, type OperacionesProyecto } from "./operaciones";
 import {
   parseCambiosDeBorde,
@@ -90,6 +91,8 @@ export interface AplicarAccion {
   caras?: Record<string, CaraDeMuro | null>;
   /** Del front, no del reporte: cambiar la preferencia de vanos (§7.1). */
   vanos_abiertos?: boolean;
+  /** Del front: cambiar el espesor de la placa (§7.11). */
+  espesor_placa_mm?: PlacaMm;
   /**
    * §7.3, acción `cortar_elemento`: se fusiona con el mapa `operaciones` del
    * proyecto, por elemento. Sin efecto previsto.

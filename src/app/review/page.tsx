@@ -1,5 +1,6 @@
 "use client";
 
+import { PLACA_POR_DEFECTO } from "@/core/placa";
 import { decisionesPorPar } from "@/core/decisiones-por-par";
 import { Suspense, useEffect, useCallback, useState, useRef, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -96,6 +97,7 @@ function ReviewPageContent() {
     setNestingData,
     setInstructivoData,
     vanosAbiertos,
+    placaMm,
     caras,
     operaciones,
     correccionesDeBorde,
@@ -220,6 +222,7 @@ function ReviewPageContent() {
             phase1Result.wallWallJoints ?? [],
           ),
           vanosAbiertos,
+          placaMm,
         },
         next,
       );
@@ -232,6 +235,7 @@ function ReviewPageContent() {
           scaleDenom: payload.scale_denom ?? scale,
           wallWallDecisions: payload.wall_wall_decisions ?? {},
           vanosAbiertos: payload.vanos_abiertos !== false,
+          placaMm: payload.espesor_placa_mm ?? PLACA_POR_DEFECTO,
         });
         labelRefreshSeq.current += 1; // invalida cualquier refresco en vuelo
         mergesDeLaTopologia.current = null; // la topología ya refleja estas fusiones
@@ -253,7 +257,7 @@ function ReviewPageContent() {
         setIsRecomputing(false);
       }
     },
-    [fileId, projectFileName, phase1Result, minAreaM2, savedMerges, savedSplits, savedOverrides, scale, savedWallWallDecisions, vanosAbiertos, setPhase1Result, token, saveGeometryState],
+    [fileId, projectFileName, phase1Result, minAreaM2, savedMerges, savedSplits, savedOverrides, scale, savedWallWallDecisions, vanosAbiertos, placaMm, setPhase1Result, token, saveGeometryState],
   );
 
   /**
@@ -280,6 +284,7 @@ function ReviewPageContent() {
       scaleDenom: scale,
       wallWallDecisions: decisionsToRecord(savedWallWallDecisions),
       vanosAbiertos,
+      placaMm,
     });
     if (
       !needsTopologyRefresh({
@@ -320,6 +325,7 @@ function ReviewPageContent() {
           phase1Result.wallWallJoints ?? [],
         ),
         vanosAbiertos,
+        placaMm,
       });
 
       void recomputeTopology(payload, token)
@@ -357,6 +363,7 @@ function ReviewPageContent() {
     scale,
     savedWallWallDecisions,
     vanosAbiertos,
+    placaMm,
     token,
     setPhase1Result,
     instructivoAbierto,
@@ -515,7 +522,7 @@ function ReviewPageContent() {
           mark_lines: markLinesForApi(savedMarkLines),
           ribs: ribsForApi(savedRibs),
           columns: columnsForApi(savedColumns),
-          ...opcionesDeArmado(vanosAbiertos, caras),
+          ...opcionesDeArmado(vanosAbiertos, caras, placaMm),
           ...operacionesParaApi(operaciones),
           ...correccionesParaApi(correccionesDeBorde),
         ...edicionesParaApi(edicionesDeBorde),
@@ -565,6 +572,7 @@ function ReviewPageContent() {
       pdfPageMode,
       combineSheets,
       vanosAbiertos,
+      placaMm,
       caras,
       operaciones,
       correccionesDeBorde,
@@ -641,8 +649,8 @@ function ReviewPageContent() {
   useEffect(() => {
     if (vanosExplicitos.current || isLoadingSession || !token || !fileId || !phase1Result) return;
     vanosExplicitos.current = true;
-    queuePatch({ vanos_abiertos: vanosAbiertos });
-  }, [vanosAbiertos, isLoadingSession, token, fileId, phase1Result, queuePatch]);
+    queuePatch({ vanos_abiertos: vanosAbiertos, espesor_placa_mm: placaMm });
+  }, [vanosAbiertos, placaMm, isLoadingSession, token, fileId, phase1Result, queuePatch]);
 
   /**
    * Ventanas y caras (§7.1, §7.2) son del proyecto: se guardan cuando cambian.
@@ -650,7 +658,7 @@ function ReviewPageContent() {
    */
   const armadoGuardado = useRef<string | null>(null);
   useEffect(() => {
-    const clave = JSON.stringify({ vanosAbiertos, caras, operaciones, correccionesDeBorde, edicionesDeBorde });
+    const clave = JSON.stringify({ vanosAbiertos, placaMm, caras, operaciones, correccionesDeBorde, edicionesDeBorde });
     if (armadoGuardado.current === null || isLoadingSession) {
       armadoGuardado.current = clave;
       return;
@@ -660,13 +668,14 @@ function ReviewPageContent() {
     if (token && fileId) {
       queuePatch({
         vanos_abiertos: vanosAbiertos,
+        espesor_placa_mm: placaMm,
         caras: Object.fromEntries(Object.entries(caras).map(([g, c]) => [String(g), c])),
         operaciones,
         correcciones_de_borde: correccionesDeBorde,
         ediciones_de_borde: edicionesDeBorde,
       });
     }
-  }, [vanosAbiertos, caras, operaciones, correccionesDeBorde, edicionesDeBorde, isLoadingSession, token, fileId, queuePatch]);
+  }, [vanosAbiertos, placaMm, caras, operaciones, correccionesDeBorde, edicionesDeBorde, isLoadingSession, token, fileId, queuePatch]);
 
   /**
    * Cuerpo de `/verificacion` y `/verificacion/efectos`: el mismo que
@@ -704,7 +713,7 @@ function ReviewPageContent() {
         mark_lines: markLinesForApi(savedMarkLines),
         ribs: ribsForApi(savedRibs),
         columns: columnsForApi(savedColumns),
-        ...opcionesDeArmado(vanosAbiertos, caras),
+        ...opcionesDeArmado(vanosAbiertos, caras, placaMm),
         // §6.13: parte del estado; sin esto el instructivo dice "listo" con
         // una ranura de encastre marcada u omitida.
         ...operacionesParaApi(operaciones),
@@ -728,6 +737,7 @@ function ReviewPageContent() {
       paper,
       pdfPageMode,
       vanosAbiertos,
+      placaMm,
       caras,
       operaciones,
       correccionesDeBorde,
@@ -800,6 +810,7 @@ function ReviewPageContent() {
               scaleDenom: payload.scale_denom,
               wallWallDecisions: payload.wall_wall_decisions,
               vanosAbiertos: payload.vanos_abiertos !== false,
+          placaMm: payload.espesor_placa_mm ?? PLACA_POR_DEFECTO,
             }),
             panelIdByGroup: Object.fromEntries(
               [...setDeCorte].map(([g, pl]) => [g, pl.panelId] as const).filter(([, id]) => !!id),
