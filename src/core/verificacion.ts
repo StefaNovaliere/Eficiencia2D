@@ -615,6 +615,8 @@ export interface Verificacion {
   inventado: InventadoVerificacion[];
   /** §7.10: todas las correcciones comprobadas en un clic. `null` si hay menos de dos. */
   corregirTodas: CorregirTodas | null;
+  /** §7.13: cierra juntos los huecos que se pueden cerrar. `null` si no hay ninguno. */
+  cerrarHuecos: CorregirTodas | null;
 }
 
 /** Va por el mismo camino que cada botón de corrección (`aplicar.correcciones_de_borde`). */
@@ -1185,6 +1187,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
   return {
     curvados,
     corregirTodas: corregirTodas(o.corregir_todas),
+    cerrarHuecos: corregirTodas(o.cerrar_huecos),
     version: num(o.version, 1),
     escala: num(o.escala),
     espesorPlacaMm: num(o.espesor_placa_mm),

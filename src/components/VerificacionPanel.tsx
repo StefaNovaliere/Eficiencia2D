@@ -320,6 +320,7 @@ const EFECTO_TEXTO: Record<EfectoAccion["resultado"], string> = {
  */
 /** §7.10: el botón que corrige todo no es de ningún lugar de la lista. */
 const CLAVE_CORREGIR_TODAS = "corregir-todas";
+const CLAVE_CERRAR_HUECOS = "cerrar-huecos";
 
 /** Las acciones con su índice, las de borde (§7.4) primero. */
 export function ordenDeAcciones(acciones: AccionProblema[]): Array<[AccionProblema, number]> {
@@ -1164,28 +1165,39 @@ export default function VerificacionPanel({
             </ul>
           </section>
         )}
-        {verificacion.corregirTodas && onAplicar && (
-          <section className="mx-2 mt-2 rounded-lg border border-primary/40 bg-primary/5 p-2.5 space-y-1.5">
-            <button
-              type="button"
-              disabled={aplicando}
-              onClick={() => onAplicar(verificacion.corregirTodas!.accion, CLAVE_CORREGIR_TODAS, 0)}
-              className="btn btn-sm btn-primary w-full h-auto min-h-8 py-1.5 whitespace-normal leading-tight"
-            >
-              {enCurso?.clave === CLAVE_CORREGIR_TODAS
-                ? marcaEnCurso
-                : verificacion.corregirTodas.accion.etiqueta}
-            </button>
-            {verificacion.corregirTodas.texto && (
-              <p className="text-[11px] leading-snug text-base-content/65">{verificacion.corregirTodas.texto}</p>
-            )}
-            {verificacion.corregirTodas.accion.aviso && (
-              <p className="text-[11px] leading-snug text-amber-600 dark:text-amber-400">
-                {verificacion.corregirTodas.accion.aviso}
-              </p>
-            )}
-          </section>
-        )}
+        {onAplicar &&
+          (
+            [
+              [CLAVE_CORREGIR_TODAS, verificacion.corregirTodas],
+              [CLAVE_CERRAR_HUECOS, verificacion.cerrarHuecos],
+            ] as const
+          ).map(
+            ([clave, varias]) =>
+              varias && (
+                <section
+                  key={clave}
+                  className="mx-2 mt-2 rounded-lg border border-primary/40 bg-primary/5 p-2.5 space-y-1.5"
+                >
+                  <button
+                    type="button"
+                    disabled={aplicando}
+                    onClick={() => onAplicar(varias.accion, clave, 0)}
+                    className={`btn btn-sm w-full h-auto min-h-8 py-1.5 whitespace-normal leading-tight ${
+                      // Los huecos pueden ser a propósito: no compite con lo que hay que corregir.
+                      clave === CLAVE_CERRAR_HUECOS ? "btn-outline" : "btn-primary"
+                    }`}
+                  >
+                    {enCurso?.clave === clave ? marcaEnCurso : varias.accion.etiqueta}
+                  </button>
+                  {varias.texto && <p className="text-[11px] leading-snug text-base-content/65">{varias.texto}</p>}
+                  {varias.accion.aviso && (
+                    <p className="text-[11px] leading-snug text-amber-600 dark:text-amber-400">
+                      {varias.accion.aviso}
+                    </p>
+                  )}
+                </section>
+              ),
+          )}
         {esV2 ? (
           <>
             {bloquesDeVerificacion(verificacion).map((b) => {

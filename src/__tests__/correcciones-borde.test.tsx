@@ -128,5 +128,25 @@ describe("§6.14 correcciones de borde", () => {
 
   it("§7.10: sin `corregir_todas` no aparece el botón", () => {
     expect(antes.corregirTodas).toBeNull();
+    expect(antes.cerrarHuecos).toBeNull();
+  });
+
+  it("§7.13: un botón cierra los huecos, con su aviso", () => {
+    const pedido = [{ grupo: 1, contra: 2, hasta: "tocar" }];
+    const v = parseVerificacion({
+      ...bordes.antes,
+      cerrar_huecos: {
+        tipo: "cerrar_huecos",
+        etiqueta: "Cerrar el hueco",
+        texto: "Si esa separación es a propósito, no lo uses.",
+        cantidad: 1,
+        aplicar: { correcciones_de_borde: pedido },
+      },
+    })!;
+    const onAplicar = vi.fn();
+    render(<VerificacionPanel verificacion={v} onAplicar={onAplicar} />);
+    expect(screen.getByText(/a propósito/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Cerrar el hueco"));
+    expect(onAplicar.mock.calls[0][0].aplicar.correcciones_de_borde).toEqual(pedido);
   });
 });
