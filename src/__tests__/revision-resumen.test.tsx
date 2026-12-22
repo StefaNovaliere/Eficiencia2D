@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import VerificacionPanel, { TextoConDetalle } from "@/components/VerificacionPanel";
+import VerificacionPanel, { explicacionVeredicto, soloRendijas, TextoConDetalle } from "@/components/VerificacionPanel";
 import { claveHueco, claveNudo, lugarDeGrupos, parseVerificacion, type Verificacion } from "@/core/verificacion";
 import {
   comaDecimal,
@@ -38,6 +38,25 @@ describe("un solo veredicto (A3)", () => {
     const u = veredictoUnico(v);
     expect(u.nivel).toBe("mirar");
     expect(u.frase).toMatch(/^Arma, pero hay \d+ cosas? para mirar antes de cortar$/);
+  });
+
+  it("§2.6: si sólo quedan rendijas a la vista, lo dice y el botón que las cierra es el principal", () => {
+    const base = dosPlantas as Record<string, unknown>;
+    const v = parseVerificacion({
+      ...base,
+      veredicto: "revisar",
+      resumen: { ...(base.resumen as object), huecos_a_la_vista: 2 },
+      cerrar_huecos: {
+        tipo: "cerrar_huecos", etiqueta: "Cerrar los 2 huecos", texto: "", cantidad: 2,
+        aplicar: { correcciones_de_borde: [{ grupo: 1, contra: 2, hasta: "tocar" }] },
+      },
+    })!;
+    expect(soloRendijas(v)).toBe(true);
+    expect(explicacionVeredicto(v)).toBe(
+      "Las uniones encajan, pero quedan 2 rendijas que se van a ver en la maqueta armada. El botón de abajo cierra las que se pueden.",
+    );
+    render(<VerificacionPanel verificacion={v} onAplicar={vi.fn()} />);
+    expect(screen.getByText("Cerrar los 2 huecos").className).toContain("btn-primary");
   });
 
   it("listo sin nada listado: 'Arma: podés cortar'", () => {

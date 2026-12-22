@@ -365,6 +365,18 @@ function RecorrerPuntos({
   );
 }
 
+/** Arma y no hay nada más para mirar que huecos a la vista (§2.6). */
+export function soloRendijas(v: Verificacion): boolean {
+  const r = v.resumen;
+  return (
+    v.veredicto === "revisar" &&
+    r.huecosALaVista > 0 &&
+    v.sinMedir.length + v.curvados.length + v.problemas.length + v.nudos.length === 0 &&
+    r.avisosDelModelo + r.faltantes + r.inventado + r.piezasSinVerificar === 0 &&
+    r.edicionesDeBordeSinAplicar === 0
+  );
+}
+
 export function explicacionVeredicto(v: Verificacion): string {
   const { veredicto, resumen } = v;
   if (veredicto === "listo") return "Todas las uniones encajan.";
@@ -396,6 +408,11 @@ export function explicacionVeredicto(v: Verificacion): string {
       : `Hay ${partidas} piezas que sus propias ranuras cortan en pedazos.`;
   }
   if (resumen.unionesRevisar > 0 || resumen.nudos > 0) return "Arma, pero hay uniones para mirar.";
+  // §2.6: lo único que quita el "listo" son rendijas que se van a ver.
+  if (soloRendijas(v))
+    return `Las uniones encajan, pero ${
+      resumen.huecosALaVista === 1 ? "queda una rendija que se va a ver" : `quedan ${resumen.huecosALaVista} rendijas que se van a ver`
+    } en la maqueta armada.${v.cerrarHuecos ? " El botón de abajo cierra las que se pueden." : ""}`;
   if (v.sinMedir.length > 0 && resumen.avisosDelModelo + resumen.faltantes + resumen.inventado + resumen.piezasSinVerificar === 0)
     return "Las uniones encajan, pero hay partes del reporte que no pudimos medir.";
   const motivos: string[] = [];
@@ -409,7 +426,9 @@ export function explicacionVeredicto(v: Verificacion): string {
         ? "el modelo 3D trae 1 cosa para mirar"
         : `el modelo 3D trae ${resumen.avisosDelModelo} cosas para mirar`,
     );
-  const { piezasSinVerificar, faltantes, inventado } = resumen;
+  const { piezasSinVerificar, faltantes, inventado, huecosALaVista } = resumen;
+  if (huecosALaVista > 0)
+    motivos.push(huecosALaVista === 1 ? "queda 1 rendija a la vista" : `quedan ${huecosALaVista} rendijas a la vista`);
   if (faltantes > 0)
     motivos.push(
       faltantes === 1
@@ -1184,8 +1203,9 @@ export default function VerificacionPanel({
                     disabled={aplicando}
                     onClick={() => onAplicar(varias.accion, clave, 0)}
                     className={`btn btn-sm w-full h-auto min-h-8 py-1.5 whitespace-normal leading-tight ${
-                      // Los huecos pueden ser a propósito: no compite con lo que hay que corregir.
-                      clave === CLAVE_CERRAR_HUECOS ? "btn-outline" : "btn-primary"
+                      // Los huecos pueden ser a propósito: no compite con lo que hay que corregir,
+                      // salvo que sea lo único que queda.
+                      clave === CLAVE_CERRAR_HUECOS && !soloRendijas(verificacion) ? "btn-outline" : "btn-primary"
                     }`}
                   >
                     {enCurso?.clave === clave ? marcaEnCurso : varias.accion.etiqueta}

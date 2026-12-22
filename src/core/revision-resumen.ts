@@ -58,7 +58,7 @@ function lugaresNoArma(v: Verificacion): Array<NudoVerificacion | ProblemaVerifi
 /**
  * El encabezado de la revisión, en tres niveles, SALIENDO del veredicto del
  * backend. Lo único que el front agrega es no decir "podés cortar" mientras
- * haya algo listado para mirar (por ejemplo huecos, que no cambian el
+ * haya algo listado para mirar (por ejemplo huecos chicos, que no cambian el
  * veredicto pero se listan con "revisalos antes de cortar").
  */
 export function veredictoUnico(v: Verificacion): VeredictoUnico {

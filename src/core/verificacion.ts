@@ -377,6 +377,8 @@ export interface ResumenVerificacion {
   resueltasSolas: number;
   /** Huecos que el modelo deja abiertos en la maqueta (§2.6). 0 en backends anteriores. */
   huecos: number;
+  /** Los de 0,75 mm o más: arma, pero la rendija se ve. Quitan el "listo" (§2.6). */
+  huecosALaVista: number;
   /** Partes del modelo que no quedaron en ninguna pieza (§2.7). Sí cambian el veredicto. */
   faltantes: number;
   /** Objetos del modelo que no van a la plancha (§2.8). No cambian el veredicto. */
@@ -1222,6 +1224,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
       terminaciones: num(r.terminaciones),
       resueltasSolas: num(r.resueltas_solas),
       huecos: num(r.huecos, huecos.length),
+      huecosALaVista: num(r.huecos_a_la_vista, 0),
       faltantes: num(r.faltantes, faltantes.length),
       noSeCortan: num(r.no_se_cortan, noSeCortan.length),
       inventado: num(r.inventado, inventado.length),
