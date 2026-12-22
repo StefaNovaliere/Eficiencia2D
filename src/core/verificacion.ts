@@ -732,7 +732,7 @@ function decisionesPar(v: unknown): DecisionPorPar[] {
     .filter((d) => [d.group_a, d.group_b, d.yield_group_id].every(Number.isFinite));
 }
 
-function acciones(v: unknown): AccionProblema[] {
+export function acciones(v: unknown): AccionProblema[] {
   return (Array.isArray(v) ? v : [])
     .map(rec)
     .filter((a): a is Rec => a !== null)

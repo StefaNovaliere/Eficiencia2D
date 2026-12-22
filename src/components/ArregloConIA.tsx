@@ -1,0 +1,234 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Sparkles } from "lucide-react";
+import type { ArregloIA, PropuestaIA, ServicioArregloIA } from "@/core/arreglo-ia";
+import type { AccionProblema, Veredicto } from "@/core/verificacion";
+
+export const CLAVE_ARREGLO_IA = "arreglo-ia";
+
+export const VEREDICTOS: Record<Veredicto, string> = { listo: "lista para cortar", revisar: "para revisar", no_arma: "no arma" };
+const dolares = (n: number) => `US$ ${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const reloj = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+const CORTES: Record<string, string> = {
+  gasto: "Se llegó al tope de gasto antes de terminar.",
+  tiempo: "Se llegó al tope de tiempo antes de terminar.",
+};
+
+function Propuesta({ p }: { p: PropuestaIA }) {
+  return (
+    <div className="space-y-2 text-xs leading-snug">
+      {p.corte && <p className="text-amber-600 dark:text-amber-400">{CORTES[p.corte] ?? "La IA se cortó antes de terminar."}</p>}
+      {p.accion ? (
+        <p>
+          La maqueta pasa de <b>{VEREDICTOS[p.veredictoAntes]}</b> a <b>{VEREDICTOS[p.veredictoDespues]}</b>, medido por el
+          motor.
+        </p>
+      ) : (
+        <p>No se encontró ningún cambio que mejore la maqueta. Queda como estaba.</p>
+      )}
+      {p.accion && p.medidas.length > 0 && (
+        <table className="w-full text-[11px]">
+          <thead className="text-base-content/60">
+            <tr>
+              <th className="text-left font-normal">Lo que mide el motor</th>
+              <th className="text-right font-normal">Antes</th>
+              <th className="text-right font-normal">Después</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.medidas.map((m) => (
+              <tr key={m.que} className="border-t border-base-300/40">
+                <td className="py-0.5">{m.que}</td>
+                <td className="text-right tabular-nums">{m.antes}</td>
+                <td className={`text-right tabular-nums ${m.despues < m.antes ? "font-semibold" : ""}`}>{m.despues}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {p.empeora.length > 0 && (
+        <p className="text-amber-600 dark:text-amber-400">A cambio, empeora: {p.empeora.join(", ").toLowerCase()}.</p>
+      )}
+      {p.omitidas.length > 0 && (
+        <p className="text-amber-600 dark:text-amber-400">Estas piezas dejan de cortarse: {p.omitidas.join(", ")}.</p>
+      )}
+      {p.informe && (
+        <div className="rounded-md bg-base-200/60 p-2">
+          <p className="pb-1 text-[11px] text-base-content/60">Lo que cuenta la IA</p>
+          <p className="whitespace-pre-line">{p.informe}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * La IA maneja el motor para resolver lo que queda (CONTRATO §7.15). Propone; el antes y el
+ * después los mide el motor, y no cambia nada hasta que se apriete "Aplicar".
+ */
+export default function ArregloConIA({
+  servicio,
+  veredicto,
+  ocupado,
+  onAplicar,
+}: {
+  servicio: ServicioArregloIA<void>;
+  veredicto: Veredicto;
+  ocupado: boolean;
+  onAplicar: (accion: AccionProblema) => void;
+}) {
+  const [arreglo, setArreglo] = useState<ArregloIA | null>(null);
+  const [clave, setClave] = useState("");
+  const [empezando, setEmpezando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [apretado, setApretado] = useState(false);
+  const servicioRef = useRef(servicio);
+  servicioRef.current = servicio;
+  const corriendo = arreglo?.estado === "corriendo";
+  const id = arreglo?.id;
+
+  useEffect(() => {
+    if (!corriendo || !id) return;
+    let vivo = true;
+    let fallos = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const mirar = async () => {
+      try {
+        const a = await servicioRef.current.ver(id);
+        if (!vivo) return;
+        fallos = 0;
+        setArreglo(a);
+        if (a.estado !== "corriendo") return;
+      } catch (e) {
+        if (!vivo) return;
+        fallos += 1;
+        if (fallos >= 5) {
+          setArreglo(null);
+          setError(e instanceof Error ? e.message : "Se perdió la conexión con el arreglo.");
+          return;
+        }
+      }
+      timer = setTimeout(mirar, 1500);
+    };
+    timer = setTimeout(mirar, 700);
+    return () => {
+      vivo = false;
+      clearTimeout(timer);
+    };
+  }, [corriendo, id]);
+
+  const empezar = async () => {
+    setError(null);
+    setApretado(false);
+    setEmpezando(true);
+    try {
+      setClave(servicio.clave());
+      setArreglo(await servicio.empezar());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo empezar.");
+    } finally {
+      setEmpezando(false);
+    }
+  };
+  const cerrar = () => {
+    setArreglo(null);
+    setApretado(false);
+  };
+
+  if (!arreglo && !error && veredicto === "listo") return null;
+
+  const propuesta = arreglo?.estado === "listo" ? arreglo.propuesta : null;
+  const otroEstado = arreglo !== null && servicio.clave() !== clave;
+  // Con "Deshacer" la maqueta vuelve al estado del pedido: la propuesta vale de nuevo.
+  const aplicado = apretado && (ocupado || otroEstado);
+  const cambio = propuesta !== null && !apretado && otroEstado;
+  const marco = "mx-2 mt-2 rounded-lg border border-base-300 bg-base-100 p-3 space-y-2";
+
+  if (!arreglo)
+    return (
+      <section className={marco} aria-label="Arreglo con IA">
+        <button type="button" className="btn btn-sm btn-outline w-full" disabled={ocupado || empezando} onClick={() => void empezar()}>
+          <Sparkles size={14} aria-hidden /> {empezando ? "Empezando…" : "Que la IA resuelva lo que queda"}
+        </button>
+        <p className="text-[11px] leading-snug text-base-content/65">
+          Prueba arreglos y el motor mide cada uno. Tarda unos minutos y no cambia nada sin tu OK.
+        </p>
+        {error && <p role="alert" className="text-xs text-error">{error}</p>}
+      </section>
+    );
+
+  return (
+    <section className={marco} aria-label="Arreglo con IA">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-xs font-semibold">
+          <Sparkles size={14} aria-hidden />
+          {corriendo ? "La IA está trabajando" : aplicado ? "Cambios aplicados" : "Arreglo con IA"}
+        </h4>
+        <span className="text-[11px] tabular-nums text-base-content/65">
+          {reloj(arreglo.segundos)} · {propuesta?.sinIA ? "sin gasto" : dolares(arreglo.gastoUsd)}
+        </span>
+      </div>
+
+      {corriendo && (
+        <p role="status" className="text-xs leading-snug">
+          {arreglo.nota ??
+            (arreglo.etapa === "motor" ? "Primero prueba el motor solo, sin gastar." : "Pensando el próximo paso…")}
+        </p>
+      )}
+      {arreglo.estado === "error" && <p role="alert" className="text-xs text-error">{arreglo.error}</p>}
+      {arreglo.estado === "cancelado" && <p className="text-xs">Cancelado. La maqueta quedó como estaba.</p>}
+      {propuesta?.sinIA && propuesta.accion && (
+        <p className="text-xs">Alcanzó con el motor: no hizo falta usar la IA.</p>
+      )}
+      {propuesta && <Propuesta p={propuesta} />}
+
+      {arreglo.pasos.length > 0 && (
+        <details open={corriendo} className="text-[11px]">
+          <summary className="cursor-pointer text-base-content/65">Lo que fue haciendo ({arreglo.pasos.length})</summary>
+          <ol className="mt-1 max-h-56 space-y-1.5 overflow-y-auto pr-1">
+            {[...arreglo.pasos].reverse().map((p, i) => (
+              <li key={arreglo.pasos.length - i} className="border-t border-base-300/40 pt-1 leading-snug">
+                {p.nota && <p className="text-base-content/80">{p.nota}</p>}
+                <p>{p.texto}</p>
+                {p.resultado && <p className="text-base-content/65">{p.resultado}</p>}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+
+      {cambio && (
+        <p className="text-xs text-amber-600 dark:text-amber-400">
+          Cambiaste la maqueta desde que lo pediste: esta propuesta ya no vale. Pedila de nuevo.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {corriendo && (
+          <button type="button" className="btn btn-xs btn-ghost" onClick={() => void servicio.cancelar(arreglo.id).then(setArreglo, () => {})}>
+            Cancelar
+          </button>
+        )}
+        {propuesta?.accion && !aplicado && !cambio && (
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={ocupado}
+            onClick={() => {
+              onAplicar(propuesta.accion!);
+              setApretado(true);
+            }}
+          >
+            {propuesta.accion.etiqueta}
+          </button>
+        )}
+        {!corriendo && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={cerrar}>
+            {propuesta?.accion && !aplicado ? "Descartar" : "Cerrar"}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -240,6 +240,8 @@ export interface ReviewScreenProps {
   onRequestEfectos?: (
     request: import("@/services/api").AssemblyPreviewRequest,
   ) => Promise<import("@/core/verificacion").EfectosVerificacion>;
+  /** Arreglo con IA (§7.15). Sin esto no se ofrece. */
+  arregloIA?: import("@/core/arreglo-ia").ServicioArregloIA<import("@/services/api").AssemblyPreviewRequest>;
   /** Abre la ventana del instructivo al montar (p. ej. desde la pantalla de descarga). */
   openAssemblyInstructivo?: boolean;
   /** Grupos del nudo a abrir en el instructivo (un error tocado en la plancha, §6.12). */
@@ -450,6 +452,7 @@ export default function ReviewScreen({
   isSavingOnExit = false,
   onPrintScaleChange,
   onEditingStateChange,
+  arregloIA,
   onRequestAssemblyPreview,
   onRequestEfectos,
   openAssemblyInstructivo = false,
@@ -2126,6 +2129,16 @@ export default function ReviewScreen({
   const pedirEfectos = useMemo(
     () => (onRequestEfectos ? () => onRequestEfectos(estadoParaInstructivo()) : undefined),
     [onRequestEfectos, estadoParaInstructivo],
+  );
+
+  const arregloIAConEstado = useMemo(
+    () =>
+      arregloIA && {
+        ...arregloIA,
+        clave: () => arregloIA.clave(estadoParaInstructivo()),
+        empezar: () => arregloIA.empezar(estadoParaInstructivo()),
+      },
+    [arregloIA, estadoParaInstructivo],
   );
 
   useEffect(() => {
@@ -3918,6 +3931,7 @@ export default function ReviewScreen({
             setRecargaVerificacion((n) => n + 1);
           }}
           onPedirEfectos={pedirEfectos}
+          arregloIA={arregloIAConEstado}
           grupoSeleccionado={selectedGroupIds.size === 1 ? [...selectedGroupIds][0] : null}
           onSeleccionarGrupo={(g) => setSelectedGroupIds(g == null ? new Set() : new Set([g]))}
           nudoInicial={nudoInicial}

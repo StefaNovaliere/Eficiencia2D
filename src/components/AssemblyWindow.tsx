@@ -64,6 +64,9 @@ import {
   type AplicarAccion,
   type ResumenVerificacion,
 } from "@/core/verificacion";
+import ArregloConIA, { CLAVE_ARREGLO_IA, VEREDICTOS } from "@/components/ArregloConIA";
+import type { ServicioArregloIA } from "@/core/arreglo-ia";
+import type { Veredicto } from "@/core/verificacion";
 import VerificacionPanel, { TextoConDetalle } from "@/components/VerificacionPanel";
 import {
   cambioDeMedida,
@@ -551,6 +554,8 @@ export interface AssemblyWindowProps {
    * calcula en segundo plano: se consulta hasta que estén todos.
    */
   onPedirEfectos?: () => Promise<EfectosVerificacion>;
+  /** Arreglo con IA (§7.15). Sin esto no se ofrece. */
+  arregloIA?: ServicioArregloIA<void>;
   /**
    * La selección es una sola para los dos modos (§7): el grupo seleccionado en
    * Modelo llega acá, y elegir una pieza acá lo selecciona allá.
@@ -602,6 +607,7 @@ export default function AssemblyWindow({
   onQuitarCorreccion,
   onQuitarEdicion,
   onPedirEfectos,
+  arregloIA,
   grupoSeleccionado = null,
   onSeleccionarGrupo,
   oculto = false,
@@ -936,7 +942,7 @@ export default function AssemblyWindow({
     /** La escala con la que se aplicó: si el reporte nuevo viene en otra, se explica. */
     escala?: number | null;
     /** El reporte vigente al aplicar: hasta que no llegue OTRO no hay "después". */
-    reporte: object | null | undefined;
+    reporte: { veredicto: Veredicto } | null | undefined;
     /** Deshacer: recalcula igual, pero no hay un antes y después que contar. */
     sinComparar?: boolean;
   } | null>(null);
@@ -947,12 +953,15 @@ export default function AssemblyWindow({
    */
   const [accionFallida, setAccionFallida] = useState(false);
   const [comparacion, setComparacion] = useState<{
+    clave: string;
     etiqueta: string;
     resueltos: number;
     nuevos: number;
     sinCambios: boolean;
     /** El mismo lugar sigue, con otra medida (A5: "no cambió nada" con la luz duplicada). */
     medida?: { antes: number; despues: number } | null;
+    /** El titular cambió: se dice, aunque no se haya ido ningún encuentro. */
+    veredicto?: { antes: Veredicto; despues: Veredicto } | null;
   } | null>(null);
   /** B8: la línea que explica un reporte recalculado a otra escala. */
   const [avisoEscala, setAvisoEscala] = useState<string | null>(null);
@@ -969,11 +978,16 @@ export default function AssemblyWindow({
     const soloEscala = enCurso.clave === CLAVE_ESCALA && resueltos === 0 && nuevos === 0;
     if (enCurso.resumen && !enCurso.sinComparar && !soloEscala) {
       setComparacion({
+        clave: enCurso.clave,
         etiqueta: enCurso.etiqueta,
         resueltos: Math.max(enCurso.resumen.nudos - ahora.nudos, 0),
         nuevos: Math.max(ahora.unionesNoArma - enCurso.resumen.unionesNoArma, 0),
         sinCambios: igual !== null && igual.estado === enCurso.estado,
         medida: cambioDeMedida(enCurso.peorMm, igual),
+        veredicto:
+          enCurso.reporte && enCurso.reporte.veredicto !== verificacion.veredicto
+            ? { antes: enCurso.reporte.veredicto, despues: verificacion.veredicto }
+            : null,
       });
     }
     if (enCurso.escala != null && verificacion.escala !== enCurso.escala) {
@@ -1573,6 +1587,10 @@ export default function AssemblyWindow({
                     {comparacion.nuevos > 0 &&
                       ` Además ${comparacion.nuevos === 1 ? "apareció 1 unión nueva que no arma" : `aparecieron ${comparacion.nuevos} uniones nuevas que no arman`}.`}
                   </span>
+                ) : comparacion.veredicto && comparacion.resueltos === 0 && comparacion.nuevos === 0 ? (
+                  `la maqueta pasó de ${VEREDICTOS[comparacion.veredicto.antes]} a ${VEREDICTOS[comparacion.veredicto.despues]}.`
+                ) : comparacion.clave === CLAVE_ARREGLO_IA && comparacion.resueltos === 0 && comparacion.nuevos === 0 ? (
+                  "listo. Abajo está lo que cambió."
                 ) : comparacion.sinCambios && comparacion.resueltos === 0 && comparacion.nuevos === 0 ? (
                   "no cambió nada con esa acción."
                 ) : (
@@ -1638,6 +1656,14 @@ export default function AssemblyWindow({
 
           {displayData && verificacion !== undefined && (
             <div className="assembly-no-print shrink-0">
+              {arregloIA && onAplicarAccion && verificacion && (
+                <ArregloConIA
+                  servicio={arregloIA}
+                  veredicto={verificacion.veredicto}
+                  ocupado={enCurso !== null}
+                  onAplicar={(a) => void aplicarAccion(a, CLAVE_ARREGLO_IA, 0)}
+                />
+              )}
               <VerificacionPanel
                 verificacion={verificacion}
                 seleccion={seleccion}

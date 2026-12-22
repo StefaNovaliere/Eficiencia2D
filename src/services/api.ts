@@ -47,6 +47,7 @@ import {
   type EfectosVerificacion,
   type Verificacion,
 } from "@/core/verificacion";
+import { parseArregloIA, type ArregloIA } from "@/core/arreglo-ia";
 import { parseApiError } from "@/services/api-errors";
 import { parseSavedState, type ProjectSavedState } from "@/services/project-state";
 
@@ -861,6 +862,45 @@ export async function fetchEfectosVerificacion(
   const efectos = parseEfectos(await res.json());
   if (!efectos) throw new Error("Respuesta de efectos con forma inesperada.");
   return efectos;
+}
+
+/** ¿El backend ofrece el arreglo con IA? (CONTRATO §7.15). Ante cualquier duda, no. */
+export async function fetchEstadoIA(token?: string | null): Promise<boolean> {
+  try {
+    const res = await apiFetch("/api/ia/estado");
+    if (!res.ok) return false;
+    const o = (await res.json()) as { activa?: unknown; requiere_sesion?: unknown };
+    return o.activa === true && (o.requiere_sesion === false || Boolean(token));
+  } catch {
+    return false;
+  }
+}
+
+async function pedirArreglo(ruta: string, init: RequestInit, token?: string | null): Promise<ArregloIA> {
+  const res = await apiFetch(`/api/ia/arreglos${ruta}`, init, token ? { token } : undefined);
+  if (!res.ok) await parseApiError(res, "No se pudo usar la IA");
+  return parseArregloIA(await res.json());
+}
+
+/** Empieza un arreglo con el estado actual. Mismo cuerpo que `/verificacion`. */
+export function empezarArregloIA(payload: NestingPreviewPayload, token?: string | null): Promise<ArregloIA> {
+  return pedirArreglo(
+    "",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: serializePipelineBody(payload as unknown as Record<string, unknown>, token),
+    },
+    token,
+  );
+}
+
+export function verArregloIA(id: string, token?: string | null): Promise<ArregloIA> {
+  return pedirArreglo(`/${encodeURIComponent(id)}`, { method: "GET" }, token);
+}
+
+export function cancelarArregloIA(id: string, token?: string | null): Promise<ArregloIA> {
+  return pedirArreglo(`/${encodeURIComponent(id)}/cancelar`, { method: "POST" }, token);
 }
 
 /** Pide al backend el layout de planchas (nesting) para previsualizar. */

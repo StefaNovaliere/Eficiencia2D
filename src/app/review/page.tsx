@@ -20,6 +20,10 @@ import {
   correccionesParaApi,
   edicionesParaApi,
   fetchEfectosVerificacion,
+  fetchEstadoIA,
+  empezarArregloIA,
+  verArregloIA,
+  cancelarArregloIA,
   type NestingPreviewPayload,
   userCutsForApi,
   groupNotesForApi,
@@ -851,6 +855,32 @@ function ReviewPageContent() {
     [payloadDelInstructivo, token],
   );
 
+  // Arreglo con IA (§7.15): sólo si el backend lo tiene prendido.
+  const [hayIA, setHayIA] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    void fetchEstadoIA(token).then((si) => vivo && setHayIA(si));
+    return () => {
+      vivo = false;
+    };
+  }, [token]);
+  const arregloIA = useMemo(
+    () =>
+      hayIA
+        ? {
+            clave: (request: AssemblyPreviewRequest) => JSON.stringify(payloadDelInstructivo(request)),
+            empezar: (request: AssemblyPreviewRequest) => {
+              const payload = payloadDelInstructivo(request);
+              if (!payload) return Promise.reject(new Error("Proyecto sin modelo en el backend."));
+              return empezarArregloIA(payload, token);
+            },
+            ver: (id: string) => verArregloIA(id, token),
+            cancelar: (id: string) => cancelarArregloIA(id, token),
+          }
+        : undefined,
+    [hayIA, payloadDelInstructivo, token],
+  );
+
   if (isLoadingSession) return null;
   if (!phase1Result) return null;
 
@@ -885,6 +915,7 @@ function ReviewPageContent() {
       }}
       onEditingStateChange={handleEditingStateChange}
       onRequestAssemblyPreview={handleRequestAssemblyPreview}
+      arregloIA={arregloIA}
       onRequestEfectos={handleRequestEfectos}
       openAssemblyInstructivo={openAssemblyInstructivo}
       nudoInicial={nudoInicial}
