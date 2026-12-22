@@ -1,6 +1,7 @@
 "use client";
 
-import { PLACA_POR_DEFECTO, parsePlaca } from "@/core/placa";
+import AvisoPlaca from "@/components/AvisoPlaca";
+import { PLACA_POR_DEFECTO, parsePlaca, type PlacaMm } from "@/core/placa";
 import { useCallback, useMemo, useEffect, useState } from "react";
 import { HelpCircle, PanelRightClose, PanelRightOpen } from "lucide-react";
 import type { NestingPreviewData } from "@/core/pipeline";
@@ -85,6 +86,8 @@ export interface CambioDeOperacionPedido {
 
 export interface NestingPreviewProps {
   nesting: NestingPreviewData;
+  /** La placa que eligió el usuario: se avisa si las planchas son para otra. */
+  placaMm?: PlacaMm;
   /**
    * A9: seguir a la descarga desde el aviso final. `aceptoNoArma`: el aviso le
    * mostró al usuario que la maqueta no arma y eligió seguir igual (no se le
@@ -495,6 +498,7 @@ function FichaDeSeleccion({
 
 export default function NestingPreview({
   nesting,
+  placaMm,
   onConfirm,
   onBack,
   sheetConfig,
@@ -1381,6 +1385,7 @@ export default function NestingPreview({
           />
           <span className="font-medium text-base-content/70">Paredes y pisos en las mismas planchas</span>
         </label>
+        {placaMm && <AvisoPlaca elegida={placaMm} calculada={nesting.verificacion?.espesorPlacaMm} />}
         <span className="rounded-md bg-base-100 px-2 py-1 text-xs" data-testid="resumen-material">
           Material: <b>{material}</b> · Salen <b>{textoPlanchas(cuenta, plancha)}</b>
           {hayAcetato && <> · y los vidrios en acetato, aparte</>}

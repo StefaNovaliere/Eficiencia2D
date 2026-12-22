@@ -95,6 +95,7 @@ function ReviewPageContent() {
     pdfPageMode,
     combineSheets,
     setNestingData,
+    instructivoData,
     setInstructivoData,
     vanosAbiertos,
     placaMm,
@@ -773,6 +774,12 @@ function ReviewPageContent() {
       // La topología cuenta sólo si cambió la geometría (los grupos): cambiar
       // nada más que las etiquetas no cambia la guía.
       if (ultimo && ultimo.clave === clave && ultimo.grupos === phase1Result.groups) {
+        // Una acción que deja todo como estaba no manda ningún pedido, pero la ventana
+        // espera un reporte NUEVO (lo reconoce por identidad): sin esto quedaba en
+        // "Recalculando…" hasta vencer. Es el mismo reporte, entregado otra vez.
+        if (request.esperaReporte && instructivoData?.verificacion) {
+          setInstructivoData({ ...instructivoData, verificacion: { ...instructivoData.verificacion } });
+        }
         return ultimo.guia;
       }
       const pedido = ++pedidoInstructivo.current;
@@ -831,7 +838,7 @@ function ReviewPageContent() {
         );
       }
     },
-    [phase1Result, payloadDelInstructivo, setInstructivoData, token],
+    [phase1Result, payloadDelInstructivo, instructivoData, setInstructivoData, token],
   );
 
   /** Efectos previstos de las acciones del estado actual (§3.2). */

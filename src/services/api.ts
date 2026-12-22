@@ -1025,6 +1025,8 @@ export interface AssemblyPreviewRequest {
   wallWallDecisions: Map<number, number>;
   marks: number[];
   userCuts: UserCut[];
+  /** Lo pide una acción que se queda en "Recalculando…" hasta que llegue OTRO reporte. */
+  esperaReporte?: boolean;
 }
 
 function finiteNum(n: unknown, fallback = 0): number {

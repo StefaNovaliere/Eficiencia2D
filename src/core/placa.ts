@@ -15,3 +15,13 @@ export function parsePlaca(v: unknown): PlacaMm | null {
 export function placaParaApi(mm: PlacaMm): { espesor_placa_mm?: PlacaMm } {
   return mm === PLACA_POR_DEFECTO ? {} : { espesor_placa_mm: mm };
 }
+
+/**
+ * El servidor ignora los campos que no conoce: uno sin actualizar calcula con 3 mm
+ * aunque se le pidan 2. Sin este aviso se cortaría una maqueta para la placa equivocada.
+ */
+export function avisoPlacaDistinta(elegida: PlacaMm, calculada: number | null | undefined): string | null {
+  if (!calculada || calculada === elegida) return null;
+  const mm = calculada.toLocaleString("es-AR");
+  return `Elegiste placa de ${elegida} mm, pero el servidor calculó estas piezas para ${mm} mm: hay que actualizarlo. No las cortes en ${elegida} mm.`;
+}

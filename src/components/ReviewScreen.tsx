@@ -2086,7 +2086,7 @@ export default function ReviewScreen({
   // Sólo la última carga pedida escribe el resultado: una respuesta que llega
   // tarde (una acción que venció, y después se deshizo) no pisa a la siguiente.
   const cargaInstructivoSeq = useRef(0);
-  const loadAssemblyPreview = useCallback(async (forceApi = false) => {
+  const loadAssemblyPreview = useCallback(async (forceApi = false, esperaReporte = false) => {
     // Con la guía ya cargada no hay pedido: no cuenta como una carga nueva.
     // Este camino corre con cada edición de la revisión, también mientras una
     // acción espera su respuesta, y no tiene que pisarle el resultado.
@@ -2099,7 +2099,7 @@ export default function ReviewScreen({
     setAssemblyError(null);
     try {
       if (!onRequestAssemblyPreview) return;
-      const data = await onRequestAssemblyPreview(estadoParaInstructivo());
+      const data = await onRequestAssemblyPreview({ ...estadoParaInstructivo(), esperaReporte });
       if (seq !== cargaInstructivoSeq.current) return;
       setAssemblyData(data);
       setAssemblyGuideData(data);
@@ -2280,7 +2280,7 @@ export default function ReviewScreen({
 
   useEffect(() => {
     if (recargaVerificacion === 0 || !assemblyWindowOpen) return;
-    void loadAssemblyPreview(true);
+    void loadAssemblyPreview(true, true);
     // Sólo cuando una acción lo pide: `loadAssemblyPreview` cambia con cada
     // edición de la revisión y recargaría sin que nadie lo pidiera.
     // eslint-disable-next-line react-hooks/exhaustive-deps

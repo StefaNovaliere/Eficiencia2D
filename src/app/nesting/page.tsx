@@ -323,6 +323,7 @@ export default function NestingPage() {
   return (
     <NestingPreview
       nesting={nestingData}
+      placaMm={placaMm}
       onConfirm={handleNestingConfirm}
       onBack={handleNestingBack}
       sheetConfig={sheetConfig}

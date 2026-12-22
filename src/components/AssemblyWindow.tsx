@@ -1,5 +1,6 @@
 "use client";
 
+import AvisoPlaca from "@/components/AvisoPlaca";
 import { espesorMm } from "@/core/planchas-corte";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -1607,6 +1608,10 @@ export default function AssemblyWindow({
                 <X className="w-3 h-3" />
               </button>
             </div>
+          )}
+
+          {!enCurso && !loading && (
+            <AvisoPlaca elegida={placaMm} calculada={verificacion?.espesorPlacaMm} />
           )}
 
           {(errorAccion || (error && displayData)) && (

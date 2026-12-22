@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import AvisoPlaca from "@/components/AvisoPlaca";
 import { SelectorPlaca } from "@/components/SelectorPlaca";
 import VerificacionPanel from "@/components/VerificacionPanel";
 import { parseVerificacion } from "@/core/verificacion";
@@ -49,5 +50,15 @@ describe("espesor de la placa", () => {
     expect(s.value).toBe("2");
     fireEvent.change(s, { target: { value: "3" } });
     expect(onCambiarPlaca).toHaveBeenCalledWith(3);
+  });
+
+  // Un servidor sin actualizar ignora el campo y contesta con 3 mm.
+  it("avisa si el servidor calculó con otra placa que la elegida", () => {
+    const { container, rerender } = render(<AvisoPlaca elegida={2} calculada={3} />);
+    expect(screen.getByRole("alert").textContent).toMatch(/Elegiste placa de 2 mm.*para 3 mm/);
+    rerender(<AvisoPlaca elegida={2} calculada={2} />);
+    expect(container.textContent).toBe("");
+    rerender(<AvisoPlaca elegida={3} calculada={undefined} />);
+    expect(container.textContent).toBe("");
   });
 });

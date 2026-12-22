@@ -1,5 +1,6 @@
 "use client";
 
+import AvisoPlaca from "@/components/AvisoPlaca";
 import { decisionesPorPar } from "@/core/decisiones-por-par";
 import { Suspense, useState, useCallback, useEffect, useRef, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -457,6 +458,7 @@ function PaymentPageContent() {
             {textoMaterial(pdfPageMode, espesorMm(nestingData?.verificacion))} · escala 1:{scale}
             {planchas && <> · {planchas}</>}
           </p>
+          <AvisoPlaca elegida={placaMm} calculada={nestingData?.verificacion?.espesorPlacaMm} />
           {/* Antes que el dibujo: con pantallas bajas, abajo quedaba cortado por la barra. */}
           <div className="mx-5 my-5 md:mx-10 md:mb-2">
             <EstadoAlDescargar v={verificacionPrevia} onRevisar={handleRevisarEnsamble} />
