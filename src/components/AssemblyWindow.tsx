@@ -1656,14 +1656,6 @@ export default function AssemblyWindow({
 
           {displayData && verificacion !== undefined && (
             <div className="assembly-no-print shrink-0">
-              {arregloIA && onAplicarAccion && verificacion && (
-                <ArregloConIA
-                  servicio={arregloIA}
-                  veredicto={verificacion.veredicto}
-                  ocupado={enCurso !== null}
-                  onAplicar={(a) => void aplicarAccion(a, CLAVE_ARREGLO_IA, 0)}
-                />
-              )}
               <VerificacionPanel
                 verificacion={verificacion}
                 seleccion={seleccion}
@@ -1693,6 +1685,16 @@ export default function AssemblyWindow({
                   })
                 }
                 scrollPropio={false}
+                arregloIA={
+                  arregloIA && onAplicarAccion && verificacion ? (
+                    <ArregloConIA
+                      servicio={arregloIA}
+                      veredicto={verificacion.veredicto}
+                      ocupado={enCurso !== null}
+                      onAplicar={(a) => void aplicarAccion(a, CLAVE_ARREGLO_IA, 0)}
+                    />
+                  ) : null
+                }
                 archivo={projectName}
                 avisoEscala={avisoEscala}
                 onCambiarEscala={

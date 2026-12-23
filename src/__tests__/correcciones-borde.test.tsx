@@ -126,6 +126,22 @@ describe("§6.14 correcciones de borde", () => {
     expect(onAplicar.mock.calls[0][0].aplicar.correcciones_de_borde).toEqual(pedido);
   });
 
+  it("lo que corrige todo junto va pegado al veredicto, antes de las listas", () => {
+    const v = parseVerificacion({
+      ...bordes.antes,
+      corregir_todas: { tipo: "corregir_todas", etiqueta: "Corregir todo", cantidad: 2, aplicar: { correcciones_de_borde: [{ grupo: 1, contra: 2, hasta: "tocar" }] } },
+    })!;
+    const { container } = render(<VerificacionPanel verificacion={v} onAplicar={vi.fn()} arregloIA={<button>Arreglo con IA</button>} />);
+    const orden = [
+      container.querySelector("[data-veredicto]")!,
+      screen.getByText("Corregir todo"),
+      screen.getByText("Arreglo con IA"),
+      container.querySelector('[data-tour="armado-avisos"]')!,
+    ];
+    for (let i = 1; i < orden.length; i++)
+      expect(orden[i - 1].compareDocumentPosition(orden[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("§7.10: sin `corregir_todas` no aparece el botón", () => {
     expect(antes.corregirTodas).toBeNull();
     expect(antes.cerrarHuecos).toBeNull();

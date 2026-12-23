@@ -1,7 +1,7 @@
 "use client";
 
 import { PLACAS_MM, PLACA_POR_DEFECTO, parsePlaca, type PlacaMm, nombrePlaca } from "@/core/placa";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -218,6 +218,8 @@ export interface VerificacionPanelProps {
    * (carteles, lista de piezas) puede quedar encima de un botón de la lista.
    */
   scrollPropio?: boolean;
+  /** El arreglo con IA, que va junto a los botones que corrigen todo. */
+  arregloIA?: ReactNode;
   /** Cambiar la escala de la maqueta desde la revisión (pasa por el mismo recálculo que una acción). */
   onCambiarEscala?: (denominador: number) => void;
   /** §7.11: cambiar el espesor de la placa. */
@@ -466,6 +468,7 @@ export default function VerificacionPanel({
   onQuitarCorreccion,
   onQuitarEdicion,
   scrollPropio = true,
+  arregloIA,
   onCambiarEscala,
   onCambiarPlaca,
   avisoEscala = null,
@@ -1021,6 +1024,43 @@ export default function VerificacionPanel({
         )}
       </div>
 
+      {/* Lo que arregla todo junto va pegado al veredicto: con una lista larga, abajo no se ve. */}
+      {onAplicar &&
+        (
+          [
+            [CLAVE_CORREGIR_TODAS, verificacion.corregirTodas],
+            [CLAVE_CERRAR_HUECOS, verificacion.cerrarHuecos],
+          ] as const
+        ).map(
+          ([clave, varias]) =>
+            varias && (
+              <section
+                key={clave}
+                className="mx-2 mt-2 rounded-lg border border-primary/40 bg-primary/5 p-2.5 space-y-1.5"
+              >
+                <button
+                  type="button"
+                  disabled={aplicando}
+                  onClick={() => onAplicar(varias.accion, clave, 0)}
+                  className={`btn btn-sm w-full h-auto min-h-8 py-1.5 whitespace-normal leading-tight ${
+                    // Los huecos pueden ser a propósito: no compite con lo que hay que corregir,
+                    // salvo que sea lo único que queda.
+                    clave === CLAVE_CERRAR_HUECOS && !soloRendijas(verificacion) ? "btn-outline" : "btn-primary"
+                  }`}
+                >
+                  {enCurso?.clave === clave ? marcaEnCurso : varias.accion.etiqueta}
+                </button>
+                {varias.texto && <p className="text-[11px] leading-snug text-base-content/65">{varias.texto}</p>}
+                {varias.accion.aviso && (
+                  <p className="text-[11px] leading-snug text-amber-600 dark:text-amber-400">
+                    {varias.accion.aviso}
+                  </p>
+                )}
+              </section>
+            ),
+        )}
+      {arregloIA}
+
       <div data-tour="armado-avisos" className={`${scrollPropio ? "max-h-[55vh] overflow-y-auto custom-scrollbar" : ""} pb-2`}>
         {verificacion.sinMedir.length > 0 && (
           // §2.11: arriba de todo y en amarillo. El veredicto ya no es "listo".
@@ -1185,40 +1225,6 @@ export default function VerificacionPanel({
             </ul>
           </section>
         )}
-        {onAplicar &&
-          (
-            [
-              [CLAVE_CORREGIR_TODAS, verificacion.corregirTodas],
-              [CLAVE_CERRAR_HUECOS, verificacion.cerrarHuecos],
-            ] as const
-          ).map(
-            ([clave, varias]) =>
-              varias && (
-                <section
-                  key={clave}
-                  className="mx-2 mt-2 rounded-lg border border-primary/40 bg-primary/5 p-2.5 space-y-1.5"
-                >
-                  <button
-                    type="button"
-                    disabled={aplicando}
-                    onClick={() => onAplicar(varias.accion, clave, 0)}
-                    className={`btn btn-sm w-full h-auto min-h-8 py-1.5 whitespace-normal leading-tight ${
-                      // Los huecos pueden ser a propósito: no compite con lo que hay que corregir,
-                      // salvo que sea lo único que queda.
-                      clave === CLAVE_CERRAR_HUECOS && !soloRendijas(verificacion) ? "btn-outline" : "btn-primary"
-                    }`}
-                  >
-                    {enCurso?.clave === clave ? marcaEnCurso : varias.accion.etiqueta}
-                  </button>
-                  {varias.texto && <p className="text-[11px] leading-snug text-base-content/65">{varias.texto}</p>}
-                  {varias.accion.aviso && (
-                    <p className="text-[11px] leading-snug text-amber-600 dark:text-amber-400">
-                      {varias.accion.aviso}
-                    </p>
-                  )}
-                </section>
-              ),
-          )}
         {esV2 ? (
           <>
             {bloquesDeVerificacion(verificacion).map((b) => {
