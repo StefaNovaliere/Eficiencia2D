@@ -864,15 +864,16 @@ export async function fetchEfectosVerificacion(
   return efectos;
 }
 
-/** ¿El backend ofrece el arreglo con IA? (CONTRATO §7.15). Ante cualquier duda, no. */
-export async function fetchEstadoIA(token?: string | null): Promise<boolean> {
+/** ¿El backend ofrece el arreglo con IA? (CONTRATO §7.15). */
+/** `null`: el backend no contestó (reiniciándose, ocupado); no quiere decir que esté apagada. */
+export async function fetchEstadoIA(token?: string | null): Promise<boolean | null> {
   try {
     const res = await apiFetch("/api/ia/estado");
-    if (!res.ok) return false;
+    if (!res.ok) return res.status >= 500 ? null : false;
     const o = (await res.json()) as { activa?: unknown; requiere_sesion?: unknown };
     return o.activa === true && (o.requiere_sesion === false || Boolean(token));
   } catch {
-    return false;
+    return null;
   }
 }
 

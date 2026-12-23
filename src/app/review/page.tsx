@@ -20,7 +20,6 @@ import {
   correccionesParaApi,
   edicionesParaApi,
   fetchEfectosVerificacion,
-  fetchEstadoIA,
   empezarArregloIA,
   verArregloIA,
   cancelarArregloIA,
@@ -42,6 +41,7 @@ import {
 } from "@/services/api";
 import { buildAssemblyGuideFromTopology } from "@/core/assembly-guide-build";
 import type { FaceCategory } from "@/core/group-classifier";
+import { useHayIA } from "@/hooks/useHayIA";
 import { useProjectStateAutosave } from "@/hooks/useProjectStateAutosave";
 import { buildReviewEditingPatch } from "@/services/project-state";
 import { useSettings } from "@/context/SettingsContext";
@@ -856,14 +856,7 @@ function ReviewPageContent() {
   );
 
   // Arreglo con IA (§7.15): sólo si el backend lo tiene prendido.
-  const [hayIA, setHayIA] = useState(false);
-  useEffect(() => {
-    let vivo = true;
-    void fetchEstadoIA(token).then((si) => vivo && setHayIA(si));
-    return () => {
-      vivo = false;
-    };
-  }, [token]);
+  const hayIA = useHayIA(token);
   const arregloIA = useMemo(
     () =>
       hayIA
