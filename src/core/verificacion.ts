@@ -14,6 +14,7 @@
 // Ver CONTRATO_verificacion.md.
 // ============================================================================
 
+import type { EscaleraCortada } from "./escaleras";
 import { type PlacaMm } from "@/core/placa";
 import { parseOperacionesProyecto, type OperacionesProyecto } from "./operaciones";
 import {
@@ -96,6 +97,8 @@ export interface AplicarAccion {
   vanos_abiertos?: boolean;
   /** Del front: cambiar el espesor de la placa (§7.11). */
   espesor_placa_mm?: PlacaMm;
+  /** Del front: cortar o no las escaleras (§7.16). */
+  cortar_escaleras?: boolean;
   /**
    * §7.3, acción `cortar_elemento`: se fusiona con el mapa `operaciones` del
    * proyecto, por elemento. Sin efecto previsto.
@@ -615,6 +618,8 @@ export interface Verificacion {
   faltantes: FaltanteVerificacion[];
   /** §2.8. Vacío en backends anteriores. */
   noSeCortan: NoSeCortaVerificacion[];
+  /** §7.16: las escaleras que sí se cortan. Vacío si no hay o el backend es anterior. */
+  escaleras: EscaleraCortada[];
   /** §2.9, de la que más inventa a la que menos. Vacío en backends anteriores. */
   inventado: InventadoVerificacion[];
   /** §7.10: todas las correcciones comprobadas en un clic. `null` si hay menos de dos. */
@@ -1134,6 +1139,22 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     inventado: numeros(a.inventado),
     faltantes: numeros(a.faltantes),
   }));
+  const textos = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((t): t is string => typeof t === "string") : [];
+  const escaleras: EscaleraCortada[] = lista(o.escaleras).map((x) => ({
+    id: str(x.id),
+    peldanos: num(x.peldanos),
+    zancas: num(x.zancas),
+    descansos: num(x.descansos),
+    desdeM: num(x.desde_m),
+    hastaM: num(x.hasta_m),
+    punto: vec(x.punto),
+    grupos: numeros(x.grupos),
+    piezas: textos(x.piezas),
+    ajustes: textos(x.ajustes),
+    texto: str(x.texto),
+    pasos: textos(x.pasos),
+  }));
   const noSeCortan: NoSeCortaVerificacion[] = lista(o.no_se_cortan).map((x, i) => ({
     id: num(x.id, i),
     tipo: str(x.tipo),
@@ -1262,6 +1283,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     huecos,
     faltantes,
     noSeCortan,
+    escaleras,
     correccionesDeBorde,
     edicionesDeBorde,
     avisosDelModelo,
@@ -1365,6 +1387,8 @@ export const claveProblema = (id: number) => `p:${id}`;
 export const claveHueco = (id: number) => `h:${id}`;
 export const claveFaltante = (id: number) => `f:${id}`;
 /** Con `cual`, uno de sus `puntos` (una columna de la lista, §2.8). */
+/** §7.16: una escalera cortada, por su nombre ("E1"). */
+export const claveEscalera = (id: string) => `e:${id}`;
 export const claveNoSeCorta = (id: number, cual?: number) => (cual == null ? `s:${id}` : `s:${id}:${cual}`);
 export const claveInventado = (id: number) => `i:${id}`;
 /** Un aviso de terminación (§2.4): se mira como un nudo, sólo sus piezas. */
@@ -1507,6 +1531,21 @@ export function focoDe(v: Verificacion | null | undefined, clave: string | null)
       : null;
   }
   if (clave.startsWith("pz:")) return null;
+  if (clave.startsWith("e:")) {
+    const e = v.escaleras.find((x) => x.id === clave.slice(2));
+    return e
+      ? {
+          clave,
+          titulo: `Escalera ${e.id}, ${e.peldanos} peldaños`,
+          piezas: e.piezas,
+          punto: null,
+          uniones: [],
+          soloEstas: false,
+          gruposModelo: [],
+          tono: null,
+        }
+      : null;
+  }
   if (clave.startsWith("s:")) {
     const [sid, cual] = clave.slice(2).split(":").map(Number);
     const s = v.noSeCortan.find((x) => x.id === sid);
@@ -1601,6 +1640,7 @@ export function gruposDeClave(v: Verificacion | null | undefined, clave: string 
   if (clave.startsWith("n:")) return v.nudos.find((n) => n.id === id)?.grupos ?? null;
   if (clave.startsWith("h:")) return v.huecos.find((h) => h.id === id)?.grupos ?? null;
   if (clave.startsWith("f:")) return v.faltantes.find((f) => f.id === id)?.grupos ?? null;
+  if (clave.startsWith("e:")) return v.escaleras.find((e) => e.id === clave.slice(2))?.grupos ?? null;
   if (clave.startsWith("s:")) {
     const sid = Number(clave.slice(2).split(":")[0]);
     return v.noSeCortan.find((s) => s.id === sid)?.grupos ?? null;
@@ -1643,6 +1683,10 @@ export function mismaSeleccion(v: Verificacion, tipo: string, grupos: number[]):
   if (tipo === "i") {
     const x = v.inventado.find((e) => claveGrupos([e.grupo]) === k);
     return x ? claveInventado(x.id) : null;
+  }
+  if (tipo === "e") {
+    const e = v.escaleras.find((x) => claveGrupos(x.grupos) === k);
+    return e ? claveEscalera(e.id) : null;
   }
   if (tipo === "s") {
     const s = v.noSeCortan.find((x) => claveGrupos(x.grupos) === k);
@@ -1717,7 +1761,8 @@ export function estadoBaseDePieza(
   porZonas = pintaPorZonas(v),
 ): EstadoPieza | null {
   const p = v.piezas.get(etiqueta);
-  if (!p) return null;
+  // §7.16: una escalera sólo se corta si el backend la comprobó entera.
+  if (!p) return v.escaleras?.some((e) => e.piezas.includes(etiqueta)) ? "ok" : null;
   if (!porZonas || p.estadoPropio == null) return p.estado;
   // Una pieza sin ninguna unión medida no tiene zona donde pintar el
   // problema: con su estado propio (`ok`) saldría verde sin que nadie haya

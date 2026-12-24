@@ -30,6 +30,7 @@ import {
   claveAvisoModelo,
   claveTerminacion,
   partesClaveAviso,
+  claveEscalera,
   claveNoSeCorta,
   claveNudo,
   claveProblema,
@@ -493,6 +494,7 @@ export default function VerificacionPanel({
   const [verHuecos, setVerHuecos] = useState(false);
   // §2.8: plegada al final; se abre sola si lo seleccionado es una de ellas.
   const [verNoSeCortan, setVerNoSeCortan] = useState(false);
+  const [verEscaleras, setVerEscaleras] = useState(false);
   // Piezas curvadas: el control no las evalúa curvadas. Abierto si hay alguna elegida.
   const [verCurvados, setVerCurvados] = useState(true);
   /** Los avisos de terminación quedan abiertos aunque se suelte el elegido. */
@@ -1457,6 +1459,55 @@ export default function VerificacionPanel({
                   })}
                 </ul>
               </details>
+            )}
+
+            {!soloNoArma && verificacion.escaleras.length > 0 && (
+              <section className="px-2 pt-2">
+                <button
+                  type="button"
+                  aria-expanded={verEscaleras || seleccion?.startsWith("e:")}
+                  onClick={() => setVerEscaleras((v) => !v)}
+                  className="w-full flex flex-wrap items-center gap-1 px-1 pt-1 pb-0.5 text-left text-[10px] font-semibold uppercase tracking-wider text-base-content/65"
+                >
+                  <ChevronRight
+                    className={`w-3 h-3 transition-transform ${
+                      verEscaleras || seleccion?.startsWith("e:") ? "rotate-90" : ""
+                    }`}
+                  />
+                  Escaleras que se cortan <span className="font-normal">({verificacion.escaleras.length})</span>
+                </button>
+                {(verEscaleras || seleccion?.startsWith("e:")) && (
+                  <ul className="space-y-1">
+                    {verificacion.escaleras.map((e) =>
+                      fila(
+                        claveEscalera(e.id),
+                        {
+                          titulo: `Escalera ${e.id}, ${e.peldanos} peldaños`,
+                          estado: null,
+                          colorIcono: "text-base-content/45",
+                          peorMm: 0,
+                          peorCmEdificio: 0,
+                          medida: null,
+                        },
+                        "escalera",
+                        <div className="space-y-1 text-[11px] leading-snug text-base-content/70">
+                          <p>{e.texto}</p>
+                          <ol className="list-decimal pl-4">
+                            {e.pasos.map((p) => (
+                              <li key={p}>{p}</li>
+                            ))}
+                          </ol>
+                          {e.ajustes.map((a) => (
+                            <p key={a} className="text-base-content/55">
+                              {a}
+                            </p>
+                          ))}
+                        </div>,
+                      ),
+                    )}
+                  </ul>
+                )}
+              </section>
             )}
 
             {!soloNoArma && verificacion.noSeCortan.length > 0 && (

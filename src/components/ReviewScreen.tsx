@@ -473,6 +473,8 @@ export default function ReviewScreen({
     instructivoData,
     placaMm,
     setPlacaMm,
+    cortarEscaleras,
+    setCortarEscaleras,
     vanosAbiertos,
     setVanosAbiertos,
     caras,
@@ -2171,6 +2173,7 @@ export default function ReviewScreen({
     caras: typeof caras;
     vanosAbiertos: boolean;
     placaMm: typeof placaMm;
+    cortarEscaleras: boolean;
     operaciones: typeof operaciones;
     correccionesDeBorde: typeof correccionesDeBorde;
     edicionesDeBorde: typeof edicionesDeBorde;
@@ -2185,6 +2188,7 @@ export default function ReviewScreen({
         caras: { ...caras },
         vanosAbiertos,
         placaMm,
+        cortarEscaleras,
         operaciones,
         correccionesDeBorde,
         edicionesDeBorde,
@@ -2225,6 +2229,8 @@ export default function ReviewScreen({
       if (aplicar.vanos_abiertos != null) setVanosAbiertos(aplicar.vanos_abiertos);
       // §7.11: otra placa, otros recortes.
       if (aplicar.espesor_placa_mm) setPlacaMm(aplicar.espesor_placa_mm);
+      // §7.16: escaleras cortadas, o sin cortar.
+      if (aplicar.cortar_escaleras != null) setCortarEscaleras(aplicar.cortar_escaleras);
       // §7.3, "Volver a cortar…": por elemento, sobre las decisiones del usuario.
       if (aplicar.operaciones) {
         let ops = operaciones;
@@ -2255,6 +2261,8 @@ export default function ReviewScreen({
       vanosAbiertos,
       placaMm,
       setPlacaMm,
+      cortarEscaleras,
+      setCortarEscaleras,
       setCaras,
       setVanosAbiertos,
       operaciones,
@@ -2284,12 +2292,13 @@ export default function ReviewScreen({
     setCaras(previo.caras);
     setVanosAbiertos(previo.vanosAbiertos);
     setPlacaMm(previo.placaMm);
+    setCortarEscaleras(previo.cortarEscaleras);
     setOperaciones(previo.operaciones);
     setCorreccionesDeBorde(previo.correccionesDeBorde);
     setEdicionesDeBorde(previo.edicionesDeBorde);
     setRecargaVerificacion((n) => n + 1);
     return true;
-  }, [merges, scale, onMergesDeInstructivo, onReplaceMerges, onPrintScaleChange, setCaras, setVanosAbiertos, setPlacaMm, setOperaciones, setCorreccionesDeBorde, setEdicionesDeBorde]);
+  }, [merges, scale, onMergesDeInstructivo, onReplaceMerges, onPrintScaleChange, setCaras, setVanosAbiertos, setPlacaMm, setCortarEscaleras, setOperaciones, setCorreccionesDeBorde, setEdicionesDeBorde]);
 
   useEffect(() => {
     if (recargaVerificacion === 0 || !assemblyWindowOpen) return;

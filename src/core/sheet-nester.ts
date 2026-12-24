@@ -42,7 +42,7 @@ export interface AristaPieza {
 
 export interface NestingPanel {
   id: string;
-  category: "wall" | "floor";
+  category: "wall" | "floor" | "escalera";
   widthM: number;
   heightM: number;
   edges: AristaPieza[];

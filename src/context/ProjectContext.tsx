@@ -48,6 +48,7 @@ interface PersistedSession {
   combineSheets?: boolean;
   vanosAbiertos?: boolean;
   placaMm?: PlacaMm;
+  cortarEscaleras?: boolean;
   caras?: Record<number, CaraDeMuro>;
   operaciones?: OperacionesProyecto;
   correccionesDeBorde?: CorreccionDeBorde[];
@@ -97,6 +98,9 @@ interface ProjectContextType {
   /** §7.1: vanos abiertos, con la carpintería en acetato. Preferencia del proyecto. */
   /** Espesor de la placa, en mm (§7.11). */
   placaMm: PlacaMm;
+  /** §7.16: las escaleras salen como piezas (por defecto). */
+  cortarEscaleras: boolean;
+  setCortarEscaleras: (v: boolean) => void;
   setPlacaMm: (mm: PlacaMm) => void;
   vanosAbiertos: boolean;
   setVanosAbiertos: (v: boolean) => void;
@@ -170,6 +174,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   // §6.20: las aberturas salen abiertas por defecto; cerrarlas es la excepción.
   const [vanosAbiertos, setVanosAbiertos] = useState(true);
   const [placaMm, setPlacaMm] = useState<PlacaMm>(PLACA_POR_DEFECTO);
+  const [cortarEscaleras, setCortarEscaleras] = useState(true);
   const [caras, setCaras] = useState<Record<number, CaraDeMuro>>({});
   const [operaciones, setOperaciones] = useState<OperacionesProyecto>({});
   const [correccionesDeBorde, setCorreccionesDeBorde] = useState<CorreccionDeBorde[]>([]);
@@ -230,6 +235,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       setSavedFlex(parsed.flex ?? []);
       setVanosAbiertos(parsed.vanosAbiertos ?? false);
       setPlacaMm(parsePlaca(parsed.placaMm) ?? PLACA_POR_DEFECTO);
+      setCortarEscaleras(parsed.cortarEscaleras ?? true);
       setCaras(parsed.caras ?? {});
       setOperaciones(parsed.operaciones ?? {});
       setCorreccionesDeBorde(parseCorrecciones(parsed.correccionesDeBorde));
@@ -274,6 +280,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         flex: savedFlex,
         vanosAbiertos,
         placaMm,
+        cortarEscaleras,
         caras,
         operaciones,
         correccionesDeBorde,
@@ -283,7 +290,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     } catch {
       // Storage full
     }
-  }, [file, fileId, previewObj, phase1Result, projectFileName, scale, paper, pdfPageMode, combineSheets, minAreaM2, sheetConfig, savedOverrides, savedWallWallDecisions, savedMerges, savedSplits, savedMarks, savedUserCuts, savedNotes, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, placaMm, caras, operaciones, correccionesDeBorde, edicionesDeBorde]);
+  }, [file, fileId, previewObj, phase1Result, projectFileName, scale, paper, pdfPageMode, combineSheets, minAreaM2, sheetConfig, savedOverrides, savedWallWallDecisions, savedMerges, savedSplits, savedMarks, savedUserCuts, savedNotes, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, placaMm, cortarEscaleras, caras, operaciones, correccionesDeBorde, edicionesDeBorde]);
 
   /**
    * Cada cambio queda en la sesión del navegador, no sólo al pasar a planchas:
@@ -317,6 +324,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     if (restored.sheetConfig != null) setSheetConfig(restored.sheetConfig);
     if (restored.vanosAbiertos != null) setVanosAbiertos(restored.vanosAbiertos);
     if (restored.placaMm != null) setPlacaMm(restored.placaMm);
+    if (restored.cortarEscaleras != null) setCortarEscaleras(restored.cortarEscaleras);
     if (restored.caras != null) setCaras(restored.caras);
     if (restored.operaciones != null) setOperaciones(restored.operaciones);
     if (restored.correccionesDeBorde != null) setCorreccionesDeBorde(restored.correccionesDeBorde);
@@ -339,6 +347,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     setInstructivoData(null);
     setVanosAbiertos(true);
     setPlacaMm(PLACA_POR_DEFECTO);
+    setCortarEscaleras(true);
     setCaras({});
     setOperaciones({});
     setCorreccionesDeBorde([]);
@@ -378,6 +387,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         instructivoData, setInstructivoData,
         vanosAbiertos, setVanosAbiertos,
         placaMm, setPlacaMm,
+        cortarEscaleras, setCortarEscaleras,
         caras, setCaras,
         operaciones, setOperaciones,
         correccionesDeBorde, setCorreccionesDeBorde,

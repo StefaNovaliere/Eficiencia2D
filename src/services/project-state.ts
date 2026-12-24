@@ -39,6 +39,8 @@ export interface ProjectSavedState {
   vanos_abiertos?: boolean;
   /** §7.11: espesor de la placa, en mm. Un proyecto sin el campo es de 3 mm. */
   espesor_placa_mm?: PlacaMm;
+  /** §7.16: `false` = no cortar las escaleras. Sin el campo se cortan. */
+  cortar_escaleras?: boolean;
   /** §7.2: con qué cara de su muro va cada placa, por id de grupo. */
   caras?: Record<string, "exterior" | "interior">;
   /**
@@ -83,6 +85,7 @@ export interface RestoredProjectState {
   axis?: "Y" | "Z";
   vanosAbiertos?: boolean;
   placaMm?: PlacaMm;
+  cortarEscaleras?: boolean;
   caras?: Record<number, "exterior" | "interior">;
   operaciones?: OperacionesProyecto;
   correccionesDeBorde?: CorreccionDeBorde[];
@@ -204,6 +207,7 @@ export function parseSavedState(raw: unknown): ProjectSavedState | null {
   if (typeof o.vanos_abiertos === "boolean") state.vanos_abiertos = o.vanos_abiertos;
   const placa = parsePlaca(o.espesor_placa_mm);
   if (placa) state.espesor_placa_mm = placa;
+  if (typeof o.cortar_escaleras === "boolean") state.cortar_escaleras = o.cortar_escaleras;
 
   const caras = parseRecordOfStrings(o.caras);
   if (caras) {
@@ -271,6 +275,7 @@ export function restoreProjectState(raw: unknown): RestoredProjectState | null {
   // campo" entonces): se abre igual que se guardó.
   restored.vanosAbiertos = state.vanos_abiertos ?? false;
   restored.placaMm = state.espesor_placa_mm ?? PLACA_POR_DEFECTO;
+  restored.cortarEscaleras = state.cortar_escaleras ?? true;
   if (state.caras) {
     restored.caras = Object.fromEntries(
       Object.entries(state.caras).map(([g, c]) => [Number(g), c]),

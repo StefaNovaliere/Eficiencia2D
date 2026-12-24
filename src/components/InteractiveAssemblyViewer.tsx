@@ -1098,6 +1098,7 @@ export interface InteractiveAssemblyViewerProps {
 /** El rótulo del cartel de arriba para un lugar elegido. */
 function rotuloDeLugar(f: FocoVerificacion): string {
   if (f.clave.startsWith("pz:")) return "Pieza elegida";
+  if (f.clave.startsWith("e:")) return "Escalera · sus piezas";
   if (f.clave.startsWith("h:")) return "Hueco · sólo sus piezas";
   if (f.clave.startsWith("t:")) return "Terminación · sólo sus piezas";
   if (f.clave.startsWith("i:")) return "Material que el modelo no tiene";

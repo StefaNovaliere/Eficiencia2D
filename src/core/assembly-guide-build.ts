@@ -88,6 +88,8 @@ function categoriaDeCorte(
   local: FaceCategory,
 ): Exclude<FaceCategory, "discard"> {
   if (corte.category === "wall" || corte.category === "floor") return corte.category;
+  // §7.16: peldaños y descansos van acostados; las zancas, paradas.
+  if (corte.category === "escalera") return Math.abs(corte.normal.y) > 0.5 ? "floor" : "wall";
   return local === "floor" ? "floor" : "wall";
 }
 
@@ -118,9 +120,12 @@ export function buildAssemblyGuideFromTopology(
   const floorIds: string[] = [];
   const wallBuckets = new Map<string, { label: string; ids: string[] }>();
 
-  const agregar = (panel: AssemblyPanel) => {
+  const deEscalera: string[] = [];
+  const agregar = (panel: AssemblyPanel, escalera = false) => {
     panels.push(panel);
-    if (panel.category === "floor") {
+    if (escalera) {
+      deEscalera.push(panel.id);
+    } else if (panel.category === "floor") {
       floorIds.push(panel.id);
     } else {
       const bucket = wallOrientation(panel.normal);
@@ -181,7 +186,7 @@ export function buildAssemblyGuideFromTopology(
       centroid: centroDePlacement(corte),
       normal: corte.normal,
       label,
-    });
+    }, corte.category === "escalera");
   }
 
   // Elevations (vista "Por cara" del panel lateral): pisos + muros por orientación.
@@ -191,6 +196,8 @@ export function buildAssemblyGuideFromTopology(
     if (bucket.ids.length > 0) elevations[key] = { label: bucket.label, panel_ids: bucket.ids };
   }
 
+  if (deEscalera.length > 0) elevations["escaleras"] = { label: "Escaleras", panel_ids: deEscalera };
+
   // Pasos: orden del backend (`assembly_steps`) si viene; si no, fallback front
   // (pisos primero, luego muros por orientación).
   const validLabels = new Set(panels.map((p) => p.id));
@@ -198,8 +205,9 @@ export function buildAssemblyGuideFromTopology(
     stepsFromAssemblySteps(phase1, overrides, validLabels) ??
     stepsFromBuckets(floorIds, wallBuckets);
 
-  const wallCount = panels.filter((p) => p.category === "wall").length;
-  const floorCount = panels.filter((p) => p.category === "floor").length;
+  const escaleras = new Set(deEscalera);
+  const wallCount = panels.filter((p) => p.category === "wall" && !escaleras.has(p.id)).length;
+  const floorCount = panels.filter((p) => p.category === "floor" && !escaleras.has(p.id)).length;
 
   return {
     panels,

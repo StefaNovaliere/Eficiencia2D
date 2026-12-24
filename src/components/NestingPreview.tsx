@@ -39,6 +39,7 @@ import {
   margenDe,
   type Pendientes,
   planchasPorTipo,
+  resultadosDePlanchas,
   tamanoComun,
   textoMaterial,
   textoPiezaMasChica,
@@ -560,8 +561,8 @@ export default function NestingPreview({
 
   // Todas las planchas, en el orden del visor (paredes y después pisos).
   const todasLasPlanchas = useMemo(
-    () => [...nesting.wallNesting.sheets, ...nesting.floorNesting.sheets],
-    [nesting.wallNesting.sheets, nesting.floorNesting.sheets],
+    () => resultadosDePlanchas(nesting).flatMap((r) => r.sheets),
+    [nesting],
   );
   // La selección sobrevive a un recálculo (los elementos tienen id estable):
   // así se ve cómo quedaron. Lo que ya no existe se descarta.
@@ -573,9 +574,11 @@ export default function NestingPreview({
     (i: number) => {
       const nP = nesting.wallNesting.sheets.length;
       if (combineSheets) return `Plancha ${i + 1}`;
-      return i < nP ? `Paredes · Plancha ${i + 1}` : `Pisos · Plancha ${i - nP + 1}`;
+      const nF = nesting.floorNesting.sheets.length;
+      if (i < nP) return `Paredes · Plancha ${i + 1}`;
+      return i < nP + nF ? `Pisos · Plancha ${i - nP + 1}` : `Escaleras · Plancha ${i - nP - nF + 1}`;
     },
-    [nesting.wallNesting.sheets.length, combineSheets],
+    [nesting.wallNesting.sheets.length, nesting.floorNesting.sheets.length, combineSheets],
   );
 
   // §6.14: la ficha del error tocado, con las correcciones que el backend ya simuló.
@@ -908,8 +911,8 @@ export default function NestingPreview({
   const totalSheets = todasLasPlanchas.length;
   // Contar por la categoría REAL de cada panel: con planchas combinadas todas las
   // piezas viajan en `wallNesting`, así que sumar por lista etiquetaría pisos como paredes.
-  const panelCountByCategory = (category: "wall" | "floor") =>
-    [nesting.wallNesting, nesting.floorNesting].reduce(
+  const panelCountByCategory = (category: "wall" | "floor" | "escalera") =>
+    resultadosDePlanchas(nesting).reduce(
       (total, result) =>
         total +
         result.sheets.reduce(
@@ -920,15 +923,13 @@ export default function NestingPreview({
     );
   const wallPanels = panelCountByCategory("wall");
   const floorPanels = panelCountByCategory("floor");
+  const stairPanels = panelCountByCategory("escalera");
   const displayScale = nesting.wallNesting.scaleDenom || nesting.floorNesting.scaleDenom || 1;
 
   // When a whole piece is too big for the sheet, work out the scale denominator
   // that would make the largest offending piece fit, so we can tell the user
   // exactly how much smaller to draw it instead of silently dropping it.
-  const allUnplaced = [
-    ...nesting.wallNesting.unplaced,
-    ...nesting.floorNesting.unplaced,
-  ];
+  const allUnplaced = resultadosDePlanchas(nesting).flatMap((r) => r.unplaced);
   let suggestedScale = scaleDenom;
   for (const p of allUnplaced) {
     const pieceMax = Math.max(p.widthM, p.heightM);
@@ -960,7 +961,7 @@ export default function NestingPreview({
   const pendientes = pendientesParaGenerar(
     nesting.verificacion,
     afuera,
-    [nesting.wallNesting, nesting.floorNesting].reduce((n, r) => n + r.sheets.reduce((k, sh) => k + sh.panels.length, 0), 0),
+    resultadosDePlanchas(nesting).reduce((n, r) => n + r.sheets.reduce((k, sh) => k + sh.panels.length, 0), 0),
   );
   const pago = usePago((p) => p.activo);
   // E6: al prender o apagar "juntas", cuántas planchas salían antes (el nesting
@@ -999,8 +1000,11 @@ export default function NestingPreview({
         : [
             { nombre: "Paredes", color: canvasColors.wall, sheets: nesting.wallNesting.sheets },
             { nombre: "Pisos", color: canvasColors.floor, sheets: nesting.floorNesting.sheets },
+            ...(nesting.escalerasNesting
+              ? [{ nombre: "Escaleras", color: canvasColors.floor, sheets: nesting.escalerasNesting.sheets }]
+              : []),
           ],
-    [combineSheets, canvasColors.wall, canvasColors.floor, nesting.wallNesting.sheets, nesting.floorNesting.sheets],
+    [combineSheets, canvasColors.wall, canvasColors.floor, nesting.wallNesting.sheets, nesting.floorNesting.sheets, nesting.escalerasNesting],
   );
   const encuadreKey = `${displayScale}|${pageMode}|${plancha.widthM}|${plancha.heightM}|${combineSheets}`;
   const coloresVisor = canvasColors;
@@ -1511,8 +1515,8 @@ export default function NestingPreview({
               </strong>{" "}
               y {afuera.length === 1 ? "no va a salir" : "no van a salir"} en los archivos:{" "}
               <b>{listaDeNombres(afuera.map((p) => p.id))}</b>
-              {afueraPisos.length > 0 && afueraParedes.length === 0 && " (pisos)"}
-              {afueraParedes.length > 0 && afueraPisos.length === 0 && " (paredes)"}.
+              {afueraPisos.length === afuera.length && " (pisos)"}
+              {afueraParedes.length === afuera.length && " (paredes)"}.
               {masGrande && <> La más grande mide {formatSheetSizeCm(masGrande.widthM, masGrande.heightM)}.</>}{" "}
               <span className="opacity-90">
                 {planchaSugerida
@@ -1900,6 +1904,12 @@ export default function NestingPreview({
                       <span className="font-semibold tabular-nums" style={{ color: canvasColors.floor }}>
                         {floorPanels} piso{floorPanels !== 1 ? "s" : ""}
                       </span>
+                    )}
+                    {stairPanels > 0 && (
+                      <>
+                        {wallPanels + floorPanels > 0 && " · "}
+                        <span className="font-semibold tabular-nums">{stairPanels} de escaleras</span>
+                      </>
                     )}
                   </dd>
                 </dl>

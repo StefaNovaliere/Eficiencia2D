@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import type { NestingPreviewData } from "@/core/pipeline";
 import { trazosDePieza } from "@/core/plancha-edicion";
+import { resultadosDePlanchas } from "@/core/planchas-corte";
 import { contornosDePieza } from "@/core/relleno-pieza";
 import { getNestingCanvasColors } from "@/theme/viewer-palettes";
 
@@ -12,7 +13,7 @@ const c = getNestingCanvasColors("neon");
 /** Las planchas de verdad, en chico, apoyadas en el tapete (pantalla de descarga). */
 export default function MiniPlanchas({ nesting }: { nesting: NestingPreviewData }) {
   const { widthM: w, heightM: h } = nesting.config;
-  const todas = useMemo(() => [...nesting.wallNesting.sheets, ...nesting.floorNesting.sheets], [nesting]);
+  const todas = useMemo(() => resultadosDePlanchas(nesting).flatMap((r) => r.sheets), [nesting]);
   const dibujos = useMemo(
     () =>
       todas.slice(0, MAXIMO).map((s) =>

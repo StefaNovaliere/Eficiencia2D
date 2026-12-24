@@ -32,6 +32,7 @@ import {
   resolveAssemblySteps,
   type AssemblyLiftContext,
 } from "@/core/assembly-sequence";
+import { claseDeEtiqueta, conPasosDeEscaleras, nombreDeEscalera } from "@/core/escaleras";
 import { centroDePlacement, groupLabel, stepsFromAssemblySteps } from "@/core/assembly-guide-build";
 import { useProjectContext } from "@/context/ProjectContext";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -125,8 +126,7 @@ function filterAssemblyData(
       sequencePieces: pieces,
       viewerSchema: normalized.viewerSchema,
       totals: {
-        wall_count: pieces.filter((p) => p.category === "wall").length,
-        floor_count: pieces.filter((p) => p.category === "floor").length,
+        ...contarMurosYPisos(pieces),
         total_panels: pieces.length,
       },
     };
@@ -168,14 +168,26 @@ function filterAssemblyData(
     sequencePieces: sequencePieces.length > 0 ? sequencePieces : undefined,
     viewerSchema: normalized.viewerSchema,
     totals: {
-      wall_count: panels.filter((p) => p.category === "wall").length,
-      floor_count: panels.filter((p) => p.category === "floor").length,
+      ...contarMurosYPisos(panels),
       total_panels: panels.length,
     },
   };
 }
 
-function categoryLabel(cat: string) {
+/** Las piezas de escalera se cuentan aparte: un peldaño no es un piso. */
+function contarMurosYPisos(piezas: Array<{ id: string; category: string }>) {
+  const sinEscaleras = piezas.filter((p) => claseDeEtiqueta(p.id) === null);
+  return {
+    wall_count: sinEscaleras.filter((p) => p.category === "wall").length,
+    floor_count: sinEscaleras.filter((p) => p.category === "floor").length,
+  };
+}
+
+const CLASE_DE_ESCALERA = { peldano: "Peldaño", zanca: "Zanca", descanso: "Descanso" } as const;
+
+function categoryLabel(cat: string, etiqueta = "") {
+  const clase = claseDeEtiqueta(etiqueta);
+  if (clase) return CLASE_DE_ESCALERA[clase];
   if (cat === "wall") return "Muro";
   if (cat === "floor") return "Piso";
   return cat;
@@ -190,7 +202,7 @@ function PrintPanelCard({ panel }: { panel: AssemblyPanel }) {
       <div className="flex items-center gap-2 mb-0.5">
         <span className="font-mono font-bold text-base">{panel.id}</span>
         <span className="text-xs text-base-content/50 uppercase tracking-wide">
-          {categoryLabel(panel.category)}
+          {categoryLabel(panel.category, panel.id)}
         </span>
       </div>
       <p className="text-xs text-base-content/60 font-mono">
@@ -236,7 +248,7 @@ function InteractivePanelCard({
         >
           {panel.id}
         </span>
-        <span className="badge badge-xs badge-ghost">{categoryLabel(panel.category)}</span>
+        <span className="badge badge-xs badge-ghost">{categoryLabel(panel.category, panel.id)}</span>
       </div>
       {objetos.length > 0 && (
         <p className="truncate text-xs text-base-content/70" title={objetos.join(", ")}>
@@ -358,6 +370,17 @@ function TotalsStrip({ totals }: { totals: AssemblyPreviewData["totals"] }) {
           </span>
         </>
       )}
+      {totals.total_panels > totals.wall_count + totals.floor_count && (
+        <>
+          <span className="opacity-30">·</span>
+          <span>
+            <strong className="text-base-content">
+              {totals.total_panels - totals.wall_count - totals.floor_count}
+            </strong>{" "}
+            de escaleras
+          </span>
+        </>
+      )}
     </div>
   );
 }
@@ -398,7 +421,7 @@ function DimensionsTable({
               }`}
             >
               <td className="font-mono font-bold text-primary">{p.id}</td>
-              <td className="text-xs text-base-content/60">{categoryLabel(p.category)}</td>
+              <td className="text-xs text-base-content/60">{categoryLabel(p.category, p.id)}</td>
               <td className="font-mono text-sm">{tamañoEnMaqueta(p.width_m, p.height_m, escala)}</td>
               <td className="font-mono text-sm text-base-content/60">{tamañoEnEdificio(p.width_m, p.height_m)}</td>
               <td className="font-mono text-sm">{p.area_m2.toFixed(3)}</td>
@@ -445,7 +468,11 @@ export function HojaDeImpresion({
         <h1 style={{ fontSize: "18pt", fontWeight: 700, margin: 0 }}>Instructivo de armado · {proyecto}</h1>
         <p style={{ margin: "2px 0 0", color: TINTA_SUAVE }}>
           Escala {formatPrintScaleRatio(escala)} · {totales.total_panels} piezas ({totales.wall_count} muros
-          {totales.floor_count > 0 ? `, ${totales.floor_count} pisos` : ""}) · {textoMaterial(espesorMm(verificacion))}
+          {totales.floor_count > 0 ? `, ${totales.floor_count} pisos` : ""}
+          {totales.total_panels > totales.wall_count + totales.floor_count
+            ? `, ${totales.total_panels - totales.wall_count - totales.floor_count} de escaleras`
+            : ""}
+          ) · {textoMaterial(espesorMm(verificacion))}
         </p>
       </header>
       <p
@@ -500,7 +527,7 @@ export function HojaDeImpresion({
                 {sec.piezas.map((p) => (
                   <tr key={p.id}>
                     <td style={{ ...celda, fontFamily: "monospace", fontWeight: 700 }}>{p.id}</td>
-                    <td style={celda}>{categoryLabel(p.category)}</td>
+                    <td style={celda}>{categoryLabel(p.category, p.id)}</td>
                     <td style={celda}>{tamañoEnMaqueta(p.width_m, p.height_m, escala)}</td>
                     <td style={{ ...celda, color: TINTA_SUAVE }}>{tamañoEnEdificio(p.width_m, p.height_m)}</td>
                   </tr>
@@ -515,6 +542,7 @@ export function HojaDeImpresion({
 
 /** Claves de los botones de fuera de la lista, para marcar cuál recalcula. */
 const CLAVE_VANOS = "vanos";
+const CLAVE_ESCALERAS = "escaleras";
 const CLAVE_CARAS = "cara:";
 const CLAVE_ESCALA = "escala";
 
@@ -617,7 +645,7 @@ export default function AssemblyWindow({
   const [view, setView] = useState<"elevations" | "table">("elevations");
   // Reporte y piezas recortadas de `/verificacion`. Se llama `nestingData` en
   // lo que sigue porque tiene la misma forma, sin las planchas.
-  const { instructivoData: nestingData, scale, vanosAbiertos, caras, placaMm } = useProjectContext();
+  const { instructivoData: nestingData, scale, vanosAbiertos, cortarEscaleras, caras, placaMm } = useProjectContext();
   // Espesor de la placa elegida (§7.11) a la escala actual. No se lee de la topología:
   // con el instructivo abierto queda la de antes de cambiar la escala o la placa.
   const slabThicknessM = resolveSlabThicknessM(placaMm / 1000, scale);
@@ -678,11 +706,16 @@ export default function AssemblyWindow({
   const assemblySteps = useMemo(() => {
     if (!displayData) return [];
     const validLabels = new Set(displayData.panels.map((p) => p.id));
-    return (
+    return conPasosDeEscaleras(
       stepsFromAssemblySteps(phase1Corte, categoryOverrides, validLabels) ??
-      resolveAssemblySteps(displayData)
+        resolveAssemblySteps(displayData),
+      nestingData?.verificacion?.escaleras ?? [],
+      (id) => {
+        const p = displayData.panels.find((x) => x.id === id);
+        return p && claseDeEtiqueta(id) === null && Math.abs(p.normal.y) > 0.25 ? p.centroid.y : null;
+      },
     );
-  }, [displayData, phase1Corte, categoryOverrides]);
+  }, [displayData, phase1Corte, categoryOverrides, nestingData?.verificacion]);
 
   // Cuerpo = malla del modelo + engrosado inward + clips de cesión.
   const liftContext = useMemo<AssemblyLiftContext>(() => {
@@ -861,6 +894,7 @@ export default function AssemblyWindow({
     },
     [nestingData],
   );
+  const cantidadEscaleras = nestingData?.verificacion?.escaleras?.length ?? 0;
   const carasAlineadas = Object.entries(caras).map(([g, cara]) => ({ grupo: Number(g), cara }));
   /** Clave de lo abierto en la lista: `n:<id>` un nudo, `p:<id>` un problema. */
   const [seleccion, setSeleccion] = useState<string | null>(null);
@@ -1260,10 +1294,10 @@ export default function AssemblyWindow({
     if (!selectedPanelId) return null;
     const pn = panelMap.get(selectedPanelId);
     const titulo = pn
-      ? `${pn.id} · ${categoryLabel(pn.category)} · ${tamañoEnMaqueta(pn.width_m, pn.height_m, scale)} en la maqueta`
+      ? `${pn.id} · ${nombreDeEscalera(pn.id, nestingData?.verificacion?.escaleras ?? []) ?? categoryLabel(pn.category, pn.id)} · ${tamañoEnMaqueta(pn.width_m, pn.height_m, scale)} en la maqueta`
       : undefined;
     return focoDePieza(selectedPanelId, titulo);
-  }, [selectedPanelId, panelMap, scale]);
+  }, [selectedPanelId, panelMap, scale, nestingData?.verificacion]);
   const focoArmado = focoDelArmado(problemaActivo, focoPieza);
 
   // A6: "Volver a verificar" dice qué hizo al terminar.
@@ -1936,6 +1970,37 @@ export default function AssemblyWindow({
                   {aberturasPlegado ? <ChevronDown className="w-3 h-3" /> : <X className="w-3 h-3" />}
                 </button>
               )}
+            </div>
+          )}
+
+          {onAplicarAccion && (cantidadEscaleras > 0 || !cortarEscaleras) && (
+            <div className="assembly-no-print shrink-0 border-b border-base-300/30 px-3 py-2">
+              <label className="flex w-fit cursor-pointer select-none items-center gap-2 text-[11px] text-base-content/80">
+                <input
+                  type="checkbox"
+                  className="toggle toggle-xs"
+                  checked={cortarEscaleras}
+                  disabled={enCurso !== null}
+                  onChange={() =>
+                    void aplicarAccion(
+                      {
+                        tipo: "cortar_escaleras",
+                        etiqueta: cortarEscaleras ? "No cortar las escaleras" : "Cortar las escaleras",
+                        aplicar: { cortar_escaleras: !cortarEscaleras },
+                      },
+                      CLAVE_ESCALERAS,
+                      0,
+                    )
+                  }
+                />
+                Cortar las escaleras (dos zancas y cada peldaño aparte)
+                {enCurso?.clave === CLAVE_ESCALERAS && (
+                  <span className="inline-flex items-center gap-1 text-base-content/55">
+                    <span className="loading loading-spinner loading-xs" />
+                    Recalculando…
+                  </span>
+                )}
+              </label>
             </div>
           )}
 

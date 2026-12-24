@@ -103,6 +103,7 @@ function ReviewPageContent() {
     setInstructivoData,
     vanosAbiertos,
     placaMm,
+    cortarEscaleras,
     caras,
     operaciones,
     correccionesDeBorde,
@@ -228,6 +229,7 @@ function ReviewPageContent() {
           ),
           vanosAbiertos,
           placaMm,
+          cortarEscaleras,
         },
         next,
       );
@@ -241,6 +243,7 @@ function ReviewPageContent() {
           wallWallDecisions: payload.wall_wall_decisions ?? {},
           vanosAbiertos: payload.vanos_abiertos !== false,
           placaMm: payload.espesor_placa_mm ?? PLACA_POR_DEFECTO,
+          cortarEscaleras: payload.cortar_escaleras !== false,
         });
         labelRefreshSeq.current += 1; // invalida cualquier refresco en vuelo
         mergesDeLaTopologia.current = null; // la topología ya refleja estas fusiones
@@ -262,7 +265,7 @@ function ReviewPageContent() {
         setIsRecomputing(false);
       }
     },
-    [fileId, projectFileName, phase1Result, minAreaM2, savedMerges, savedSplits, savedOverrides, scale, savedWallWallDecisions, vanosAbiertos, placaMm, setPhase1Result, token, saveGeometryState],
+    [fileId, projectFileName, phase1Result, minAreaM2, savedMerges, savedSplits, savedOverrides, scale, savedWallWallDecisions, vanosAbiertos, placaMm, cortarEscaleras, setPhase1Result, token, saveGeometryState],
   );
 
   /**
@@ -290,6 +293,7 @@ function ReviewPageContent() {
       wallWallDecisions: decisionsToRecord(savedWallWallDecisions),
       vanosAbiertos,
       placaMm,
+      cortarEscaleras,
     });
     if (
       !needsTopologyRefresh({
@@ -331,6 +335,7 @@ function ReviewPageContent() {
         ),
         vanosAbiertos,
         placaMm,
+        cortarEscaleras,
       });
 
       void recomputeTopology(payload, token)
@@ -369,6 +374,7 @@ function ReviewPageContent() {
     savedWallWallDecisions,
     vanosAbiertos,
     placaMm,
+    cortarEscaleras,
     token,
     setPhase1Result,
     instructivoAbierto,
@@ -527,7 +533,7 @@ function ReviewPageContent() {
           mark_lines: markLinesForApi(savedMarkLines),
           ribs: ribsForApi(savedRibs),
           columns: columnsForApi(savedColumns),
-          ...opcionesDeArmado(vanosAbiertos, caras, placaMm),
+          ...opcionesDeArmado(vanosAbiertos, caras, placaMm, cortarEscaleras),
           ...operacionesParaApi(operaciones),
           ...correccionesParaApi(correccionesDeBorde),
         ...edicionesParaApi(edicionesDeBorde),
@@ -578,6 +584,7 @@ function ReviewPageContent() {
       combineSheets,
       vanosAbiertos,
       placaMm,
+      cortarEscaleras,
       caras,
       operaciones,
       correccionesDeBorde,
@@ -654,8 +661,8 @@ function ReviewPageContent() {
   useEffect(() => {
     if (vanosExplicitos.current || isLoadingSession || !token || !fileId || !phase1Result) return;
     vanosExplicitos.current = true;
-    queuePatch({ vanos_abiertos: vanosAbiertos, espesor_placa_mm: placaMm });
-  }, [vanosAbiertos, placaMm, isLoadingSession, token, fileId, phase1Result, queuePatch]);
+    queuePatch({ vanos_abiertos: vanosAbiertos, espesor_placa_mm: placaMm, cortar_escaleras: cortarEscaleras });
+  }, [vanosAbiertos, placaMm, cortarEscaleras, isLoadingSession, token, fileId, phase1Result, queuePatch]);
 
   /**
    * Ventanas y caras (§7.1, §7.2) son del proyecto: se guardan cuando cambian.
@@ -663,7 +670,7 @@ function ReviewPageContent() {
    */
   const armadoGuardado = useRef<string | null>(null);
   useEffect(() => {
-    const clave = JSON.stringify({ vanosAbiertos, placaMm, caras, operaciones, correccionesDeBorde, edicionesDeBorde });
+    const clave = JSON.stringify({ vanosAbiertos, placaMm, cortarEscaleras, caras, operaciones, correccionesDeBorde, edicionesDeBorde });
     if (armadoGuardado.current === null || isLoadingSession) {
       armadoGuardado.current = clave;
       return;
@@ -674,13 +681,14 @@ function ReviewPageContent() {
       queuePatch({
         vanos_abiertos: vanosAbiertos,
         espesor_placa_mm: placaMm,
+        cortar_escaleras: cortarEscaleras,
         caras: Object.fromEntries(Object.entries(caras).map(([g, c]) => [String(g), c])),
         operaciones,
         correcciones_de_borde: correccionesDeBorde,
         ediciones_de_borde: edicionesDeBorde,
       });
     }
-  }, [vanosAbiertos, placaMm, caras, operaciones, correccionesDeBorde, edicionesDeBorde, isLoadingSession, token, fileId, queuePatch]);
+  }, [vanosAbiertos, placaMm, cortarEscaleras, caras, operaciones, correccionesDeBorde, edicionesDeBorde, isLoadingSession, token, fileId, queuePatch]);
 
   /**
    * Cuerpo de `/verificacion` y `/verificacion/efectos`: el mismo que
@@ -718,7 +726,7 @@ function ReviewPageContent() {
         mark_lines: markLinesForApi(savedMarkLines),
         ribs: ribsForApi(savedRibs),
         columns: columnsForApi(savedColumns),
-        ...opcionesDeArmado(vanosAbiertos, caras, placaMm),
+        ...opcionesDeArmado(vanosAbiertos, caras, placaMm, cortarEscaleras),
         // §6.13: parte del estado; sin esto el instructivo dice "listo" con
         // una ranura de encastre marcada u omitida.
         ...operacionesParaApi(operaciones),
@@ -743,6 +751,7 @@ function ReviewPageContent() {
       pdfPageMode,
       vanosAbiertos,
       placaMm,
+      cortarEscaleras,
       caras,
       operaciones,
       correccionesDeBorde,
@@ -822,6 +831,7 @@ function ReviewPageContent() {
               wallWallDecisions: payload.wall_wall_decisions,
               vanosAbiertos: payload.vanos_abiertos !== false,
           placaMm: payload.espesor_placa_mm ?? PLACA_POR_DEFECTO,
+          cortarEscaleras: payload.cortar_escaleras !== false,
             }),
             panelIdByGroup: Object.fromEntries(
               [...setDeCorte].map(([g, pl]) => [g, pl.panelId] as const).filter(([, id]) => !!id),

@@ -109,18 +109,38 @@ export function parseNestingPlacements(raw: unknown): Map<number, NestingPlaceme
 
   for (const [key, value] of Object.entries(root)) {
     const groupId = finite(key);
+    const pl = groupId === null ? null : placementDe(value);
+    if (groupId !== null && pl) out.set(groupId, pl);
+  }
+  return out;
+}
+
+/**
+ * `escaleras_placements` (§7.16): clave = etiqueta. Van con ids -1, -2…, los
+ * mismos que `group_id` en sus planchas: nunca chocan con un grupo del modelo.
+ */
+export function parsePlacementsDeEscaleras(raw: unknown): Map<number, NestingPlacement> {
+  const out = new Map<number, NestingPlacement>();
+  Object.values(rec(raw) ?? {}).forEach((value, i) => {
+    const pl = placementDe(value);
+    if (pl) out.set(-(i + 1), pl);
+  });
+  return out;
+}
+
+function placementDe(value: unknown): NestingPlacement | null {
     const o = rec(value);
-    if (groupId === null || !o) continue;
+    if (!o) return null;
 
     const origin = parseVec3(o.origin);
     const uAxis = parseVec3(pick(o, "uAxis", "u_axis"));
     const vAxis = parseVec3(pick(o, "vAxis", "v_axis"));
-    if (!origin || !uAxis || !vAxis) continue;
+    if (!origin || !uAxis || !vAxis) return null;
 
     const espesor = finite(pick(o, "thicknessM", "thickness_m"));
     const outline = parseEdges(o.outline);
 
-    out.set(groupId, {
+    return {
       panelId: String(pick(o, "panelId", "panel_id") ?? "").trim(),
       origin,
       uAxis,
@@ -133,9 +153,7 @@ export function parseNestingPlacements(raw: unknown): Map<number, NestingPlaceme
       ...(o.category !== undefined ? { category: String(o.category) } : {}),
       ...(espesor !== null ? { thicknessM: espesor } : {}),
       ...(outline.length > 0 ? { outline } : {}),
-    });
-  }
-  return out;
+    };
 }
 
 /** Tipos de aviso que emite el chequeo de ensamble del backend. */

@@ -175,6 +175,8 @@ export interface PlateJoint {
 export interface NestingPreviewData {
   wallNesting: NestingResult;
   floorNesting: NestingResult;
+  /** §7.16: las planchas de escaleras. `null`: no hay, o van con el resto. */
+  escalerasNesting?: NestingResult | null;
   config: SheetConfig;
   /** Encastres en 3D (world coords) para el overlay del instructivo. */
   plateJoints?: PlateJoint[];

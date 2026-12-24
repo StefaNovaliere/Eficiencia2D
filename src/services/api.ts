@@ -37,6 +37,7 @@ import {
   parseAssemblyWarnings,
   parseFinalPieces,
   parseNestingPlacements,
+  parsePlacementsDeEscaleras,
 } from "@/core/final-pieces";
 import {
   parseAberturasCerradas,
@@ -315,6 +316,8 @@ export interface RecomputePayload {
   vanos_abiertos?: boolean;
   /** §7.11: espesor de la placa. Sin el campo, 3 mm. */
   espesor_placa_mm?: PlacaMm;
+  /** §7.16: sólo `false` ("No cortar las escaleras"); sin el campo se cortan. */
+  cortar_escaleras?: boolean;
 }
 
 /** `[{ groupId, newCategory }]` → `{ groupId: categoría }` para el backend. */
@@ -358,6 +361,8 @@ export function topologySignature(input: {
   vanosAbiertos?: boolean;
   /** §7.11: con otra placa los recortes son otros. */
   placaMm: PlacaMm;
+  /** §7.16: sin las escaleras cortadas hay otras piezas. */
+  cortarEscaleras?: boolean;
 }): string {
   const juntas = Object.entries(input.wallWallDecisions)
     .map(([joint, groupId]) => `${joint}>${groupId}`)
@@ -365,7 +370,8 @@ export function topologySignature(input: {
     .join(",");
   const placa = input.placaMm === PLACA_POR_DEFECTO ? "" : `#${input.placaMm}mm`;
   const firma = `${categorySignature(input.overrides)}#${input.scaleDenom}#${juntas}${placa}`;
-  return input.vanosAbiertos === false ? `${firma}#cerradas` : firma;
+  const conEscaleras = input.cortarEscaleras === false ? `${firma}#sinescaleras` : firma;
+  return input.vanosAbiertos === false ? `${conEscaleras}#cerradas` : conEscaleras;
 }
 
 /**
@@ -408,6 +414,8 @@ export interface RecomputeBase {
   /** §7.1: `false` = "Cerrar las aberturas". Sin el campo, abiertas. */
   vanosAbiertos?: boolean;
   placaMm: PlacaMm;
+  /** §7.16: `false` = no cortar las escaleras. */
+  cortarEscaleras?: boolean;
 }
 
 /**
@@ -453,6 +461,7 @@ export function buildRecomputePayload(
     // las mismas piezas que el instructivo. Abiertas es el valor por defecto.
     ...(base.vanosAbiertos === false ? { vanos_abiertos: false } : {}),
     ...placaParaApi(base.placaMm),
+    ...(base.cortarEscaleras === false ? { cortar_escaleras: false } : {}),
   };
 }
 
@@ -505,6 +514,8 @@ export interface NestingPreviewPayload {
   vanos_abiertos?: boolean;
   /** §7.11: espesor de la placa. Sin el campo, 3 mm. */
   espesor_placa_mm?: PlacaMm;
+  /** §7.16: sólo `false` ("No cortar las escaleras"); sin el campo se cortan. */
+  cortar_escaleras?: boolean;
   /** §7.2: con qué cara de su muro va cada placa. Se manda sólo si hay alguna. */
   caras?: Record<number, "exterior" | "interior">;
   /** §7.3: cortar / marcar / omitir cada elemento. Se manda sólo si hay alguna. */
@@ -535,11 +546,13 @@ export function opcionesDeArmado(
   vanosAbiertos: boolean,
   caras: Record<number, "exterior" | "interior">,
   placaMm: PlacaMm,
-): Pick<NestingPreviewPayload, "vanos_abiertos" | "caras" | "espesor_placa_mm"> {
+  cortarEscaleras: boolean,
+): Pick<NestingPreviewPayload, "vanos_abiertos" | "caras" | "espesor_placa_mm" | "cortar_escaleras"> {
   return {
     // §6.20: abiertas es el valor por defecto; sólo se avisa si se cerraron.
     ...(vanosAbiertos ? {} : { vanos_abiertos: false }),
     ...placaParaApi(placaMm),
+    ...(cortarEscaleras ? {} : { cortar_escaleras: false }),
     ...(Object.keys(caras).length > 0 ? { caras } : {}),
   };
 }
@@ -586,6 +599,8 @@ export interface GenerateRequestPayload {
   vanos_abiertos?: boolean;
   /** §7.11: espesor de la placa. Sin el campo, 3 mm. */
   espesor_placa_mm?: PlacaMm;
+  /** §7.16: sólo `false` ("No cortar las escaleras"); sin el campo se cortan. */
+  cortar_escaleras?: boolean;
   /** §7.2: con qué cara de su muro va cada placa. */
   caras?: Record<number, "exterior" | "interior">;
   /** §7.3: cortar / marcar / omitir cada elemento. */
@@ -699,6 +714,8 @@ function camposDelCorte(
   | "avisosDeOperaciones"
 > {
   const nestingPlacements = parseNestingPlacements(raw.placements);
+  // §7.16: las piezas de escalera, con ids negativos (no son grupos del modelo).
+  for (const [k, pl] of parsePlacementsDeEscaleras(raw.escaleras_placements)) nestingPlacements.set(k, pl);
   const absorbedGroups = new Map<number, number>();
   for (const [k, v] of Object.entries((raw.absorbed_groups ?? {}) as Record<string, unknown>)) {
     const absorbido = Number(k);
@@ -953,6 +970,7 @@ export async function fetchNestingPreview(
         ...data,
         wallNesting: piezasDeLaPlancha(data.wallNesting) ?? data.wallNesting,
         floorNesting: piezasDeLaPlancha(data.floorNesting) ?? data.floorNesting,
+        escalerasNesting: piezasDeLaPlancha(data.escalerasNesting ?? undefined) ?? null,
         ...(finalPieces.length > 0 ? { finalPieces } : { finalPieces: undefined }),
         ...(assemblyWarnings.length > 0
           ? { assemblyWarnings }

@@ -20,8 +20,8 @@ describe("espesor de la placa", () => {
   };
 
   it("3 mm no se manda; 2 mm va en todos los pedidos", () => {
-    expect(opcionesDeArmado(true, {}, 3)).toEqual({});
-    expect(opcionesDeArmado(true, {}, 2)).toEqual({ espesor_placa_mm: 2 });
+    expect(opcionesDeArmado(true, {}, 3, true)).toEqual({});
+    expect(opcionesDeArmado(true, {}, 2, true)).toEqual({ espesor_placa_mm: 2 });
     expect(buildRecomputePayload({ ...base, placaMm: 3 })).not.toHaveProperty("espesor_placa_mm");
     expect(buildRecomputePayload({ ...base, placaMm: 2 }).espesor_placa_mm).toBe(2);
   });
@@ -58,7 +58,7 @@ describe("espesor de la placa", () => {
     expect([3, 2, 1.5, 1].map(nombrePlaca)).toEqual(["MDF 3 mm", "MDF 2 mm", "Cartón gris 1,5 mm", "Cartón gris 1 mm"]);
     expect(textoMaterial(1.5)).toBe("Cartón gris de 1,5 mm");
     expect(restoreProjectState({ espesor_placa_mm: 1.5, vanos_abiertos: true })?.placaMm).toBe(1.5);
-    expect(opcionesDeArmado(true, {}, 1)).toEqual({ espesor_placa_mm: 1 });
+    expect(opcionesDeArmado(true, {}, 1, true)).toEqual({ espesor_placa_mm: 1 });
   });
 
   it("recomienda otra placa sólo cuando ésa no va con la escala", () => {

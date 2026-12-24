@@ -128,18 +128,32 @@ export function planchaComunParaQueEntren(
 /** Una pieza que no entra en la plancha y por eso no sale en los archivos. */
 export interface PiezaAfuera {
   id: string;
-  categoria: "wall" | "floor";
+  categoria: "wall" | "floor" | "escalera";
   widthM: number;
   heightM: number;
 }
 
-export function piezasAfuera(n: { wallNesting: NestingResult; floorNesting: NestingResult }): PiezaAfuera[] {
-  return [...n.wallNesting.unplaced, ...n.floorNesting.unplaced].map((p) => ({
-    id: p.id,
-    categoria: p.category,
-    widthM: p.widthM,
-    heightM: p.heightM,
-  }));
+/** Las planchas de un trabajo: paredes, pisos y, si hay, escaleras (§7.16). */
+interface Planchas {
+  wallNesting: NestingResult;
+  floorNesting: NestingResult;
+  escalerasNesting?: NestingResult | null;
+}
+
+/** Todos los resultados, en el orden en que se muestran y se cortan. */
+export function resultadosDePlanchas(n: Planchas): NestingResult[] {
+  return [n.wallNesting, n.floorNesting, ...(n.escalerasNesting ? [n.escalerasNesting] : [])];
+}
+
+export function piezasAfuera(n: Planchas): PiezaAfuera[] {
+  return resultadosDePlanchas(n).flatMap((r) =>
+    r.unplaced.map((p) => ({
+      id: p.id,
+      categoria: p.category,
+      widthM: p.widthM,
+      heightM: p.heightM,
+    })),
+  );
 }
 
 /** "A3, B1 y B2". */
@@ -159,12 +173,13 @@ export function piezaMasGrande(piezas: PiezaAfuera[]): PiezaAfuera | null {
 
 /** Cuántas planchas salen, por tipo. Con planchas combinadas todo viaja en paredes. */
 export function planchasPorTipo(
-  n: { wallNesting: NestingResult; floorNesting: NestingResult },
+  n: Planchas,
   combinadas: boolean,
-): { total: number; paredes: number; pisos: number; combinadas: boolean } {
+): { total: number; paredes: number; pisos: number; escaleras: number; combinadas: boolean } {
   const paredes = n.wallNesting.sheets.length;
   const pisos = n.floorNesting.sheets.length;
-  return { total: paredes + pisos, paredes, pisos, combinadas };
+  const escaleras = n.escalerasNesting?.sheets.length ?? 0;
+  return { total: paredes + pisos + escaleras, paredes, pisos, escaleras, combinadas };
 }
 
 /** "5 planchas de 100 × 60 cm: 4 de paredes y 1 de pisos". */
@@ -178,8 +193,9 @@ export function textoPlanchas(
   const partes = [
     cuenta.paredes > 0 ? `${cuenta.paredes} de paredes` : null,
     cuenta.pisos > 0 ? `${cuenta.pisos} de pisos` : null,
-  ].filter(Boolean);
-  return partes.length > 1 ? `${base}: ${partes.join(" y ")}` : base;
+    cuenta.escaleras > 0 ? `${cuenta.escaleras} de escaleras` : null,
+  ].filter((p): p is string => p !== null);
+  return partes.length > 1 ? `${base}: ${listaDeNombres(partes)}` : base;
 }
 
 /** Lo que queda pendiente antes de generar, para el aviso final (uno solo). */

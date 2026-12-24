@@ -57,12 +57,12 @@ describe("acción alinear_cara (§7.2)", () => {
 
 describe("qué va en el pedido", () => {
   it("aberturas abiertas (por defecto, §6.20) y sin caras: nada, el pedido es el de siempre", () => {
-    expect(opcionesDeArmado(true, {}, 3)).toEqual({});
+    expect(opcionesDeArmado(true, {}, 3, true)).toEqual({});
   });
 
   it("sólo lo que cambia algo: cerrar las aberturas manda false", () => {
-    expect(opcionesDeArmado(false, {}, 3)).toEqual({ vanos_abiertos: false });
-    expect(opcionesDeArmado(true, { 2378: "exterior" }, 3)).toEqual({ caras: { 2378: "exterior" } });
+    expect(opcionesDeArmado(false, {}, 3, true)).toEqual({ vanos_abiertos: false });
+    expect(opcionesDeArmado(true, { 2378: "exterior" }, 3, true)).toEqual({ caras: { 2378: "exterior" } });
   });
 });
 

@@ -35,13 +35,13 @@ describe("qué se manda", () => {
   };
 
   it("abiertas (por defecto): ningún pedido lleva el campo", () => {
-    expect(opcionesDeArmado(true, {}, 3)).toEqual({});
+    expect(opcionesDeArmado(true, {}, 3, true)).toEqual({});
     expect(buildRecomputePayload({ ...base, vanosAbiertos: true })).not.toHaveProperty("vanos_abiertos");
     expect(buildRecomputePayload(base)).not.toHaveProperty("vanos_abiertos");
   });
 
   it("\"Cerrar las aberturas\": false a todos, /recompute incluido", () => {
-    expect(opcionesDeArmado(false, {}, 3)).toEqual({ vanos_abiertos: false });
+    expect(opcionesDeArmado(false, {}, 3, true)).toEqual({ vanos_abiertos: false });
     expect(buildRecomputePayload({ ...base, vanosAbiertos: false }).vanos_abiertos).toBe(false);
   });
 

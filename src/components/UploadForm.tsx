@@ -385,6 +385,7 @@ export default function UploadForm() {
                   // §6.20: el visor arma con las mismas aberturas que el instructivo.
                   ...(restored.vanosAbiertos === false ? { vanos_abiertos: false } : {}),
                   ...placaParaApi(restored.placaMm ?? PLACA_POR_DEFECTO),
+                  ...(restored.cortarEscaleras === false ? { cortar_escaleras: false } : {}),
                 },
                 token,
               );

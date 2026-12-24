@@ -70,6 +70,7 @@ export default function NestingPage() {
     savedColumns,
     vanosAbiertos,
     placaMm,
+    cortarEscaleras,
     caras,
     operaciones,
     setOperaciones,
@@ -194,7 +195,7 @@ export default function NestingPage() {
           mark_lines: markLinesForApi(savedMarkLines),
           ribs: ribsForApi(savedRibs),
           columns: columnsForApi(savedColumns),
-          ...opcionesDeArmado(vanosAbiertos, caras, placaMm),
+          ...opcionesDeArmado(vanosAbiertos, caras, placaMm, cortarEscaleras),
           ...operacionesParaApi(ops),
           ...correccionesParaApi(correcciones),
           ...edicionesParaApi(ediciones),
@@ -208,7 +209,7 @@ export default function NestingPage() {
         setIsRecomputing(false);
       }
     },
-    [phase1Result, fileId, projectFileName, minAreaM2, savedMerges, savedSplits, savedOverrides, savedWallWallDecisions, savedMarks, savedUserCuts, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, caras, operaciones, correccionesDeBorde, edicionesDeBorde, setNestingData, token, savePrintSettings],
+    [phase1Result, fileId, projectFileName, minAreaM2, savedMerges, savedSplits, savedOverrides, savedWallWallDecisions, savedMarks, savedUserCuts, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, cortarEscaleras, caras, operaciones, correccionesDeBorde, edicionesDeBorde, setNestingData, token, savePrintSettings],
   );
 
   const handleSheetConfigChange = useCallback((newConfig: SheetConfig) => {
