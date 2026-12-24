@@ -2,8 +2,8 @@
 
 import AvisoPlaca from "@/components/AvisoPlaca";
 import { PLACA_POR_DEFECTO, parsePlaca, type PlacaMm } from "@/core/placa";
-import { useCallback, useMemo, useEffect, useState } from "react";
-import { HelpCircle, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { useCallback, useMemo, useEffect, useRef, useState } from "react";
+import { HelpCircle, PanelRightClose, PanelRightOpen, Trash2 } from "lucide-react";
 import type { NestingPreviewData } from "@/core/pipeline";
 import type { NestingPanel } from "@/core/sheet-nester";
 import {
@@ -57,6 +57,13 @@ import {
   explicacionDeElemento,
   type Operacion,
 } from "@/core/operaciones";
+import {
+  piezasDeElegidos,
+  lineasEliminables,
+  queEliminar,
+  type CambioDePiezas,
+  type PiezaEliminada,
+} from "@/core/eliminar-planchas";
 import { erroresEnPlancha, type ErrorEnPlancha } from "@/core/verificacion";
 import { ACCIONES_DE_BORDE, type CorreccionDeBorde } from "@/core/correcciones-borde";
 import {
@@ -124,8 +131,10 @@ export interface NestingPreviewProps {
   onOperaciones?: (cambios: CambioDeOperacionPedido[]) => void;
   /** Borra del proyecto las decisiones que el backend no pudo aplicar. */
   onQuitarIgnoradas?: () => void;
-  /** §6.13: no cortar la pieza (descartarla) en vez de omitir su contorno. */
-  onDescartarPieza?: (grupo: number) => void;
+  /** Eliminar o recuperar piezas y líneas: un solo pedido y un solo recálculo. */
+  onCambiarPiezas?: (cambio: CambioDePiezas) => void;
+  /** Las piezas que el usuario eliminó, para poder recuperarlas. */
+  eliminadas?: PiezaEliminada[];
   /** §6.12: abrir en el 3D el lugar de un error marcado en la plancha. */
   onAbrirError?: (error: ErrorEnPlancha) => void;
   /** §6.14: aplicar una corrección de borde (se fusiona por par y se re-pide). */
@@ -284,7 +293,7 @@ function FichaDeSeleccion({
   onElegirMas,
   onDejarSolo,
   onCerrar,
-  onDescartarPieza,
+  onEliminar,
   bordeFicha,
 }: {
   datos: ElegidoConDatos[];
@@ -297,7 +306,7 @@ function FichaDeSeleccion({
   onElegirMas: (mas: ElementoElegido[], reemplazar?: boolean) => void;
   onDejarSolo: (tipo: string) => void;
   onCerrar: () => void;
-  onDescartarPieza?: (grupo: number) => void;
+  onEliminar?: (piezas: PiezaEliminada[], lineas: ElegidoConDatos[]) => void;
   /** El contenido de "Correr este borde" (la ficha de borde incrustada). */
   bordeFicha: React.ReactNode;
 }) {
@@ -307,6 +316,8 @@ function FichaDeSeleccion({
   useEffect(() => setConfirmar(null), [firma]);
 
   const uno = datos.length === 1 ? datos[0] : null;
+  const sacables = piezasDeElegidos(datos);
+  const lineas = lineasEliminables(datos);
   const piezas = [...new Set(datos.map((d) => d.pieza))];
   const tipos = [...new Set(datos.map((d) => claseDe(d.elemento)))];
   const porTipo = tipos.map((t) => ({ tipo: t, n: datos.filter((d) => claseDe(d.elemento) === t).length }));
@@ -435,19 +446,44 @@ function FichaDeSeleccion({
                 >
                   Que no salga igual
                 </button>
-                {uno && uno.elemento.tipo === "contorno" && onDescartarPieza && uno.sel.groupId != null && (
+                {uno && uno.elemento.tipo === "contorno" && onEliminar && uno.sel.groupId != null && (
                   <button
                     className="btn btn-xs btn-outline"
                     disabled={ocupado}
                     onClick={() => {
-                      onDescartarPieza(uno.sel.groupId!);
-                      onCerrar();
+                      onEliminar(piezasDeElegidos([uno]), []);
                     }}
                   >
-                    No cortar {uno.pieza}
+                    Eliminar {uno.pieza}
                   </button>
                 )}
               </div>
+            </div>
+          )}
+
+          {onEliminar && (sacables.length > 0 || lineas.length > 0) && (
+            <div className="mt-3 flex flex-wrap gap-1.5 border-t border-base-300 pt-2">
+              {lineas.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-xs btn-outline btn-error [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10"
+                  disabled={ocupado}
+                  onClick={() => onEliminar([], lineas)}
+                >
+                  <Trash2 size={12} /> {lineas.length === 1 ? "Eliminar la línea" : `Eliminar ${lineas.length} líneas`}
+                </button>
+              )}
+              {sacables.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-xs btn-outline btn-error [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10"
+                  disabled={ocupado}
+                  onClick={() => onEliminar(sacables, [])}
+                >
+                  <Trash2 size={12} />{" "}
+                  {sacables.length === 1 ? `Eliminar la pieza ${sacables[0].nombre}` : `Eliminar ${sacables.length} piezas`}
+                </button>
+              )}
             </div>
           )}
 
@@ -516,7 +552,8 @@ export default function NestingPreview({
   onOperacion,
   onOperaciones,
   onQuitarIgnoradas,
-  onDescartarPieza,
+  onCambiarPiezas,
+  eliminadas = [],
   onAbrirError,
   onCorregirBorde,
   onQuitarCorreccion,
@@ -760,6 +797,66 @@ export default function NestingPreview({
     });
     mandarOperaciones(cambios);
   };
+
+  /** Saca piezas (descarte) y líneas (no sale): un pedido, y se puede deshacer. */
+  const eliminar = (piezas: PiezaEliminada[], lineas: ElegidoConDatos[]) => {
+    if (!onCambiarPiezas || isRecomputing || (piezas.length === 0 && lineas.length === 0)) return;
+    const operaciones = lineas.map((d) => ({
+      grupo: d.sel.groupId!,
+      elemento: d.elemento.id,
+      operacion: decisionParaGuardar(d.elemento, "omitir"),
+    }));
+    const antes = lineas.map((d) => ({
+      grupo: d.sel.groupId!,
+      elemento: d.elemento.id,
+      operacion: decisionParaGuardar(d.elemento, d.elemento.operacion),
+    }));
+    const nombres = [...new Set([...piezas.map((p) => p.nombre), ...lineas.map((d) => d.pieza)])];
+    const que = [
+      piezas.length === 1 ? `la pieza ${piezas[0].nombre}` : piezas.length > 1 ? `${piezas.length} piezas` : "",
+      lineas.length === 1 ? `una línea de ${lineas[0].pieza}` : lineas.length > 1 ? `${lineas.length} líneas` : "",
+    ].filter(Boolean);
+    const grupos = [...new Set([...piezas.map((p) => p.grupo), ...operaciones.map((o) => o.grupo)])];
+    empezarCambio({
+      grupo: grupos[0],
+      grupos,
+      pieza: listaDeNombres(nombres),
+      etiqueta: `Eliminar ${que.join(" y ")}`,
+      deshacer: () => onCambiarPiezas({ restaurar: piezas.map((p) => p.grupo), operaciones: antes }),
+    });
+    limpiarSeleccion();
+    // La ayuda tapa el panel donde queda la lista para recuperarlas.
+    setAyuda(false);
+    onCambiarPiezas({ eliminar: piezas, operaciones });
+  };
+  const recuperar = (piezas: PiezaEliminada[]) => {
+    if (!onCambiarPiezas || piezas.length === 0) return;
+    empezarCambio({
+      grupo: piezas[0].grupo,
+      grupos: piezas.map((p) => p.grupo),
+      pieza: listaDeNombres(piezas.map((p) => p.nombre)),
+      etiqueta: piezas.length === 1 ? `Recuperar ${piezas[0].nombre}` : `Recuperar ${piezas.length} piezas`,
+      deshacer: () => onCambiarPiezas({ eliminar: piezas }),
+    });
+    onCambiarPiezas({ restaurar: piezas.map((p) => p.grupo) });
+  };
+  // Supr o Retroceso, editando y con algo elegido (nunca escribiendo en un campo).
+  const alSuprimir = useRef<() => void>(() => {});
+  alSuprimir.current = () => {
+    if (!editando || datosSeleccion.length === 0) return;
+    const { piezas, lineas } = queEliminar(datosSeleccion);
+    eliminar(piezas, lineas);
+  };
+  useEffect(() => {
+    const abajo = (e: KeyboardEvent) => {
+      if ((e.key !== "Delete" && e.key !== "Backspace") || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+      alSuprimir.current();
+    };
+    window.addEventListener("keydown", abajo);
+    return () => window.removeEventListener("keydown", abajo);
+  }, []);
 
   // Tocar en el lienzo (editando).
   const onTocar = (e: ElementoElegido | null, b: BordeElegido | null, sumar: boolean) => {
@@ -1134,7 +1231,7 @@ export default function NestingPreview({
       }}
       onDejarSolo={(tipo) => setSeleccion(datosSeleccion.filter((d) => claseDe(d.elemento) === tipo).map((d) => d.sel))}
       onCerrar={limpiarSeleccion}
-      onDescartarPieza={onDescartarPieza}
+      onEliminar={onCambiarPiezas ? eliminar : undefined}
       bordeFicha={fichaBorde}
     />
   ) : fichaDeError ? (
@@ -1496,6 +1593,9 @@ export default function NestingPreview({
               <p className="mt-1.5">
                 <b>Editar:</b> con «Editar planchas» tocás una línea para decidir si se corta, se marca o no sale.
                 Shift+clic suma líneas; «Seleccionar» (o Shift+arrastre) elige todo lo que toca un recuadro.
+                {onCambiarPiezas && (
+                  <> «Eliminar» (o la tecla Supr) saca la línea o la pieza entera; queda en una lista para recuperarla.</>
+                )}
               </p>
             )}
             <button className="btn btn-sm btn-primary mt-3" onClick={cerrarAyuda}>
@@ -1635,6 +1735,40 @@ export default function NestingPreview({
                     </div>
                   )}
                 </div>
+              )}
+
+              {onCambiarPiezas && eliminadas.length > 0 && (
+                <section aria-label="Piezas eliminadas">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-base-content/70">
+                      Piezas eliminadas <span className="font-normal text-base-content/50">· no se cortan ({eliminadas.length})</span>
+                    </div>
+                    {eliminadas.length > 1 && (
+                      <button
+                        className="btn btn-xs btn-ghost border border-base-300 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10"
+                        disabled={isRecomputing}
+                        onClick={() => recuperar(eliminadas)}
+                      >
+                        Recuperar todas
+                      </button>
+                    )}
+                  </div>
+                  <ul className="mt-1 max-h-48 space-y-1 overflow-y-auto">
+                    {eliminadas.map((p) => (
+                      <li key={p.grupo} className="flex items-center justify-between gap-2 px-1.5 py-0.5 text-xs">
+                        <span>{p.nombre}</span>
+                        <button
+                          className="btn btn-xs btn-ghost border border-base-300 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10"
+                          disabled={isRecomputing}
+                          aria-label={`Recuperar ${p.nombre}`}
+                          onClick={() => recuperar([p])}
+                        >
+                          Recuperar
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
 
               {gruposDeCambios.length > 0 && (

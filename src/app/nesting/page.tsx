@@ -1,7 +1,7 @@
 "use client";
 
 import { decisionesPorPar } from "@/core/decisiones-por-par";
-import { useEffect, useCallback, useState } from "react";
+import { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useProjectContext, type PdfPageMode } from "@/context/ProjectContext";
 import { useAuth } from "@/context/AuthContext";
@@ -10,6 +10,7 @@ import { fetchNestingPreview, resolveOriginalFilename, userCutsForApi, flexForAp
 import type { SheetConfig } from "@/core/types";
 import { useProjectStateAutosave } from "@/hooks/useProjectStateAutosave";
 import { conOperacion, conOperaciones, sinIgnoradas, type Operacion, type OperacionesProyecto } from "@/core/operaciones";
+import { overridesConPiezas, piezasEliminadas, type CambioDePiezas } from "@/core/eliminar-planchas";
 import type { ErrorEnPlancha } from "@/core/verificacion";
 import type { ClassificationOverride } from "@/core/pipeline";
 import {
@@ -266,17 +267,30 @@ export default function NestingPage() {
     [aplicarOperaciones, operaciones, nestingData],
   );
 
-  // §6.13: "¿No cortar la pieza?" al dejar su contorno sin cortar: es un
-  // descarte (overrides), no un error del armado.
-  const handleDescartarPieza = useCallback((grupo: number) => {
-    const overrides: ClassificationOverride[] = [
-      ...savedOverrides.filter((o) => o.groupId !== grupo),
-      { groupId: grupo, newCategory: "discard" },
-    ];
+  // Eliminar o recuperar piezas (y líneas) desde la plancha: un descarte
+  // (`overrides`) más las decisiones por línea, en un solo recálculo. Lo que cada
+  // pieza tenía antes y su nombre se recuerdan para poder recuperarla.
+  const previos = useRef(new Map<number, ClassificationOverride>());
+  const [nombresEliminadas, setNombresEliminadas] = useState<ReadonlyMap<number, string>>(new Map());
+  const handleCambiarPiezas = useCallback((cambio: CambioDePiezas) => {
+    for (const p of cambio.eliminar ?? []) {
+      const antes = savedOverrides.find((o) => o.groupId === p.grupo);
+      if (antes && antes.newCategory !== "discard") previos.current.set(p.grupo, antes);
+    }
+    if (cambio.eliminar?.length) {
+      setNombresEliminadas((m) => new Map([...m, ...cambio.eliminar!.map((p) => [p.grupo, p.nombre] as const)]));
+    }
+    const overrides = overridesConPiezas(savedOverrides, cambio, previos.current);
+    const ops = cambio.operaciones?.length ? conOperaciones(operaciones, cambio.operaciones) : operaciones;
     setSavedOverrides(overrides);
-    queuePatch({ overrides: overridesToRecord(overrides) });
-    void recompute(scale, sheetConfig, paper, pdfPageMode, combineSheets, { overrides });
-  }, [savedOverrides, setSavedOverrides, queuePatch, recompute, scale, sheetConfig, paper, pdfPageMode, combineSheets]);
+    if (ops !== operaciones) setOperaciones(ops);
+    queuePatch({ overrides: overridesToRecord(overrides), ...(ops !== operaciones ? { operaciones: ops } : {}) });
+    void recompute(scale, sheetConfig, paper, pdfPageMode, combineSheets, { overrides, ops });
+  }, [savedOverrides, setSavedOverrides, operaciones, setOperaciones, queuePatch, recompute, scale, sheetConfig, paper, pdfPageMode, combineSheets]);
+  const eliminadas = useMemo(
+    () => piezasEliminadas(savedOverrides, phase1Result?.groups ?? [], nombresEliminadas),
+    [savedOverrides, phase1Result, nombresEliminadas],
+  );
 
   // §6.14: una corrección de borde cambia la pieza: se guarda y se vuelve a
   // pedir el nesting, que trae también la verificación nueva.
@@ -341,7 +355,8 @@ export default function NestingPage() {
       onOperacion={handleOperacion}
       onOperaciones={handleOperaciones}
       onQuitarIgnoradas={handleQuitarIgnoradas}
-      onDescartarPieza={handleDescartarPieza}
+      onCambiarPiezas={handleCambiarPiezas}
+      eliminadas={eliminadas}
       onCorregirBorde={handleCorregirBorde}
       onQuitarCorreccion={handleQuitarCorreccion}
       onEditarBorde={handleEditarBorde}
