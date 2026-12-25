@@ -43,7 +43,7 @@ function Revision({
       {p.cambios.length === 0 ? (
         <p>
           {p.corte
-            ? "Hasta donde llegó, no encontró nada para cambiar."
+            ? "No llegó a proponer ningún cambio. No quiere decir que esté todo bien: abajo está lo que alcanzó a mirar y probar."
             : "Miró el modelo planta por planta y no encontró nada para cambiar en qué se corta y qué no."}
         </p>
       ) : (
