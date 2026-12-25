@@ -64,6 +64,23 @@ describe("un solo veredicto (A3)", () => {
     expect(veredictoUnico(v)).toMatchObject({ nivel: "arma", frase: "Arma: podés cortar" });
   });
 
+  it("una escalera que no se corta se dice arriba, y no se dice que está todo el modelo", () => {
+    const base = parseVerificacion(dosPlantas)!;
+    const texto = "Escalera de 15 peldaños: no se corta, porque la placa de 3 mm es más gruesa que el escalón.";
+    const escalera = {
+      id: 9, tipo: "escalera", grupos: [1], peldanos: 15, desdeM: 0.17, hastaM: 2.62, punto: null,
+      texto, cantidad: 0, puntos: [], seccionM: null, altoM: null,
+    };
+    const limpio: Verificacion = { ...base, huecos: [], faltantes: [], inventado: [], noSeCortan: [] };
+    const { unmount } = render(<VerificacionPanel verificacion={limpio} />);
+    expect(screen.getByText(/las piezas reproducen todo el modelo/)).toBeTruthy();
+    unmount();
+    render(<VerificacionPanel verificacion={{ ...limpio, noSeCortan: [escalera] }} />);
+    expect(screen.queryByText(/reproducen todo el modelo/)).toBeNull();
+    expect(screen.getByText(/salvo lo que no se corta/)).toBeTruthy();
+    expect(screen.getByText(texto)).toBeTruthy();
+  });
+
   it("algo sin medir nunca da verde", () => {
     const v: Verificacion = {
       ...parseVerificacion(dosPlantas)!,
@@ -77,7 +94,8 @@ describe("un solo veredicto (A3)", () => {
     render(<VerificacionPanel verificacion={entrega()} />);
     expect(screen.getByText("Todavía no arma: 4 uniones para resolver")).toBeTruthy();
     expect(screen.getByText(/4 uniones no arman y 20 encajan \(de 24 medidas\)/)).toBeTruthy();
-    expect(screen.getByText(/las piezas reproducen todo el modelo/)).toBeTruthy();
+    // Esta entrega trae cosas que no se cortan (§2.8): no puede decir "todo el modelo".
+    expect(screen.getByText(/reproducen el modelo, salvo lo que no se corta/)).toBeTruthy();
     expect(screen.getAllByText("Impide armar").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Para mirar, no impide armar").length).toBeGreaterThan(0);
   });

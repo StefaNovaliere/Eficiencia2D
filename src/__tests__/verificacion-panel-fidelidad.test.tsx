@@ -35,13 +35,14 @@ describe("panel de verificación: lo que no es una unión", () => {
     expect(screen.getByText("2 pedazos")).toBeTruthy();
   });
 
-  it("la sección de lo que no se corta va plegada y abre la escalera", () => {
+  it("la escalera que no se corta se dice arriba; la sección va plegada y la abre", () => {
     const v = parseVerificacion(dosPlantas)!;
     const onSeleccionar = vi.fn();
     render(<VerificacionPanel verificacion={v} onSeleccionar={onSeleccionar} />);
-    expect(screen.queryByText(/Escalera de 16 peldaños/)).toBeNull();
+    expect(screen.getAllByText(/Escalera de 16 peldaños/)).toHaveLength(1);
     fireEvent.click(screen.getByText(/Objetos del modelo que no se cortan/));
-    fireEvent.click(screen.getByText(/Escalera de 16 peldaños/));
+    const [, enLaLista] = screen.getAllByText(/Escalera de 16 peldaños/);
+    fireEvent.click(enLaLista);
     expect(onSeleccionar).toHaveBeenCalledWith(claveNoSeCorta(0));
   });
 

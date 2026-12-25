@@ -954,8 +954,18 @@ export default function VerificacionPanel({
                   ? "no lo pudimos comparar entero (mirá el aviso amarillo)."
                   : comparado.length > 0
                     ? `${comparado.join("; ")}.`
-                    : "las piezas reproducen todo el modelo."}
+                    : verificacion.noSeCortan.length > 0
+                      ? "las piezas reproducen el modelo, salvo lo que no se corta (la lista está más abajo)."
+                      : "las piezas reproducen todo el modelo."}
               </li>
+              {/* Una escalera que no sale se dice arriba: plegada en la lista, nadie se entera. */}
+              {verificacion.noSeCortan
+                .filter((x) => x.tipo === "escalera")
+                .map((x) => (
+                  <li key={x.id} data-escalera-sin-cortar className="text-warning">
+                    {x.texto}
+                  </li>
+                ))}
             </ul>
           )}
           {avisoEscala && <p className="mt-0.5 text-[11px] text-info">{avisoEscala}</p>}
