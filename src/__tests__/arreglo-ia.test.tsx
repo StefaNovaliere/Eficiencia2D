@@ -68,6 +68,11 @@ describe("arreglo con IA (§7.15)", () => {
     expect(screen.getByText(/dejan de cortarse: A7/)).toBeTruthy();
   });
 
+  it("dice qué partes del modelo se vuelven a cortar", async () => {
+    montar(fin({ recuperadas: ["Baranda_P1_Sur (0,90 × 1,00 m)"] }));
+    await screen.findByText(/habían quedado afuera: Baranda_P1_Sur \(0,90 × 1,00 m\)/, {}, { timeout: 3000 });
+  });
+
   it("si la IA no cambió nada, no se le atribuye la mejora del motor", async () => {
     montar(fin({ ia_cambio: false, veredicto_despues: "revisar" }));
     await screen.findByText(/Los cambios los encontró el motor/, {}, { timeout: 3000 });

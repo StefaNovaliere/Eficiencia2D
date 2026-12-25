@@ -60,6 +60,9 @@ function Propuesta({ p }: { p: PropuestaIA }) {
           </tbody>
         </table>
       )}
+      {p.recuperadas.length > 0 && (
+        <p>Se vuelven a cortar partes de tu modelo que habían quedado afuera: {p.recuperadas.join(", ")}.</p>
+      )}
       {p.empeora.length > 0 && (
         <p className="text-amber-600 dark:text-amber-400">A cambio, empeora: {p.empeora.join(", ").toLowerCase()}.</p>
       )}

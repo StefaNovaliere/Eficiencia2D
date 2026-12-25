@@ -325,6 +325,14 @@ describe("B12: editar planchas", () => {
     expect(resultadoDeCambio(antes, null, 4).medido).toBe(false);
   });
 
+  it("si la maqueta deja de estar lista sin que falle ningún encuentro, lo dice", () => {
+    const con = (veredicto: "listo" | "revisar") => ({ veredicto, resumen: { nudos: 0, unionesNoArma: 0 }, piezas: new Map() });
+    expect(resultadoDeCambio(con("listo"), con("revisar"), 4)).toMatchObject({
+      resueltos: 0, nuevos: 0, veredicto: { antes: "listo", despues: "revisar" },
+    });
+    expect(resultadoDeCambio(con("listo"), con("listo"), 4).veredicto).toBeUndefined();
+  });
+
   it("los cambios de cortar / marcar se listan y se deshacen por renglón", () => {
     const contorno: ElementoPieza = {
       id: "contorno",

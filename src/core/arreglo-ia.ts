@@ -23,6 +23,8 @@ export interface PropuestaIA {
   iaCambio: boolean;
   empeora: string[];
   omitidas: string[];
+  /** Lo que el modelo trae, no se cortaba y ahora sí. */
+  recuperadas: string[];
   /** `null`: no hay nada para aplicar. */
   accion: AccionProblema | null;
 }
@@ -89,6 +91,7 @@ export function parseArregloIA(v: unknown): ArregloIA {
       iaCambio: r.ia_cambio !== false,
       empeora: textos(r.empeora),
       omitidas: textos(r.omitidas),
+      recuperadas: textos(r.recuperadas),
       accion: r.accion ? (acciones([r.accion])[0] ?? null) : null,
     },
   };

@@ -8,6 +8,7 @@ import type { NestingPreviewData } from "@/core/pipeline";
 import type { NestingPanel } from "@/core/sheet-nester";
 import {
   ESTADO_DE_PIEZA,
+  GRAVEDAD,
   agruparCambios,
   alternarEnSeleccion,
   cambiosDeOperacion,
@@ -81,6 +82,7 @@ import { getNestingCanvasColors, useTheme } from "@/context/ThemeContext";
 import type { PdfPageMode } from "@/context/ProjectContext";
 import VisorPlanchas, { COLOR_EDICION, type Herramienta, type SeccionDePlanchas } from "./VisorPlanchas";
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
+import { VEREDICTOS } from "@/components/ArregloConIA";
 import ProbetaCard from "@/components/ProbetaCard";
 import { textoCobertura, textoPrecio, usePago } from "@/core/pago";
 
@@ -1310,6 +1312,21 @@ export default function NestingPreview({
               ) : (
                 <>
                   Cómo quedó:{" "}
+                  {ultimoCambio.resultado.veredicto && (
+                    <>
+                      <b
+                        className={`font-medium ${
+                          GRAVEDAD[ultimoCambio.resultado.veredicto.despues] > GRAVEDAD[ultimoCambio.resultado.veredicto.antes]
+                            ? "text-error"
+                            : ""
+                        }`}
+                      >
+                        la maqueta pasó de {VEREDICTOS[ultimoCambio.resultado.veredicto.antes]} a{" "}
+                        {VEREDICTOS[ultimoCambio.resultado.veredicto.despues]}
+                      </b>
+                      {" · "}
+                    </>
+                  )}
                   {ultimoCambio.resultado.estadoPieza && !(ultimoCambio.grupos && ultimoCambio.grupos.length > 1) && (
                     <>
                       {ultimoCambio.pieza} {ESTADO_DE_PIEZA[ultimoCambio.resultado.estadoPieza] ?? ultimoCambio.resultado.estadoPieza}
