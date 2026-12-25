@@ -48,7 +48,7 @@ import {
   type EfectosVerificacion,
   type Verificacion,
 } from "@/core/verificacion";
-import { parseArregloIA, type ArregloIA } from "@/core/arreglo-ia";
+import { parseArregloIA, type ArregloIA, type PasoArregloIA } from "@/core/arreglo-ia";
 import { parseApiError } from "@/services/api-errors";
 import { parseSavedState, type ProjectSavedState } from "@/services/project-state";
 
@@ -901,9 +901,9 @@ async function pedirArreglo(ruta: string, init: RequestInit, token?: string | nu
 }
 
 /** Empieza un arreglo con el estado actual. Mismo cuerpo que `/verificacion`. */
-export function empezarArregloIA(payload: NestingPreviewPayload, token?: string | null): Promise<ArregloIA> {
+export function empezarArregloIA(payload: NestingPreviewPayload, paso: PasoArregloIA, token?: string | null): Promise<ArregloIA> {
   return pedirArreglo(
-    "",
+    `?paso=${paso}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },

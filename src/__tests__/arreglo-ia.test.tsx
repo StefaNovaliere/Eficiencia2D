@@ -32,6 +32,65 @@ function montar(final = fin(), clave = vi.fn(() => "a")) {
   return { onAplicar, servicio, ...ui };
 }
 
+describe("revisar el modelo (§7.15, paso 1)", () => {
+  const CAMBIOS = [
+    { id: "D7", que: "cortar", nombre: "Baranda_Sur", medida: "0,90 × 4,40 m", motivo: "Es la baranda del balcón.", overrides: { "7": "wall" } },
+    { id: "A3", que: "no_cortar", nombre: null, medida: "0,60 × 0,80 m", motivo: "Es un mueble.", overrides: { "3": "discard" } },
+    { id: "A9", que: "piso", nombre: null, medida: "2,00 × 3,00 m", motivo: null, overrides: { "9": "floor" } },
+  ];
+  const revision = (r: object = {}) =>
+    parseArregloIA({
+      ...base, paso: "modelo", estado: "listo",
+      resultado: {
+        sin_ia: false, corte: null, informe: "Faltaba la baranda.", veredicto_antes: "listo", veredicto_despues: "revisar",
+        medidas: [{ que: "Uniones para revisar", antes: 0, despues: 2 }], empeora: ["Uniones para revisar"], omitidas: ["A3"],
+        cambios: CAMBIOS,
+        accion: { tipo: "revision_ia", etiqueta: "Aplicar los cambios", aplicar: { overrides: { "7": "wall", "3": "discard", "9": "floor" } } }, ...r,
+      },
+    });
+  const abrir = (final = revision(), veredicto: "listo" | "revisar" = "listo") => {
+    const onAplicar = vi.fn();
+    const servicio = { clave: () => "a", empezar: vi.fn().mockResolvedValue(parseArregloIA(base)), ver: vi.fn().mockResolvedValue(final), cancelar: vi.fn() };
+    render(<ArregloConIA servicio={servicio} veredicto={veredicto} ocupado={false} onAplicar={onAplicar} />);
+    return { onAplicar, servicio };
+  };
+
+  it("se ofrece también en una maqueta lista; resolver lo que queda, no", () => {
+    abrir();
+    expect(screen.getByRole("button", { name: /revise el modelo/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /resuelva lo que queda/ })).toBeNull();
+    cleanup();
+    abrir(revision(), "revisar");
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+  });
+
+  it("aplica sólo lo que se dejó marcado", async () => {
+    const { onAplicar, servicio } = abrir();
+    fireEvent.click(screen.getByRole("button", { name: /revise el modelo/ }));
+    const casillas = await screen.findAllByRole("checkbox", {}, { timeout: 3000 });
+    expect(servicio.empezar).toHaveBeenCalledWith(undefined, "modelo");
+    expect(screen.getByText("Es la baranda del balcón.")).toBeTruthy();
+    expect(screen.getByText(/uniones para revisar, de 0 a 2.*se resuelve después/)).toBeTruthy();
+    fireEvent.click(casillas[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar lo marcado (2)" }));
+    expect(onAplicar.mock.calls[0][0].aplicar).toEqual({ overrides: { "7": "wall", "9": "floor" } });
+  });
+
+  it("sin nada marcado no se puede aplicar", async () => {
+    abrir();
+    fireEvent.click(screen.getByRole("button", { name: /revise el modelo/ }));
+    for (const c of await screen.findAllByRole("checkbox", {}, { timeout: 3000 })) fireEvent.click(c);
+    expect((screen.getByRole("button", { name: "Aplicar lo marcado (0)" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("si el modelo está bien leído, lo dice y no ofrece aplicar", async () => {
+    abrir(revision({ cambios: [], accion: null, medidas: [], empeora: [], veredicto_despues: "listo" }));
+    fireEvent.click(screen.getByRole("button", { name: /revise el modelo/ }));
+    await screen.findByText(/no encontró nada para cambiar/, {}, { timeout: 3000 });
+    expect(screen.queryByRole("button", { name: /Aplicar/ })).toBeNull();
+  });
+});
+
 describe("arreglo con IA (§7.15)", () => {
   it("propone, muestra el antes y el después, y aplica sólo al apretar", async () => {
     let c = "a";

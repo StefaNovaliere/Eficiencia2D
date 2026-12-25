@@ -1,5 +1,19 @@
 import { acciones, type AccionProblema, type Veredicto } from "@/core/verificacion";
 
+/** `modelo`: revisa qué se corta y qué no. `encastres`: resuelve lo que no arma. */
+export type PasoArregloIA = "modelo" | "encastres";
+
+/** Un cambio de lectura del modelo: el usuario acepta los que quiera. */
+export interface CambioDelModelo {
+  id: string;
+  /** `dejar_afuera`: no se cortaba y está bien así; deja de figurar como faltante. */
+  que: "cortar" | "no_cortar" | "dejar_afuera" | "piso" | "pared";
+  nombre: string | null;
+  medida: string;
+  motivo: string | null;
+  overrides: Record<string, "wall" | "floor" | "discard">;
+}
+
 /** Arreglo con IA (CONTRATO §7.15): la IA maneja el motor y el motor mide. */
 export interface PasoIA {
   texto: string;
@@ -25,6 +39,8 @@ export interface PropuestaIA {
   omitidas: string[];
   /** Lo que el modelo trae, no se cortaba y ahora sí. */
   recuperadas: string[];
+  /** Sólo en el paso `modelo`. */
+  cambios: CambioDelModelo[];
   /** `null`: no hay nada para aplicar. */
   accion: AccionProblema | null;
 }
@@ -46,7 +62,7 @@ export interface ArregloIA {
 export interface ServicioArregloIA<E> {
   /** Identifica el estado de la maqueta: una propuesta vale sólo para el suyo. */
   clave: (estado: E) => string;
-  empezar: (estado: E) => Promise<ArregloIA>;
+  empezar: (estado: E, paso: PasoArregloIA) => Promise<ArregloIA>;
   ver: (id: string) => Promise<ArregloIA>;
   cancelar: (id: string) => Promise<ArregloIA>;
 }
@@ -57,6 +73,19 @@ const texto = (v: unknown): string | null => (typeof v === "string" && v.trim() 
 const numero = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const textos = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 const veredicto = (v: unknown): Veredicto => (v === "listo" || v === "no_arma" ? v : "revisar");
+
+const QUE = ["cortar", "no_cortar", "dejar_afuera", "piso", "pared"] as const;
+
+function cambiosDelModelo(v: unknown): CambioDelModelo[] {
+  return (Array.isArray(v) ? v : []).map(rec).flatMap((c) => {
+    const que = QUE.find((q) => q === c.que);
+    const overrides = Object.fromEntries(
+      Object.entries(rec(c.overrides)).filter(([, x]) => x === "wall" || x === "floor" || x === "discard"),
+    ) as CambioDelModelo["overrides"];
+    if (!que || Object.keys(overrides).length === 0) return [];
+    return [{ id: String(c.id ?? ""), que, nombre: texto(c.nombre), medida: String(c.medida ?? ""), motivo: texto(c.motivo), overrides }];
+  });
+}
 
 export function parseArregloIA(v: unknown): ArregloIA {
   const o = rec(v);
@@ -92,6 +121,7 @@ export function parseArregloIA(v: unknown): ArregloIA {
       empeora: textos(r.empeora),
       omitidas: textos(r.omitidas),
       recuperadas: textos(r.recuperadas),
+      cambios: cambiosDelModelo(r.cambios),
       accion: r.accion ? (acciones([r.accion])[0] ?? null) : null,
     },
   };

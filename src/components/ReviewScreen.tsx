@@ -2138,7 +2138,7 @@ export default function ReviewScreen({
       arregloIA && {
         ...arregloIA,
         clave: () => arregloIA.clave(estadoParaInstructivo()),
-        empezar: () => arregloIA.empezar(estadoParaInstructivo()),
+        empezar: (_: void, paso: import("@/core/arreglo-ia").PasoArregloIA) => arregloIA.empezar(estadoParaInstructivo(), paso),
       },
     [arregloIA, estadoParaInstructivo],
   );

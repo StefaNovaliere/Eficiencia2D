@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
-import type { ArregloIA, PropuestaIA, ServicioArregloIA } from "@/core/arreglo-ia";
+import type { ArregloIA, CambioDelModelo, PasoArregloIA, PropuestaIA, ServicioArregloIA } from "@/core/arreglo-ia";
 import type { AccionProblema, Veredicto } from "@/core/verificacion";
 
 export const CLAVE_ARREGLO_IA = "arreglo-ia";
@@ -15,6 +15,86 @@ const CORTES: Record<string, string> = {
   gasto: "Se llegó al tope de gasto antes de terminar.",
   tiempo: "Se llegó al tope de tiempo antes de terminar.",
 };
+
+const QUE_CAMBIA: Record<CambioDelModelo["que"], string> = {
+  cortar: "Cortar",
+  no_cortar: "No cortar",
+  dejar_afuera: "Dejar afuera a propósito",
+  piso: "Es piso, no pared:",
+  pared: "Es pared, no piso:",
+};
+
+/** Lo que la IA cambiaría de la lectura del modelo; el usuario marca lo que acepta. */
+function Revision({
+  p,
+  elegidos,
+  onElegir,
+  fijo,
+}: {
+  p: PropuestaIA;
+  elegidos: Set<string>;
+  onElegir: (id: string) => void;
+  fijo: boolean;
+}) {
+  const numeros = p.medidas.filter((m) => m.antes !== m.despues);
+  return (
+    <div className="space-y-2 text-xs leading-snug">
+      {p.corte && <p className="text-amber-600 dark:text-amber-400">{CORTES[p.corte] ?? "La IA se cortó antes de terminar."}</p>}
+      {p.cambios.length === 0 ? (
+        <p>
+          {p.corte
+            ? "Hasta donde llegó, no encontró nada para cambiar."
+            : "Miró el modelo planta por planta y no encontró nada para cambiar en qué se corta y qué no."}
+        </p>
+      ) : (
+        <>
+          <p>Encontró {p.cambios.length === 1 ? "1 cosa" : `${p.cambios.length} cosas`} para cambiar.{fijo ? "" : " Dejá marcado lo que aceptás:"}</p>
+          <ul className="space-y-1.5">
+            {p.cambios.map((c) => (
+              <li key={c.id}>
+                <label className="flex cursor-pointer items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="checkbox checkbox-xs mt-0.5"
+                    checked={elegidos.has(c.id)}
+                    disabled={fijo}
+                    onChange={() => onElegir(c.id)}
+                  />
+                  <span>
+                    <b>{QUE_CAMBIA[c.que]}</b> {[c.que === "cortar" || c.que === "dejar_afuera" ? null : c.id, c.nombre].filter(Boolean).join(" · ") || "una parte sin nombre"}{" "}
+                    <span className="text-base-content/65">({c.medida})</span>
+                    {c.motivo && <span className="block text-base-content/80">{c.motivo}</span>}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          {numeros.length > 0 && (
+            <p className={p.empeora.length > 0 ? "text-amber-600 dark:text-amber-400" : ""}>
+              Con todo esto, según el motor: {numeros.map((m) => `${m.que.toLowerCase()}, de ${m.antes} a ${m.despues}`).join("; ")}.
+              {p.empeora.length > 0 && " Eso se resuelve después, con los encastres."}
+            </p>
+          )}
+          {p.veredictoAntes !== p.veredictoDespues && (
+            <p>
+              La maqueta pasa de <b>{VEREDICTOS[p.veredictoAntes]}</b> a <b>{VEREDICTOS[p.veredictoDespues]}</b>.
+            </p>
+          )}
+        </>
+      )}
+      {p.informe && <Informe texto={p.informe} />}
+    </div>
+  );
+}
+
+function Informe({ texto }: { texto: string }) {
+  return (
+    <div className="rounded-md bg-base-200/60 p-2">
+      <p className="pb-1 text-[11px] text-base-content/60">Lo que cuenta la IA</p>
+      <p className="whitespace-pre-line">{texto}</p>
+    </div>
+  );
+}
 
 function Propuesta({ p }: { p: PropuestaIA }) {
   const conIA = !p.sinIA && p.iaCambio;
@@ -36,7 +116,7 @@ function Propuesta({ p }: { p: PropuestaIA }) {
           {!p.sinIA && !p.iaCambio && " Los cambios los encontró el motor; la IA revisó lo que queda y no encontró nada mejor."}
         </p>
       ) : (
-        <p>No se encontró ningún cambio que mejore la maqueta. Queda como estaba.</p>
+        <p>No se encontró ningún cambio que mejore la maqueta. Queda como estaba. Si lo que falta es una parte del edificio, probá primero con “{TEXTOS.modelo.boton}”.</p>
       )}
       {p.accion && p.medidas.length > 0 && (
         <table className="w-full text-[11px]">
@@ -69,19 +149,28 @@ function Propuesta({ p }: { p: PropuestaIA }) {
       {p.omitidas.length > 0 && (
         <p className="text-amber-600 dark:text-amber-400">Estas piezas dejan de cortarse: {p.omitidas.join(", ")}.</p>
       )}
-      {p.informe && (
-        <div className="rounded-md bg-base-200/60 p-2">
-          <p className="pb-1 text-[11px] text-base-content/60">Lo que cuenta la IA</p>
-          <p className="whitespace-pre-line">{p.informe}</p>
-        </div>
-      )}
+      {p.informe && <Informe texto={p.informe} />}
     </div>
   );
 }
 
+const TEXTOS: Record<PasoArregloIA, { boton: string; ayuda: string; titulo: string }> = {
+  modelo: {
+    boton: "Que la IA revise el modelo",
+    ayuda: "Mira el edificio planta por planta y te dice si falta cortar algo o si algo está de más. Vos elegís qué aceptar.",
+    titulo: "Revisión del modelo",
+  },
+  encastres: {
+    boton: "Que la IA resuelva lo que queda",
+    ayuda: "Prueba arreglos en los encastres y el motor mide cada uno. No cambia nada sin tu OK.",
+    titulo: "Arreglo con IA",
+  },
+};
+
 /**
- * La IA maneja el motor para resolver lo que queda (CONTRATO §7.15). Propone; el antes y el
- * después los mide el motor, y no cambia nada hasta que se apriete "Aplicar".
+ * Los dos pasos de la IA (CONTRATO §7.15): revisar cómo se leyó el modelo, siempre, y resolver los
+ * encastres que queden. Propone; el antes y el después los mide el motor, y no cambia nada hasta
+ * que se apriete "Aplicar".
  */
 export default function ArregloConIA({
   servicio,
@@ -95,6 +184,8 @@ export default function ArregloConIA({
   onAplicar: (accion: AccionProblema) => void;
 }) {
   const [arreglo, setArreglo] = useState<ArregloIA | null>(null);
+  const [paso, setPaso] = useState<PasoArregloIA>("modelo");
+  const [sinMarcar, setSinMarcar] = useState<Set<string>>(new Set());
   const [clave, setClave] = useState("");
   const [empezando, setEmpezando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,13 +225,15 @@ export default function ArregloConIA({
     };
   }, [corriendo, id]);
 
-  const empezar = async () => {
+  const empezar = async (cual: PasoArregloIA) => {
     setError(null);
+    setPaso(cual);
+    setSinMarcar(new Set());
     setApretado(false);
     setEmpezando(true);
     try {
       setClave(servicio.clave());
-      setArreglo(await servicio.empezar());
+      setArreglo(await servicio.empezar(undefined, cual));
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo empezar.");
     } finally {
@@ -152,9 +245,20 @@ export default function ArregloConIA({
     setApretado(false);
   };
 
-  if (!arreglo && !error && veredicto === "listo") return null;
-
   const propuesta = arreglo?.estado === "listo" ? arreglo.propuesta : null;
+  const elegidos = new Set((propuesta?.cambios ?? []).map((c) => c.id).filter((c) => !sinMarcar.has(c)));
+  const conLista = paso === "modelo" && (propuesta?.cambios.length ?? 0) > 0;
+  const accion: AccionProblema | null = !propuesta?.accion
+    ? null
+    : !conLista
+      ? propuesta.accion
+      : {
+          ...propuesta.accion,
+          etiqueta: elegidos.size === propuesta.cambios.length ? "Aplicar los cambios" : `Aplicar lo marcado (${elegidos.size})`,
+          aplicar: {
+            overrides: Object.assign({}, ...propuesta.cambios.filter((c) => elegidos.has(c.id)).map((c) => c.overrides)),
+          },
+        };
   const otroEstado = arreglo !== null && servicio.clave() !== clave;
   // Con "Deshacer" la maqueta vuelve al estado del pedido: la propuesta vale de nuevo.
   const aplicado = apretado && (ocupado || otroEstado);
@@ -164,12 +268,22 @@ export default function ArregloConIA({
   if (!arreglo)
     return (
       <section className={marco} aria-label="Arreglo con IA">
-        <button type="button" className="btn btn-sm btn-outline w-full" disabled={ocupado || empezando} onClick={() => void empezar()}>
-          <Sparkles size={14} aria-hidden /> {empezando ? "Empezando…" : "Que la IA resuelva lo que queda"}
-        </button>
-        <p className="text-[11px] leading-snug text-base-content/65">
-          Prueba arreglos y el motor mide cada uno. Tarda unos minutos y no cambia nada sin tu OK.
-        </p>
+        {(["modelo", "encastres"] as const)
+          // Con todo encastrado no queda nada que resolver; el modelo se puede revisar siempre.
+          .filter((x) => x === "modelo" || veredicto !== "listo")
+          .map((x) => (
+            <div key={x} className="space-y-1">
+              <button
+                type="button"
+                className="btn btn-sm btn-outline w-full"
+                disabled={ocupado || empezando}
+                onClick={() => void empezar(x)}
+              >
+                <Sparkles size={14} aria-hidden /> {empezando && paso === x ? "Empezando…" : TEXTOS[x].boton}
+              </button>
+              <p className="text-[11px] leading-snug text-base-content/65">{TEXTOS[x].ayuda}</p>
+            </div>
+          ))}
         {error && <p role="alert" className="text-xs text-error">{error}</p>}
       </section>
     );
@@ -179,7 +293,7 @@ export default function ArregloConIA({
       <div className="flex items-center justify-between gap-2">
         <h4 className="flex items-center gap-1.5 text-xs font-semibold">
           <Sparkles size={14} aria-hidden />
-          {corriendo ? "La IA está trabajando" : aplicado ? "Cambios aplicados" : "Arreglo con IA"}
+          {corriendo ? "La IA está trabajando" : aplicado ? "Cambios aplicados" : TEXTOS[paso].titulo}
         </h4>
         <span className="text-[11px] tabular-nums text-base-content/65">
           {reloj(arreglo.segundos)} · {propuesta?.sinIA ? "sin gasto" : dolares(arreglo.gastoUsd)}
@@ -189,7 +303,11 @@ export default function ArregloConIA({
       {corriendo && (
         <p role="status" className="text-xs leading-snug">
           {arreglo.nota ??
-            (arreglo.etapa === "motor" ? "Primero prueba el motor solo, sin gastar." : "Pensando el próximo paso…")}
+            (arreglo.etapa !== "motor"
+              ? "Pensando el próximo paso…"
+              : paso === "modelo"
+                ? "Preparando los dibujos de cada planta."
+                : "Primero prueba el motor solo, sin gastar.")}
         </p>
       )}
       {arreglo.estado === "error" && <p role="alert" className="text-xs text-error">{arreglo.error}</p>}
@@ -197,7 +315,21 @@ export default function ArregloConIA({
       {propuesta?.sinIA && propuesta.accion && (
         <p className="text-xs">Alcanzó con el motor: no hizo falta usar la IA.</p>
       )}
-      {propuesta && <Propuesta p={propuesta} />}
+      {propuesta && paso === "encastres" && <Propuesta p={propuesta} />}
+      {propuesta && paso === "modelo" && (
+        <Revision
+          p={propuesta}
+          elegidos={elegidos}
+          fijo={ocupado || aplicado || cambio}
+          onElegir={(c) =>
+            setSinMarcar((s) => {
+              const n = new Set(s);
+              if (!n.delete(c)) n.add(c);
+              return n;
+            })
+          }
+        />
+      )}
 
       {arreglo.pasos.length > 0 && (
         <details open={corriendo} className="text-[11px]">
@@ -225,17 +357,17 @@ export default function ArregloConIA({
             Cancelar
           </button>
         )}
-        {propuesta?.accion && !aplicado && !cambio && (
+        {accion && !aplicado && !cambio && (
           <button
             type="button"
             className="btn btn-sm btn-primary"
-            disabled={ocupado}
+            disabled={ocupado || (conLista && elegidos.size === 0)}
             onClick={() => {
-              onAplicar(propuesta.accion!);
+              onAplicar(accion);
               setApretado(true);
             }}
           >
-            {propuesta.accion.etiqueta}
+            {accion.etiqueta}
           </button>
         )}
         {!corriendo && (

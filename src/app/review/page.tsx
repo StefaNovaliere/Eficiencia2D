@@ -42,6 +42,7 @@ import {
 import { buildAssemblyGuideFromTopology } from "@/core/assembly-guide-build";
 import type { FaceCategory } from "@/core/group-classifier";
 import { useHayIA } from "@/hooks/useHayIA";
+import type { PasoArregloIA } from "@/core/arreglo-ia";
 import { useProjectStateAutosave } from "@/hooks/useProjectStateAutosave";
 import { buildReviewEditingPatch } from "@/services/project-state";
 import { useSettings } from "@/context/SettingsContext";
@@ -872,10 +873,10 @@ function ReviewPageContent() {
       hayIA
         ? {
             clave: (request: AssemblyPreviewRequest) => JSON.stringify(payloadDelInstructivo(request)),
-            empezar: (request: AssemblyPreviewRequest) => {
+            empezar: (request: AssemblyPreviewRequest, paso: PasoArregloIA) => {
               const payload = payloadDelInstructivo(request);
               if (!payload) return Promise.reject(new Error("Proyecto sin modelo en el backend."));
-              return empezarArregloIA(payload, token);
+              return empezarArregloIA(payload, paso, token);
             },
             ver: (id: string) => verArregloIA(id, token),
             cancelar: (id: string) => cancelarArregloIA(id, token),
