@@ -1,3 +1,4 @@
+import { VERSION_DEL_SERVIDOR } from "@/core/version-servidor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import PaymentScreen, { type PaymentScreenProps } from "@/components/PaymentScreen";
@@ -72,7 +73,10 @@ describe("pedidos", () => {
   });
 
   it("un 402 al generar se distingue de cualquier otro error", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => respuesta(402, { detail: { code: "pago_requerido" } })));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      url.endsWith("/api/version")
+        ? respuesta(200, { version: VERSION_DEL_SERVIDOR })
+        : respuesta(402, { detail: { code: "pago_requerido" } })));
     await expect(api.generateProjectFiles({ file_id: "f" } as never)).rejects.toBeInstanceOf(api.PagoRequeridoError);
     vi.unstubAllGlobals();
   });

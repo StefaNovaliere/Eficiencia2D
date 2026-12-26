@@ -11,6 +11,9 @@ import FlowBottomBar from "@/components/shell/FlowBottomBar";
 import StepIndicator from "@/components/StepIndicator";
 import Recorrido from "@/components/tour/Recorrido";
 import { usePago } from "@/core/pago";
+import { useServidor } from "@/core/version-servidor";
+import ServidorSinActualizar from "@/components/ServidorSinActualizar";
+import { mirarVersion } from "@/services/version-servidor";
 import { cargarConfigDePago } from "@/services/pago";
 import { useCommandHotkey } from "@/components/command/useCommandHotkey";
 
@@ -96,6 +99,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   /** Subir el modelo: es el primer paso del flujo, con su tubo y su barra de abajo. */
   const esInicio = pathname === "/home";
 
+  /** Donde se trabaja con el modelo: ahí el servidor tiene que ser de esta versión. */
+  const usaElServidor = isFlow || esInicio;
+  useEffect(() => {
+    if (usaElServidor) void mirarVersion();
+  }, [usaElServidor, pathname]);
+  const frenado = useServidor((s) => s.estado === "no-coincide") && usaElServidor;
+
   const isAuthPage =
     pathname === "/login" ||
     pathname === "/register" ||
@@ -108,12 +118,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     isFlow || isStandalone ? (
       <>
         {isFlow && <CabeceraFlujo />}
-        {children}
+        {frenado ? <ServidorSinActualizar /> : children}
       </>
     ) : (
       <>
         <TopBar isAuthPage={isAuthPage} esInicio={esInicio} />
-        {children}
+        {frenado ? <ServidorSinActualizar /> : children}
       </>
     );
 
@@ -121,9 +131,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <>
       {content}
       {/* Barra de navegación constante + entrada visible al palette (sólo en el flujo). */}
-      {(isFlow || esInicio) && <FlowBottomBar />}
+      {usaElServidor && !frenado && <FlowBottomBar />}
       <CommandPalette />
-      {isFlow && <Recorrido />}
+      {isFlow && !frenado && <Recorrido />}
     </>
   );
 }

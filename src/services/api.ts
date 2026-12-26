@@ -50,6 +50,7 @@ import {
 } from "@/core/verificacion";
 import { parseArregloIA, type ArregloIA, type PasoArregloIA } from "@/core/arreglo-ia";
 import { parseApiError } from "@/services/api-errors";
+import { exigirVersion } from "@/services/version-servidor";
 import { parseSavedState, type ProjectSavedState } from "@/services/project-state";
 
 export type { ApiFetchOptions };
@@ -1707,6 +1708,7 @@ export async function generateProjectFiles(
   payload: GenerateRequestPayload,
   token?: string | null,
 ): Promise<GenerateResponse> {
+  await exigirVersion();
   const res = await apiFetch(
     "/api/generate",
     {
@@ -1761,6 +1763,7 @@ export async function fetchProbeta(
   payload: { sheet_config?: { width_m: number; height_m: number; gap_m: number }; paper?: string; espesor_placa_mm?: PlacaMm } = {},
   token?: string | null,
 ): Promise<ProbetaResponse> {
+  await exigirVersion();
   const res = await apiFetch(
     "/api/probeta",
     {

@@ -1,3 +1,4 @@
+import { VERSION_DEL_SERVIDOR } from "@/core/version-servidor";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 
 // El backend es dueño de la geometría: estos tests verifican que la capa de
@@ -432,6 +433,8 @@ describe("verificación en /nesting-preview y /generate", () => {
    * ofrecer "Generar igual". Tratarlo como cualquier error lo perdía.
    */
   it("un 409 de /generate se vuelve EnsambleNoArmaError con el reporte", async () => {
+    // Antes de generar se pregunta la versión del servidor (§7.21).
+    mockFetch.mockResolvedValueOnce(jsonResponse({ version: VERSION_DEL_SERVIDOR }, 200));
     mockFetch.mockResolvedValueOnce(
       jsonResponse(
         {
@@ -449,7 +452,7 @@ describe("verificación en /nesting-preview y /generate", () => {
     }).catch((e) => e);
     expect(err).toBeInstanceOf(EnsambleNoArmaError);
     expect(err.verificacion.veredicto).toBe("no_arma");
-    expect(JSON.parse(mockFetch.mock.calls[0][1].body).bloquear_si_no_arma).toBe(true);
+    expect(JSON.parse(mockFetch.mock.calls[1][1].body).bloquear_si_no_arma).toBe(true);
   });
 });
 
