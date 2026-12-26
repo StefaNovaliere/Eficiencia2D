@@ -517,6 +517,8 @@ export interface NoSeCortaVerificacion {
  * corrige en el modelo. Un `tipo` desconocido se muestra igual.
  */
 export interface AvisoDelModelo {
+  /** `false`: no está comprobado. No se presenta como error del modelo (§2.10). */
+  comprobado: boolean;
   id: number;
   /** `no_apoya`, `no_llega`, `abierto`, `sin_espesor`, `caras_invertidas`, `duplicado`, `superpuestos`, `embebido`, `suelto`, `inclinado`, `girado`, `corrido`… */
   tipo: string;
@@ -1146,6 +1148,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     .filter((q) => q.grupos.length > 0);
   const avisosDelModelo: AvisoDelModelo[] = lista(o.avisos_del_modelo).map((a, i) => ({
     id: num(a.id, i),
+    comprobado: a.comprobado !== false,
     tipo: str(a.tipo),
     gravedad: a.gravedad === "impide" ? "impide" : "aviso",
     estado: a.estado == null ? (a.gravedad === "impide" ? "no_arma" : "revisar") : estado(a.estado),

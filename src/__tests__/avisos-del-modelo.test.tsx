@@ -106,3 +106,24 @@ describe("§6.15 avisos del modelo", () => {
     expect(v.resumen.avisosDelModeloImpiden).toBe(0);
   });
 });
+
+describe("avisos sin comprobar (§2.10, 26/12)", () => {
+  it("van aparte, sin decir que el modelo tiene un error", () => {
+    const aviso = (id: number, comprobado: boolean, titulo: string) => ({
+      id, tipo: "abierto", gravedad: "aviso", estado: "revisar", comprobado, objetos: [], grupos: [1], piezas: ["A1"],
+      punto: { x: 0, y: 0, z: 0 }, titulo, texto: `${titulo}.`,
+    });
+    const v = parseVerificacion({
+      ...(separaciones as object),
+      avisos_del_modelo: [aviso(0, true, "A Muro_1 le falta una cara"), aviso(1, false, "Puede que a Muro_2 le falte una cara")],
+      avisos_del_modelo_texto: "El modelo 3D trae una cosa para mirar.",
+    })!;
+    render(<VerificacionPanel verificacion={v} seleccion={null} />);
+    const errores = screen.getByLabelText("Errores del modelo 3D");
+    const dudas = screen.getByLabelText("Para mirar en tu modelo");
+    expect(errores.textContent).toContain("Muro_1");
+    expect(errores.textContent).not.toContain("Muro_2");
+    expect(dudas.textContent).toContain("Puede que a Muro_2 le falte una cara");
+    expect(dudas.textContent).not.toMatch(/error|Corregilo/);
+  });
+});

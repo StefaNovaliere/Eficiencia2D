@@ -1090,19 +1090,25 @@ export default function VerificacionPanel({
             </ul>
           </section>
         )}
-        {avisosModelo.length > 0 && (
-          <section className="px-2 pt-1" aria-label="Errores del modelo 3D">
+        {/* Lo comprobado es un error del modelo; lo demás es sólo «puede que»: va aparte y sin acusar. */}
+        {[avisosModelo.filter((a) => a.comprobado), avisosModelo.filter((a) => !a.comprobado)].map((lista, dudosos) => lista.length > 0 && (
+          <section key={dudosos} className="px-2 pt-1" aria-label={dudosos ? "Para mirar en tu modelo" : "Errores del modelo 3D"}>
             <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-              El modelo 3D trae estos errores <span className="font-normal">({cuenta("avisos_del_modelo", avisosModelo.length)})</span>
-              <Marca marca={avisosModelo.some(avisoImpide) ? "impide" : "mirar"} />
+              {dudosos ? "Para mirar en tu modelo" : "El modelo 3D trae estos errores"}{" "}
+              <span className="font-normal">({cuenta("avisos_del_modelo", lista.length)})</span>
+              <Marca marca={lista.some(avisoImpide) ? "impide" : "mirar"} />
             </h4>
-            {verificacion.avisosDelModeloTexto && (
-              <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/60">
-                {verificacion.avisosDelModeloTexto} Se corrigen en el modelo.
-              </p>
+            {dudosos ? (
+              <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/60">No lo pudimos comprobar: puede estar bien.</p>
+            ) : (
+              verificacion.avisosDelModeloTexto && (
+                <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/60">
+                  {verificacion.avisosDelModeloTexto} Se corrigen en el modelo.
+                </p>
+              )
             )}
             <ul className="space-y-1">
-              {avisosModelo.map((a) => {
+              {lista.map((a) => {
                 const sel = seleccion ? partesClaveAviso(seleccion) : null;
                 const activo = sel?.id === a.id;
                 return (
@@ -1167,7 +1173,7 @@ export default function VerificacionPanel({
               })}
             </ul>
           </section>
-        )}
+        ))}
         {!soloNoArma && verificacion.correccionesDeBorde.length > 0 && (
           <section className="px-2 pt-1">
             <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50">
