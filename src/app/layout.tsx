@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Overpass, Overpass_Mono } from "next/font/google";
 import "@/styles/globals.css";
+import Mantenimiento from "@/components/Mantenimiento";
 
 /*
  * Tipografía: Overpass, que viene de la señalética vial (seria y muy legible), y su versión
@@ -19,14 +20,6 @@ const mono = Overpass_Mono({
   variable: "--font-mono-e2d",
   display: "swap",
 });
-import { AuthProvider } from "@/context/AuthContext";
-import { ProjectProvider } from "@/context/ProjectContext";
-import { SettingsProvider, SettingsThemeSync } from "@/context/SettingsContext";
-import { CameraNavigationProvider } from "@/context/CameraNavigationContext";
-import { UserProfileProvider } from "@/context/UserProfileContext";
-import { ThemeProvider } from "@/context/ThemeContext";
-import GoogleOAuthClientProvider from "@/components/providers/GoogleOAuthClientProvider";
-import AppShell from "@/components/AppShell";
 
 export const metadata: Metadata = {
   title: "Eficiencia2D — De tu modelo 3D a las planchas para el láser",
@@ -58,33 +51,15 @@ const themeInitScript = `
 })();
 `;
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+/** En mantenimiento: las páginas (`children`) no se muestran ni se cargan. */
+export default function RootLayout(_: { children: React.ReactNode }) {
   return (
     <html lang="es" suppressHydrationWarning className={`${sans.variable} ${mono.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-screen bg-base-200 text-base-content antialiased font-sans">
-        <GoogleOAuthClientProvider>
-          <AuthProvider>
-            <UserProfileProvider>
-              <SettingsProvider>
-                <ThemeProvider>
-                  <SettingsThemeSync />
-                  <CameraNavigationProvider>
-                    <ProjectProvider>
-                      <AppShell>{children}</AppShell>
-                    </ProjectProvider>
-                  </CameraNavigationProvider>
-                </ThemeProvider>
-              </SettingsProvider>
-            </UserProfileProvider>
-          </AuthProvider>
-        </GoogleOAuthClientProvider>
+        <Mantenimiento />
       </body>
     </html>
   );
