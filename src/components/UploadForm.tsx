@@ -21,7 +21,7 @@ import EsperaProceso from "./EsperaProceso";
 import { formatearPeso } from "@/core/espera";
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
 import { useCameraNavigation } from "@/context/CameraNavigationContext";
-import { AvisoOtroFormato, EnlaceGuiaExportar, LineaProgramaOrigen } from "./PreguntaProgramaOrigen";
+import { AvisoOtroFormato, EnlaceGuiaExportar, LineaProgramaOrigen, ReglasParaSubir } from "./PreguntaProgramaOrigen";
 import {
   BYTES_DEL_ENCABEZADO,
   EXTENSIONES_ACEPTADAS,
@@ -678,6 +678,13 @@ export default function UploadForm() {
               programa={programaParaArchivo(otroFormato, programaOrigen)}
               aviso={programaParaArchivo(otroFormato, programaOrigen).avisoDeFormato(otroFormato)}
             />
+          )}
+
+          {/* Con los avisos del archivo a la vista, las reglas repetirían lo mismo. */}
+          {!avisosDelArchivo && (
+            <div className="mt-4">
+              <ReglasParaSubir />
+            </div>
           )}
 
           <div className="mt-3">

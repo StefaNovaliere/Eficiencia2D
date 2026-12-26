@@ -141,7 +141,9 @@ describe("Estrategias: misma interfaz para todos los programas", () => {
 
   it("los textos salen de la guía de exportación", () => {
     expect(PROGRAMAS.blender.pasosParaExportar.join(" ")).toContain("Wavefront (.obj)");
-    expect(PROGRAMAS.blender.opcionesACuidar.join(" ")).toContain("Triangulated Mesh");
+    expect(PROGRAMAS.blender.opcionesACuidar.join(" ")).toContain("Apply Modifiers");
+    // 26/12: "sin triangular" dejó de ser una regla (las dos maquetas ya cortadas estaban trianguladas).
+    expect(Object.values(PROGRAMAS).flatMap((p) => p.opcionesACuidar).join(" ")).not.toMatch(/triang/i);
     expect(PROGRAMAS["sketchup-pro"].opcionesACuidar.join(" ")).toContain("Export Two-Sided Faces");
     expect(PROGRAMAS.rhino.opcionesACuidar.join(" ")).toContain("As OBJ objects");
     expect(PROGRAMAS.revit.exportaObj).toEqual({ desde: "2022" });
@@ -358,11 +360,11 @@ describe("Subir: guía de exportación (enlace)", () => {
     expect(screen.queryByTestId("guia-abierta")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /¿Cómo exporto mi modelo a \.obj\?/ }));
     const guia = screen.getByTestId("guia-abierta");
-    expect(guia).toHaveTextContent("Caras de un solo lado");
+    expect(guia).toHaveTextContent("borrá lo que no es el edificio");
     const selector = within(screen.getByRole("group", { name: "Programa para ver cómo exportar" }));
     fireEvent.click(selector.getByRole("button", { name: "Blender" }));
     expect(screen.getByTestId("guia-exportar")).toHaveTextContent("Archivo → Exportar → Wavefront (.obj).");
-    expect(screen.getByTestId("guia-exportar")).toHaveTextContent("Triangulated Mesh");
+    expect(screen.getByTestId("guia-exportar")).toHaveTextContent("Apply Modifiers");
     // No fija el origen ni cambia la navegación.
     expect(navegacion()).toHaveAccessibleName("Navegación del mouse en el visor: Estándar");
     expect(localStorage.getItem(PROGRAMA_ORIGEN_STORAGE_KEY)).toBeNull();

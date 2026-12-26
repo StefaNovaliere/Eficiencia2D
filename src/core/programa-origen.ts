@@ -74,9 +74,9 @@ export interface ProgramaDeOrigen {
 
 /** Las tres reglas que valen para todos los programas (una línea cada una). */
 export const REGLAS_COMUNES: readonly string[] = [
-  "Objetos separados y con nombre: cada muro, losa, techo y vidrio como un objeto propio (no unir todo en una sola malla).",
-  "Sin triangular: dejá las caras como están.",
-  "Caras de un solo lado: no exportes cada cara dos veces (frente y dorso).",
+  "Exportá el .obj desde el programa donde hiciste el modelo, no desde una página que convierte archivos.",
+  "Antes de exportar, borrá lo que no es el edificio: terreno, árboles, autos.",
+  "En SketchUp, al exportar, destildá «Export Two-Sided Faces».",
 ];
 
 /** Normaliza "Casa.SKP", "skp" o ".skp" a ".skp". Sin extensión: "". */
@@ -153,9 +153,8 @@ export const BLENDER = definirPrograma({
   exportaObj: "si",
   pasosParaExportar: ["Archivo → Exportar → Wavefront (.obj)."],
   opcionesACuidar: [
-    "Dejá SIN marcar “Triangulated Mesh”.",
     "Dejá marcado “Apply Modifiers”.",
-    "Cada objeto de Blender sale como un objeto del .obj: mantené muros, losas y vidrios como objetos separados.",
+    "Cada objeto de Blender sale como un objeto del .obj.",
   ],
   navegacion: "blender",
   extensionesPropias: [".blend"],
@@ -172,7 +171,6 @@ export const SKETCHUP_PRO = definirPrograma({
     "Elegí el tipo OBJ y tocá “Opciones”.",
   ],
   opcionesACuidar: [
-    "Dejá SIN marcar “Triangulate All Faces”.",
     "Dejá SIN marcar “Export Two-Sided Faces”.",
     "Dejá sin marcar “Export Edges”.",
     "Unidades: “Model Units”.",

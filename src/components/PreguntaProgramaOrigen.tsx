@@ -88,6 +88,20 @@ export function AvisoOtroFormato({
   );
 }
 
+/** Las tres reglas, siempre a la vista debajo del recuadro para subir (26/12). Las tres se comprueban al subir (contrato §7.20). */
+export function ReglasParaSubir() {
+  return (
+    <section aria-label="Antes de subir" data-testid="reglas-para-subir" className="text-sm leading-relaxed">
+      <p className="font-semibold text-base-content">Antes de subirlo</p>
+      <ol className="mt-1 list-decimal space-y-1 pl-5 text-base-content/70">
+        {REGLAS_COMUNES.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /** Lista de las tres reglas que valen para cualquier programa. */
 function ReglasComunes() {
   return (
