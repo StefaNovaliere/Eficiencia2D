@@ -50,6 +50,32 @@ describe("fetchWithApiFallback", () => {
     expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([`${REMOTE}/api/upload`]);
   });
 
+  it("si se cortó por tardar, dice que sigue calculando y no repite el pedido", async () => {
+    vi.stubGlobal("window", { location: { hostname: "www.eficiencia2d.com.ar" } });
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockImplementation(async () => {
+      vi.setSystemTime(Date.now() + 600_000);
+      throw new TypeError("Failed to fetch"); // el 504 del nginx, sin CORS
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { fetchWithApiFallback, EsperaAgotadaError, esEsperaAgotada } = await import("@/services/api-base");
+    const e = await fetchWithApiFallback("/api/verificacion", { method: "POST" }).catch((x) => x);
+    vi.useRealTimers();
+    expect(e).toBeInstanceOf(EsperaAgotadaError);
+    expect(e.message).toContain("ya pasaron 10 minutos");
+    expect(e.message).toContain("el servidor lo sigue calculando");
+    expect(e.message).not.toContain("backend");
+    expect(esEsperaAgotada(e.message)).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("si falla enseguida, sigue diciendo que no hay servidor", async () => {
+    vi.stubGlobal("window", { location: { hostname: "www.eficiencia2d.com.ar" } });
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const { fetchWithApiFallback } = await import("@/services/api-base");
+    await expect(fetchWithApiFallback("/api/verificacion", { method: "POST" })).rejects.toThrow("No se pudo conectar al servidor");
+  });
+
   it("cae al remoto si local no responde", async () => {
     const fetchMock = vi
       .fn()

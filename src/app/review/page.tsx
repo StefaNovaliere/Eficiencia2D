@@ -1,5 +1,6 @@
 "use client";
 
+import { EsperaAgotadaError } from "@/services/api-base";
 import { PLACA_POR_DEFECTO } from "@/core/placa";
 import { decisionesPorPar } from "@/core/decisiones-por-par";
 import { Suspense, useEffect, useCallback, useState, useRef, useMemo } from "react";
@@ -845,6 +846,8 @@ function ReviewPageContent() {
         // Uno más nuevo ya está en camino: quien pidió éste lo descarta.
         if (err instanceof PedidoSuperado) throw err;
         console.warn("[instructivo] no se pudo obtener el set de corte.", err);
+        // Tardó demasiado: el texto ya dice qué pasa y qué hacer.
+        if (err instanceof EsperaAgotadaError) throw err;
         // El motivo real (timeout, 500 con su detalle) va al final: sin él
         // no hay forma de saber si conviene reintentar o avisar al backend.
         const motivo = err instanceof Error && err.message ? ` Motivo: ${err.message}` : "";

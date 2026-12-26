@@ -138,6 +138,36 @@ async function fetchAtBase(
 }
 
 /**
+ * Desde cuándo un pedido que se corta sin respuesta es "tardó demasiado" y no "no hay
+ * servidor". El nginx del servidor corta a los 10 minutos y su página de error no trae
+ * permisos de CORS: el navegador sólo dice "Failed to fetch", igual que con el servidor
+ * apagado (26/12: se le decía a la persona que verificara que el backend estuviera en
+ * ejecución, y encima se repetía el pedido en silencio: otros 10 minutos).
+ */
+export const MS_DE_CORTE = 60_000;
+
+const INICIO_ESPERA_AGOTADA = "Este modelo necesita más tiempo";
+
+/** El pedido se cortó por tardar, con el servidor andando. */
+export class EsperaAgotadaError extends Error {
+  constructor(path: string, ms: number) {
+    const min = Math.max(1, Math.round(ms / 60_000));
+    const pasado = `${INICIO_ESPERA_AGOTADA}: ${min === 1 ? "ya pasó 1 minuto" : `ya pasaron ${min} minutos`} y la página no puede esperar más de corrido.`;
+    super(
+      path.startsWith("/api/verificacion")
+        ? `${pasado} No se perdió nada: el servidor lo sigue calculando. Esperá unos minutos y tocá «Reintentar».`
+        : `${pasado} Probá de nuevo en unos minutos. Si vuelve a pasar, sacale al modelo lo que no va en la maqueta (terreno, árboles, muebles) y volvé a subirlo.`,
+    );
+    this.name = "EsperaAgotadaError";
+  }
+}
+
+/** Para las pantallas que reciben sólo el texto del error. */
+export function esEsperaAgotada(mensaje: string | null | undefined): boolean {
+  return !!mensaje?.startsWith(INICIO_ESPERA_AGOTADA);
+}
+
+/**
  * Fetch al backend con fallback local → remoto.
  * JWT: pasar `options.token` (sin `credentials: "include"`).
  * Cookies: pasar `options.useCookies: true`.
@@ -149,10 +179,17 @@ export async function fetchWithApiFallback(
 ): Promise<Response> {
   let baseUrl = await resolveApiBaseUrl();
   const requestInit = buildRequestInit(init, options);
+  const desde = Date.now();
 
   try {
-    return await fetchAtBase(baseUrl, path, requestInit);
+    const res = await fetchAtBase(baseUrl, path, requestInit);
+    if (res.status === 504) throw new EsperaAgotadaError(path, Date.now() - desde);
+    return res;
   } catch (error) {
+    if (error instanceof EsperaAgotadaError) throw error;
+    if (error instanceof TypeError && Date.now() - desde >= MS_DE_CORTE) {
+      throw new EsperaAgotadaError(path, Date.now() - desde);
+    }
     if (soloBackendLocal()) {
       throw error instanceof TypeError
         ? new Error(

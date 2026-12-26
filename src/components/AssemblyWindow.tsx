@@ -83,6 +83,7 @@ import { formatPrintScaleRatio } from "@/core/print-scale";
 import SelectorModo from "@/components/SelectorModo";
 import EsperaProceso from "@/components/EsperaProceso";
 import { FRASES_INSTRUCTIVO, SEGUNDOS_DEMORA_LARGA } from "@/core/espera";
+import { esEsperaAgotada } from "@/services/api-base";
 import type { EdicionDeBorde } from "@/core/ediciones-borde";
 import { useColoresDeArmado } from "@/context/ThemeContext";
 import { useUIStore } from "@/stores/uiStore";
@@ -1542,9 +1543,13 @@ export default function AssemblyWindow({
 
           {error && !loading && !displayData && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-center px-8">
-              <p className="text-error font-semibold">Error al cargar</p>
-              <p className="text-sm text-base-content/50">{error}</p>
-              <button type="button" className="btn btn-outline btn-error btn-sm" onClick={onReload}>
+              {esEsperaAgotada(error) ? (
+                <p className="font-semibold text-base-content">Todavía se está calculando</p>
+              ) : (
+                <p className="text-error font-semibold">Error al cargar</p>
+              )}
+              <p className="text-sm text-base-content/70 max-w-lg">{error}</p>
+              <button type="button" className={`btn btn-outline btn-sm ${esEsperaAgotada(error) ? "" : "btn-error"}`} onClick={onReload}>
                 Reintentar
               </button>
             </div>
@@ -2131,7 +2136,7 @@ export default function AssemblyWindow({
 
             {!loading && error && !displayData && (
               <div className="flex flex-col items-center justify-center h-40 gap-3 text-center">
-                <p className="text-sm text-error font-semibold">{error}</p>
+                <p className={`text-sm font-semibold ${esEsperaAgotada(error) ? "text-base-content" : "text-error"}`}>{error}</p>
                 <button type="button" className="btn btn-outline btn-error btn-sm" onClick={onReload}>
                   Reintentar
                 </button>
