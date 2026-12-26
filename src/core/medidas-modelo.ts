@@ -2,13 +2,14 @@
  * Medidas del modelo subido, para que el usuario confirme que se leyó bien
  * (lista de arreglos B1).
  *
- * El `.obj` no guarda unidades. El backend las adivina por el tamaño (hasta 100 →
- * metros; hasta 1000 → centímetros; hasta 50000 → milímetros; más grande → lo lleva a
- * ~20 m) y, si escaló, lo avisa en `warnings` con "OBJ escalado x<factor>". Las caras
+ * El `.obj` no guarda unidades. El backend las deduce del espesor de los muros y del
+ * tamaño que da cada una, y si no está claro lo dice (`unidad.dudosa`, contrato §7.17).
+ * También avisa en `warnings` con "OBJ escalado x<factor>". Las caras
  * de la topología ya vienen en METROS de edificio. La escala de la maqueta (1:50,
  * 1:100) es otra cosa y la elige el usuario.
  */
 
+import type { Phase1Result } from "./pipeline";
 import type { Face3D } from "./types";
 
 export type UnidadDetectada = "metros" | "centimetros" | "milimetros" | "ajustada";
@@ -53,6 +54,18 @@ export function unidadDetectada(warnings: readonly string[] | null | undefined):
   if (Math.abs(factor - 0.01) < 1e-9) return "centimetros";
   if (Math.abs(factor - 0.001) < 1e-9) return "milimetros";
   return "ajustada";
+}
+
+/** "en milímetros": lo que dice el backend y, si es anterior al §7.17, su aviso de escalado. */
+export function textoUnidad(p: Pick<Phase1Result, "unidad" | "warnings"> | null | undefined): string {
+  const u = p?.unidad;
+  const nombre = u?.opciones.find((o) => o.unidad === u.unidad)?.nombre;
+  return nombre ? `en ${nombre}` : NOMBRE_UNIDAD[unidadDetectada(p?.warnings)];
+}
+
+/** "16 m": el lado más largo del edificio, para elegir. */
+export function textoLargo(m: number): string {
+  return `${num(m, m < 10 ? 1 : 0)} m`;
 }
 
 export const NOMBRE_UNIDAD: Record<UnidadDetectada, string> = {

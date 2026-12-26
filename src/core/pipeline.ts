@@ -68,6 +68,17 @@ export interface AssemblyStep {
   level: number;
 }
 
+/** La unidad del `.obj`, que el archivo no dice: el backend la deduce o la elige la persona. */
+export interface UnidadDelArchivo {
+  unidad: string | null;
+  /** No está claro: hay que preguntar antes de cortar (`/generate` responde 409 mientras tanto). */
+  dudosa: boolean;
+  elegida: boolean;
+  largoM: number;
+  /** Cuánto mediría el lado más largo con cada unidad, de menor a mayor. */
+  opciones: { unidad: string; nombre: string; largoM: number }[];
+}
+
 /**
  * Topología que devuelve el backend (`/api/upload` y `/api/recompute`). El
  * front la renderiza tal cual; no la recalcula.
@@ -82,6 +93,8 @@ export interface Phase1Result {
   wallWallJoints: WallWallJoint[];
   stem: string;
   warnings: string[];
+  /** En qué unidad se leyó el archivo (contrato §7.17). Falta con un backend anterior. */
+  unidad?: UnidadDelArchivo | null;
   preSplitFaceCount: number;
   suggestedMerges: number[][];
   /**

@@ -14,9 +14,14 @@ vi.mock("@/context/SettingsContext", () => ({
 }));
 
 const uploadModelFile = vi.fn();
+const elegirUnidad = vi.fn();
 vi.mock("@/services/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/services/api")>();
-  return { ...actual, uploadModelFile: (...a: unknown[]) => uploadModelFile(...a) };
+  return {
+    ...actual,
+    uploadModelFile: (...a: unknown[]) => uploadModelFile(...a),
+    elegirUnidad: (...a: unknown[]) => elegirUnidad(...a),
+  };
 });
 
 type Ctx = Record<string, unknown>;
@@ -52,6 +57,7 @@ function Harness({ initial }: { initial: Ctx }) {
     setFileId: vi.fn(),
     setPreviewObj: vi.fn(),
     setPhase1Result: vi.fn(),
+    setPlacaMm: vi.fn(),
     phase1Result: null,
     fileId: null,
     nestingData: null,
@@ -102,6 +108,51 @@ describe("Subir: escala de la maqueta y unidad (B1)", () => {
     fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } });
     expect(screen.getByText("31 KB")).toBeInTheDocument();
     expect(screen.queryByText(/0\.0 MB/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Subir: cuánto mide el edificio (contrato §7.17)", () => {
+  const UNIDAD = {
+    unidad: "cm", dudosa: true, elegida: false, largoM: 59,
+    opciones: [
+      { unidad: "mm", nombre: "milímetros", largoM: 5.9 },
+      { unidad: "cm", nombre: "centímetros", largoM: 59 },
+      { unidad: "in", nombre: "pulgadas", largoM: 149.8 },
+    ],
+  };
+  const cargado = (unidad: object) => ({ phase1Result: { ...PHASE1, unidad }, fileId: "f1", projectFileName: "casa.obj" });
+
+  it("si está dudosa, pregunta por el tamaño y no deja seguir sin contestar", () => {
+    render(<Harness initial={cargado(UNIDAD)} />);
+    expect(screen.getByTestId("tamano-del-edificio")).toHaveTextContent("¿Cuánto mide tu edificio, en su lado más largo?");
+    expect(screen.getByRole("button", { name: /^5,9 m/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^150 m/ })).toBeInTheDocument();
+    expect(screen.queryByText("Dejarlo como está")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Continuar/ })).toBeDisabled();
+    // Nadie contestó: ni una opción marcada ni la medida dicha como cierta.
+    for (const b of screen.getAllByRole("button", { name: /metros\)|pulgadas\)/ })) expect(b).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText(/El edificio mide/)).not.toBeInTheDocument();
+  });
+
+  it("al elegir, el backend vuelve a leer el archivo y se sigue a la revisión", async () => {
+    push.mockClear();
+    elegirUnidad.mockResolvedValueOnce({
+      file_id: "f1", preview_obj: "", topology: { ...PHASE1, unidad: { ...UNIDAD, unidad: "mm", dudosa: false, elegida: true, largoM: 5.9 } },
+    });
+    render(<Harness initial={cargado(UNIDAD)} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^5,9 m/ })); });
+    expect(elegirUnidad.mock.calls[0][0]).toMatchObject({ file_id: "f1", unidad: "mm" });
+    expect(push).toHaveBeenCalledWith("/review");
+  });
+
+  it("si está clara no molesta, pero se puede cambiar", () => {
+    render(<Harness initial={cargado({ ...UNIDAD, dudosa: false })} />);
+    expect(screen.queryByTestId("tamano-del-edificio")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Continuar/ })).toBeEnabled();
+    fireEvent.click(screen.getByText("¿No mide eso? Cambiar el tamaño"));
+    expect(screen.getByTestId("tamano-del-edificio")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Dejarlo como está"));
+    expect(screen.queryByTestId("tamano-del-edificio")).not.toBeInTheDocument();
   });
 });
 

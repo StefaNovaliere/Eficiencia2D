@@ -666,6 +666,26 @@ export async function uploadModelFile(
   return normalizeUploadResponse(await res.json());
 }
 
+/** Vuelve a leer el modelo ya subido en la unidad que eligió la persona (contrato §7.17). */
+export async function elegirUnidad(
+  payload: { file_id: string; original_filename: string; unidad: string },
+  token?: string | null,
+): Promise<UploadResponse> {
+  const res = await apiFetch(
+    "/api/unidad",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(toWirePipelinePayload(payload, token)),
+    },
+    token ? { token } : undefined,
+  );
+  if (!res.ok) {
+    await parseApiError(res, `No se pudo cambiar la medida: ${res.statusText}`);
+  }
+  return normalizeUploadResponse(await res.json());
+}
+
 /**
  * Re-deriva la topología en el backend tras una edición geométrica (cambio de
  * eje, área mínima, fusión o división). El backend es la fuente de verdad: el
