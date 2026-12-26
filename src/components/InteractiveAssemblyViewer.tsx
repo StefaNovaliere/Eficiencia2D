@@ -1106,6 +1106,7 @@ function rotuloDeLugar(f: FocoVerificacion): string {
   if (f.tono === "no_se_corta") return "No se corta · objeto del modelo";
   if (f.tono === "curva") return "Superficie curva · todavía no se corta";
   if (f.tono === "faltante") return "Falta en la maqueta · parte del modelo";
+  if (f.clave.startsWith("q:")) return "Pregunta · maqueta completa";
   return f.soloEstas ? "Lugar · sólo sus piezas" : "Problema · maqueta completa";
 }
 

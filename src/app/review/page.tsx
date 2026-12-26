@@ -902,6 +902,7 @@ function ReviewPageContent() {
       onCancel={handleReviewCancel}
       onRotateAxis={handleRotateAxis}
       preguntarEje={preguntaDelEje.preguntar}
+      proyecto={fileId}
       onEjeConfirmado={preguntaDelEje.confirmar}
       onAddMerge={handleAddMerge}
       onMergesDeInstructivo={handleMergesDeInstructivo}

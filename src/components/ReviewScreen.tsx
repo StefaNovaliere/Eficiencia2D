@@ -195,6 +195,8 @@ export interface ReviewScreenProps {
   onRotateAxis: () => void;
   /** Hay que contestar «¿está parado?» antes de armar o cortar (contrato §7.18). */
   preguntarEje?: boolean;
+  /** El id del archivo: con eso se recuerdan las respuestas. */
+  proyecto?: string | null;
   onEjeConfirmado?: () => void;
   /** Agrega una fusión y dispara recompute. */
   onAddMerge: (cluster: number[]) => void;
@@ -437,6 +439,7 @@ export default function ReviewScreen({
   onCancel,
   onRotateAxis,
   preguntarEje = false,
+  proyecto = null,
   onEjeConfirmado,
   onAddMerge,
   onMergesDeInstructivo,
@@ -3959,6 +3962,18 @@ export default function ReviewScreen({
             // §7.5: deshacer = quitar la edición de ese borde y volver a medir.
             pushHistory();
             setEdicionesDeBorde(sinEdicion(edicionesDeBorde, e));
+            setRecargaVerificacion((n) => n + 1);
+          }}
+          proyecto={proyecto}
+          onSacarPiezas={(grupos, sacar) => {
+            // Un descarte por pieza, como en Modelo; recuperar lo deja como lo trajo el modelo.
+            pushHistory();
+            setOverrides((prev) => {
+              const next = new Map(prev);
+              for (const g of grupos) if (sacar) next.set(g, "discard");
+              else next.delete(g);
+              return next;
+            });
             setRecargaVerificacion((n) => n + 1);
           }}
           onPedirEfectos={pedirEfectos}

@@ -56,6 +56,7 @@ import {
   esAvisoAberturasCerradas,
   lugarDeGrupos,
   focoDe,
+  focoDePiezas,
   focoDePieza,
   gruposDeClave,
   mismaSeleccion,
@@ -68,6 +69,8 @@ import {
 import ArregloConIA, { CLAVE_ARREGLO_IA, VEREDICTOS } from "@/components/ArregloConIA";
 import type { ServicioArregloIA } from "@/core/arreglo-ia";
 import type { Veredicto } from "@/core/verificacion";
+import PreguntaCortar from "@/components/PreguntaCortar";
+import { useRespuestaCortar } from "@/core/use-respuesta-cortar";
 import VerificacionPanel, { TextoConDetalle } from "@/components/VerificacionPanel";
 import {
   cambioDeMedida,
@@ -578,6 +581,10 @@ export interface AssemblyWindowProps {
   onQuitarCorreccion?: (par: { grupo: number; contra: number }) => void;
   /** §6.21: deshacer una edición de borde a mano. */
   onQuitarEdicion?: (e: Pick<EdicionDeBorde, "grupo" | "borde">) => void;
+  /** §7.19: sacar piezas del corte, o recuperarlas, todas de una vez. */
+  onSacarPiezas?: (grupos: number[], sacar: boolean) => void;
+  /** Con qué se recuerda la respuesta a «¿Las cortamos?» (el id del archivo). */
+  proyecto?: string | null;
   /**
    * Efectos previstos de las acciones del estado actual (§3.2). El backend los
    * calcula en segundo plano: se consulta hasta que estén todos.
@@ -635,6 +642,8 @@ export default function AssemblyWindow({
   onDeshacerAccion,
   onQuitarCorreccion,
   onQuitarEdicion,
+  onSacarPiezas,
+  proyecto = null,
   onPedirEfectos,
   arregloIA,
   grupoSeleccionado = null,
@@ -1280,6 +1289,7 @@ export default function AssemblyWindow({
   );
   /** A2: ✕ Ver todo el edificio, Esc, clic en el fondo: nada elegido. */
   const salirDelLugar = useCallback(() => {
+    setPreguntaApagada(true);
     seleccionar(null);
     if (selectedPanelId) handleSelectPanel(null);
   }, [seleccionar, selectedPanelId, handleSelectPanel]);
@@ -1299,7 +1309,29 @@ export default function AssemblyWindow({
       : undefined;
     return focoDePieza(selectedPanelId, titulo);
   }, [selectedPanelId, panelMap, scale, nestingData?.verificacion]);
-  const focoArmado = focoDelArmado(problemaActivo, focoPieza);
+  // §7.19: con el cartel abierto se ven resaltadas las que quedaron marcadas; un lugar o una pieza elegida manda.
+  const { respuesta: respuestaCortar, guardar: guardarRespuestaCortar } = useRespuestaCortar(proyecto);
+  const [enLaPregunta, setEnLaPregunta] = useState<string[]>([]);
+  /** «Ver todo el edificio» apaga el resaltado; vuelve al tocar el cartel. */
+  const [preguntaApagada, setPreguntaApagada] = useState(false);
+  const alMarcar = useCallback((piezas: string[]) => {
+    setEnLaPregunta(piezas);
+    setPreguntaApagada(false);
+  }, []);
+  const preguntaCortar = verificacion?.preguntas.find((q) => q.id === "cortar") ?? null;
+  const firmaPregunta = (preguntaCortar?.grupos ?? [])
+    .flatMap((g) => g.piezas.map((p) => p.grupo))
+    .sort((a, b) => a - b)
+    .join(",");
+  const sacadasDelCartel = useMemo(
+    () => respuestaCortar.sacadas.filter((p) => categoryOverrides.get(p.grupo) === "discard"),
+    [respuestaCortar.sacadas, categoryOverrides],
+  );
+  const focoPregunta = useMemo(
+    () => focoDePiezas("q:cortar", `¿Las cortamos? ${enLaPregunta.length === 1 ? "1 pieza" : `${enLaPregunta.length} piezas`}`, enLaPregunta),
+    [enLaPregunta],
+  );
+  const focoArmado = focoDelArmado(problemaActivo, focoPieza) ?? (preguntaApagada ? null : focoPregunta);
 
   // A6: "Volver a verificar" dice qué hizo al terminar.
   const [actualizando, setActualizando] = useState<{
@@ -1691,6 +1723,31 @@ export default function AssemblyWindow({
                 </button>
               )}
             </div>
+          )}
+
+          {displayData && onSacarPiezas && (preguntaCortar || sacadasDelCartel.length > 0) && (
+            <PreguntaCortar
+              pregunta={preguntaCortar}
+              sacadas={sacadasDelCartel}
+              respondida={firmaPregunta !== "" && respuestaCortar.cortar === firmaPregunta}
+              ocupado={loading || enCurso != null}
+              onCortar={() => guardarRespuestaCortar({ cortar: firmaPregunta })}
+              onSacar={(grupos) => {
+                const nombre = new Map(preguntaCortar?.grupos.flatMap((g) => g.piezas.map((p) => [p.grupo, p.pieza])) as [number, string][]);
+                const quedan = firmaPregunta.split(",").filter((g) => g && !grupos.includes(Number(g)));
+                guardarRespuestaCortar({
+                  // Las que desmarcó son un «sí, cortalas»: no se vuelven a preguntar.
+                  cortar: quedan.join(","),
+                  sacadas: [...sacadasDelCartel, ...grupos.map((g) => ({ grupo: g, nombre: nombre.get(g) ?? "" }))],
+                });
+                onSacarPiezas(grupos, true);
+              }}
+              onRecuperar={(grupos) => {
+                guardarRespuestaCortar({ sacadas: [], cortar: "" });
+                onSacarPiezas(grupos, false);
+              }}
+              onMarcadas={alMarcar}
+            />
           )}
 
           {displayData && verificacion !== undefined && (

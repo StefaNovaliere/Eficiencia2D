@@ -581,7 +581,16 @@ export function parseCurvados(raw: unknown): CurvadoVerificacion[] {
     }));
 }
 
+/** §7.19: algo que la persona contesta mirando su casa. No cambia el veredicto; sin respuesta, las piezas se cortan. */
+export interface PreguntaVerificacion {
+  id: string;
+  texto: string;
+  grupos: { id: string; texto: string; piezas: { pieza: string; grupo: number }[] }[];
+}
+
 export interface Verificacion {
+  /** §7.19. Vacío si no hay nada que preguntar o el backend es anterior. */
+  preguntas: PreguntaVerificacion[];
   /** Piezas curvadas que el control no evalúa (lista vacía si no vino). */
   curvados: CurvadoVerificacion[];
   /** §2.11: lo que no se pudo medir. Su lista puede faltar o venir incompleta: no es "0". */
@@ -1117,6 +1126,24 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
   const sinMedir: SinMedir[] = lista(o.sin_medir)
     .map((x) => ({ parte: str(x.parte), texto: str(x.texto) }))
     .filter((x) => x.parte || x.texto);
+  const preguntas: PreguntaVerificacion[] = lista(o.preguntas)
+    .map((q) => ({
+      id: str(q.id),
+      texto: str(q.texto),
+      grupos: lista(q.grupos)
+        .map((g) => {
+          const ids = numeros(g.grupos);
+          const nombres = Array.isArray(g.piezas) ? g.piezas.map((x) => str(x)) : [];
+          // Pieza y grupo van en paralelo: sin el grupo no hay cómo sacarla.
+          return {
+            id: str(g.id),
+            texto: str(g.texto),
+            piezas: ids.length === nombres.length ? nombres.map((pieza, i) => ({ pieza, grupo: ids[i] })) : [],
+          };
+        })
+        .filter((g) => g.piezas.length > 0),
+    }))
+    .filter((q) => q.grupos.length > 0);
   const avisosDelModelo: AvisoDelModelo[] = lista(o.avisos_del_modelo).map((a, i) => ({
     id: num(a.id, i),
     tipo: str(a.tipo),
@@ -1213,6 +1240,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     curvados,
     corregirTodas: corregirTodas(o.corregir_todas),
     cerrarHuecos: corregirTodas(o.cerrar_huecos),
+    preguntas,
     version: num(o.version, 1),
     escala: num(o.escala),
     espesorPlacaMm: num(o.espesor_placa_mm),
@@ -1412,6 +1440,11 @@ export function focoDePieza(etiqueta: string | null | undefined, titulo?: string
     gruposModelo: [],
     tono: null,
   };
+}
+/** §7.19: las piezas de una pregunta, todas resaltadas juntas. */
+export function focoDePiezas(clave: string, titulo: string, piezas: string[]): FocoVerificacion | null {
+  if (piezas.length === 0) return null;
+  return { clave, titulo, piezas, punto: null, uniones: [], soloEstas: false, gruposModelo: [], tono: null };
 }
 /** §2.10: un aviso del modelo; con `lugar`, uno de los lugares donde se repite. */
 export const claveAvisoModelo = (id: number, lugar?: number) =>
