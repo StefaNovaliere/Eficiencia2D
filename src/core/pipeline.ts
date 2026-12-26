@@ -71,7 +71,7 @@ export interface AssemblyStep {
 /** La unidad del `.obj`, que el archivo no dice: el backend la deduce o la elige la persona. */
 export interface UnidadDelArchivo {
   unidad: string | null;
-  /** No está claro: hay que preguntar antes de cortar (`/generate` responde 409 mientras tanto). */
+  /** No está claro: hay que preguntar antes de cortar (`/generate` no corta mientras tanto). */
   dudosa: boolean;
   elegida: boolean;
   largoM: number;
