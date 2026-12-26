@@ -77,6 +77,7 @@ import {
 import { useReviewHistory } from "@/hooks/useReviewHistory";
 import type { ModelViewerHandle, CameraCommand, SectionState } from "@/components/ModelViewer";
 import CutToolOverlay from "@/components/CutToolOverlay";
+import EstaParado from "@/components/EstaParado";
 import MeasureToolOverlay from "@/components/MeasureToolOverlay";
 import AngleMeasureOverlay from "@/components/AngleMeasureOverlay";
 import MarkLineToolOverlay, { type MarkLineMode } from "@/components/MarkLineToolOverlay";
@@ -192,6 +193,9 @@ export interface ReviewScreenProps {
   }) => void | Promise<void>;
   /** Alterna el eje vertical (Y/Z) vía recompute en el backend. */
   onRotateAxis: () => void;
+  /** Hay que contestar «¿está parado?» antes de armar o cortar (contrato §7.18). */
+  preguntarEje?: boolean;
+  onEjeConfirmado?: () => void;
   /** Agrega una fusión y dispara recompute. */
   onAddMerge: (cluster: number[]) => void;
   /**
@@ -432,6 +436,8 @@ export default function ReviewScreen({
   onConfirm,
   onCancel,
   onRotateAxis,
+  preguntarEje = false,
+  onEjeConfirmado,
   onAddMerge,
   onMergesDeInstructivo,
   onInstructivoAbierto,
@@ -633,7 +639,10 @@ export default function ReviewScreen({
    * si hace falta. El instructivo ya no es una ventana aparte: es el modo
    * Armado de esta misma pantalla, con el mismo estado de revisión.
    */
-  const [modo, setModo] = useState<ModoRevision>(() => (onRequestAssemblyPreview ? "armado" : "modelo"));
+  const [modoElegido, setModo] = useState<ModoRevision>(() => (onRequestAssemblyPreview ? "armado" : "modelo"));
+  // Mientras no se sepa si está parado se muestra el modelo: el instructivo podría ser de un edificio acostado.
+  const modo: ModoRevision = preguntarEje ? "modelo" : modoElegido;
+  const [insistirEje, setInsistirEje] = useState(false);
   const assemblyWindowOpen = modo === "armado";
   /** El modo Armado se monta la primera vez que se abre y después queda montado. */
   const [armadoMontado, setArmadoMontado] = useState(false);
@@ -1822,12 +1831,16 @@ export default function ReviewScreen({
    */
   const veredictoActual = instructivoData?.verificacion?.veredicto;
   const pedirConfirmar = useCallback(() => {
+    if (preguntarEje) {
+      setInsistirEje(true);
+      return;
+    }
     if (veredictoActual === "no_arma") {
       setAvisoNoArma(true);
       return;
     }
     handleConfirmRef.current();
-  }, [veredictoActual]);
+  }, [veredictoActual, preguntarEje]);
   const handleConfirmRef = useRef<() => void>(() => {});
 
   const handleConfirm = useCallback(() => {
@@ -3536,6 +3549,15 @@ export default function ReviewScreen({
           onGhostChange={setRibGhost}
           onCommit={handleCommitSnappedRib}
         />
+
+        {preguntarEje && onEjeConfirmado && (
+          <EstaParado
+            ocupado={Boolean(isRecomputing || isGenerating)}
+            insistir={insistirEje}
+            onSi={onEjeConfirmado}
+            onGirar={handleRotateAxis}
+          />
+        )}
 
         {/* Overlay mientras el backend recalcula la topología */}
         {isRecomputing && (

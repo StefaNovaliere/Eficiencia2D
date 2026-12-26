@@ -521,9 +521,9 @@ export default function VerificacionPanel({
   const avisosModelo = soloNoArma
     ? verificacion.avisosDelModelo.filter((a) => a.gravedad === "impide" || a.estado === "no_arma")
     : verificacion.avisosDelModelo;
-  // §2.11: de una parte sin medir no se dice "0": se dice "sin medir".
+  // §2.11: de una parte que no se pudo revisar nunca se dice "0" ni "nada".
   const sinMedirPartes = new Set(verificacion.sinMedir.map((x) => x.parte));
-  const cuenta = (parte: string, n: number) => (sinMedirPartes.has(parte) ? `${n}, sin medir` : n);
+  const cuenta = (parte: string, n: number) => (!sinMedirPartes.has(parte) ? n : n > 0 ? `${n}, el resto no se pudo revisar` : "no se pudo revisar");
   const estadoTitular: EstadoVerificacion = veredicto === "listo" ? "ok" : veredicto;
   const esV2 = verificacion.version >= 2;
   const escalasMasFinas = PRINT_SCALE_OPTIONS.filter((d) => d < verificacion.escala)
@@ -1076,7 +1076,7 @@ export default function VerificacionPanel({
       <div data-tour="armado-avisos" className={`${scrollPropio ? "max-h-[55vh] overflow-y-auto custom-scrollbar" : ""} pb-2`}>
         {verificacion.sinMedir.length > 0 && (
           // §2.11: arriba de todo y en amarillo. El veredicto ya no es "listo".
-          <section className="px-2 pt-1" aria-label="Sin medir">
+          <section className="px-2 pt-1" aria-label="No se pudo revisar">
             <ul className="space-y-1">
               {verificacion.sinMedir.map((x, i) => (
                 <li
@@ -1084,7 +1084,7 @@ export default function VerificacionPanel({
                   className="flex items-start gap-2 rounded-md bg-warning/15 px-2.5 py-1.5 text-[11px] leading-snug text-base-content/85"
                 >
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-warning" />
-                  <span>{x.texto || `No pudimos medir ${x.parte}: revisalo antes de cortar.`}</span>
+                  <span>{x.texto || `No se pudo revisar ${x.parte}: miralo antes de cortar.`}</span>
                 </li>
               ))}
             </ul>

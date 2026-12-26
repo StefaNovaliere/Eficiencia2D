@@ -1,6 +1,7 @@
 "use client";
 
 import { EsperaAgotadaError } from "@/services/api-base";
+import { usePreguntaDelEje } from "@/core/use-pregunta-del-eje";
 import { PLACA_POR_DEFECTO } from "@/core/placa";
 import { decisionesPorPar } from "@/core/decisiones-por-par";
 import { Suspense, useEffect, useCallback, useState, useRef, useMemo } from "react";
@@ -381,6 +382,8 @@ function ReviewPageContent() {
     setPhase1Result,
     instructivoAbierto,
   ]);
+
+  const preguntaDelEje = usePreguntaDelEje(fileId, phase1Result?.ejeDudoso);
 
   const handleRotateAxis = useCallback(() => {
     if (!phase1Result) return;
@@ -898,6 +901,8 @@ function ReviewPageContent() {
       onConfirm={handleReviewConfirm}
       onCancel={handleReviewCancel}
       onRotateAxis={handleRotateAxis}
+      preguntarEje={preguntaDelEje.preguntar}
+      onEjeConfirmado={preguntaDelEje.confirmar}
       onAddMerge={handleAddMerge}
       onMergesDeInstructivo={handleMergesDeInstructivo}
       onInstructivoAbierto={setInstructivoAbierto}

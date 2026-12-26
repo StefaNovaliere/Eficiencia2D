@@ -33,7 +33,7 @@ describe("§6.18 sin_medir", () => {
     expect(explicacionVeredicto(v)).toMatch(/no pudimos medir/);
 
     render(<VerificacionPanel verificacion={v} />);
-    const bloque = screen.getByLabelText("Sin medir");
+    const bloque = screen.getByLabelText("No se pudo revisar");
     expect(bloque.textContent).toContain(texto);
     expect(screen.queryByText("Todas las uniones encajan.")).toBeNull();
   });
@@ -43,7 +43,7 @@ describe("§6.18 sin_medir", () => {
     expect(v.veredicto).toBe("revisar");
   });
 
-  it("una sección con su parte sin medir dice «sin medir», no sólo el número", () => {
+  it("una sección con su parte sin medir lo dice, no sólo el número", () => {
     const v = parseVerificacion({
       ...casa,
       veredicto: "revisar",
@@ -51,6 +51,6 @@ describe("§6.18 sin_medir", () => {
       sin_medir: [{ parte: "inventado", texto }],
     })!;
     render(<VerificacionPanel verificacion={v} />);
-    expect(screen.getByText(/1, sin medir/)).toBeTruthy();
+    expect(screen.getByText(/1, el resto no se pudo revisar/)).toBeTruthy();
   });
 });

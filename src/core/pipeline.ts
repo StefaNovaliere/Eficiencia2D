@@ -95,6 +95,8 @@ export interface Phase1Result {
   warnings: string[];
   /** En qué unidad se leyó el archivo (contrato §7.17). Falta con un backend anterior. */
   unidad?: UnidadDelArchivo | null;
+  /** No está claro cuál es la vertical: preguntar «¿está parado?» (contrato §7.18). */
+  ejeDudoso?: boolean;
   preSplitFaceCount: number;
   suggestedMerges: number[][];
   /**
