@@ -79,6 +79,13 @@ export interface UnidadDelArchivo {
   opciones: { unidad: string; nombre: string; largoM: number }[];
 }
 
+/** Algo del archivo que conviene corregir antes de seguir, con cómo (contrato §7.20). */
+export interface AvisoDeSubida {
+  id: string;
+  titulo: string;
+  texto: string;
+}
+
 /**
  * Topología que devuelve el backend (`/api/upload` y `/api/recompute`). El
  * front la renderiza tal cual; no la recalcula.
@@ -97,6 +104,8 @@ export interface Phase1Result {
   unidad?: UnidadDelArchivo | null;
   /** No está claro cuál es la vertical: preguntar «¿está parado?» (contrato §7.18). */
   ejeDudoso?: boolean;
+  /** Contrato §7.20. Falta con un backend anterior. */
+  avisosDeSubida?: AvisoDeSubida[];
   preSplitFaceCount: number;
   suggestedMerges: number[][];
   /**

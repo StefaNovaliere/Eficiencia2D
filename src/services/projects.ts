@@ -1,4 +1,4 @@
-import { apiFetch, normalizeUploadResponse, type UploadResponse } from "@/services/api";
+import { apiFetch, lanzarSiHayQueRevisar, normalizeUploadResponse, type UploadResponse } from "@/services/api";
 import { parseApiError } from "@/services/api-errors";
 import {
   parseSavedState,
@@ -125,9 +125,11 @@ export async function createUserProject(
   token: string,
   file: File,
   nombre?: string,
+  avisarAntes = false,
 ): Promise<UploadResponse> {
   const formData = new FormData();
   formData.append("file", file);
+  if (avisarAntes) formData.append("avisar_antes", "true");
   const trimmedNombre = nombre?.trim();
   if (trimmedNombre) {
     formData.append("nombre", trimmedNombre);
@@ -143,7 +145,9 @@ export async function createUserProject(
     await parseApiError(res, "No se pudo guardar el proyecto");
   }
 
-  return normalizeUploadResponse(await res.json());
+  const data = await res.json();
+  lanzarSiHayQueRevisar(data);
+  return normalizeUploadResponse(data);
 }
 
 export async function listUserProjects(token: string): Promise<UserProjectsListResult> {

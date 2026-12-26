@@ -1,13 +1,15 @@
 "use client";
 
 import { SelectorPlaca } from "@/components/SelectorPlaca";
+import AvisosDeSubida from "@/components/AvisosDeSubida";
+import type { AvisoDeSubida } from "@/core/pipeline";
 import TamanoDelEdificio from "@/components/TamanoDelEdificio";
 import { PLACA_POR_DEFECTO, placaParaApi } from "@/core/placa";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { useUIStore } from "@/stores/uiStore";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileBox, RotateCcw, Trash2, Upload } from "lucide-react";
-import { elegirUnidad, uploadModelFile, uploadDemoObj, recomputeTopology, resolveOriginalFilename, overridesToRecord, type SplitOperation } from "@/services/api";
+import { elegirUnidad, RevisarArchivoError, uploadModelFile, uploadDemoObj, recomputeTopology, resolveOriginalFilename, overridesToRecord, type SplitOperation } from "@/services/api";
 import DemoButton from "./DemoButton";
 import { CASA, EDIFICIO, type Ejemplo } from "@/core/ejemplos";
 import SavedProjectsPicker from "./SavedProjectsPicker";
@@ -153,6 +155,9 @@ export default function UploadForm() {
   const [dragActive, setDragActive] = useState(false);
   /** Archivo que no es .obj: no se toma ni se sube; se explica cómo exportarlo. */
   const [otroFormato, setOtroFormato] = useState<string | null>(null);
+  /** Lo que conviene corregir del archivo elegido (§7.20): el backend lo leyó y todavía no lo procesó. */
+  const [avisosDelArchivo, setAvisosDelArchivo] = useState<AvisoDeSubida[] | null>(null);
+  useEffect(() => setAvisosDelArchivo(null), [file]);
   const { programaOrigen, registrarDeteccion, unidadDelArchivo } = useCameraNavigation();
   const dropRef = useRef<HTMLDivElement>(null);
   /** Último archivo elegido: una lectura de encabezado vieja no pisa la nueva. */
@@ -331,7 +336,7 @@ export default function UploadForm() {
     }
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (seguirIgual = false) => {
     if (!file) return;
     useUIStore.getState().cerrarRecorrido();
     // Nunca se sube al backend algo que no sea .obj.
@@ -343,9 +348,11 @@ export default function UploadForm() {
     setIsParsing(true);
     setEspera({ desde: Date.now(), etapa: "procesando" });
     setError("");
+    setAvisosDelArchivo(null);
 
     try {
-      const backendRes = await uploadModelFile(file, token);
+      // La primera vez se piden los avisos antes de procesar (§7.20); si la persona sigue, se manda igual.
+      const backendRes = await uploadModelFile(file, token, undefined, !seguirIgual);
 
       if (!backendRes.topology || backendRes.topology.faces.length === 0) {
         throw new Error("El modelo fue procesado pero no contiene caras válidas.");
@@ -369,6 +376,12 @@ export default function UploadForm() {
       setEspera((e) => (e ? { ...e, etapa: "abriendo" } : e));
       router.push("/review");
     } catch (err: unknown) {
+      if (err instanceof RevisarArchivoError) {
+        setAvisosDelArchivo(err.avisos);
+        setIsParsing(false);
+        setEspera(null);
+        return;
+      }
       setError(
         err instanceof Error ? err.message : "Error desconocido al procesar en el servidor.",
       );
@@ -474,8 +487,8 @@ export default function UploadForm() {
     espera
       ? {}
       : {
-          nextLabel: "Continuar",
-          onNext: hasActiveProject ? handleContinueProject : handleSubmit,
+          nextLabel: avisosDelArchivo && !hasActiveProject ? "Seguir con este archivo" : "Continuar",
+          onNext: hasActiveProject ? handleContinueProject : () => void handleSubmit(avisosDelArchivo != null),
           canNext: hasActiveProject ? !unidadDelModelo?.dudosa : !!file && !isParsing,
           ...(hasActiveProject ? {} : { secondaryLabel: "Probar con un ejemplo", onSecondary: () => void handleLoadDemo(EDIFICIO) }),
         },
@@ -652,6 +665,12 @@ export default function UploadForm() {
           </div>
 
           {file && !otroFormato && <LineaProgramaOrigen className="mt-2 text-center" />}
+
+          {file && avisosDelArchivo && (
+            <div className="mt-3">
+              <AvisosDeSubida avisos={avisosDelArchivo} />
+            </div>
+          )}
 
           {otroFormato && (
             <AvisoOtroFormato

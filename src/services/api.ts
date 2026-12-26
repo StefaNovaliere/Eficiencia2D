@@ -641,18 +641,35 @@ export function base64ToBlob(base64: string, mime = "application/zip"): Blob {
  * Sin sesión: `POST /api/upload` (temporal).
  * Con JWT: `POST /api/users/me/projects` (R2 + PostgreSQL).
  */
+/** El archivo tiene algo que conviene corregir y no se procesó: la persona decide si sigue (contrato §7.20). */
+export class RevisarArchivoError extends Error {
+  constructor(public readonly avisos: import("@/core/pipeline").AvisoDeSubida[]) {
+    super(avisos.map((a) => a.titulo).join(". "));
+    this.name = "RevisarArchivoError";
+  }
+}
+
+export function lanzarSiHayQueRevisar(data: Record<string, unknown>): void {
+  if (data.revisar_archivo === true && Array.isArray(data.avisos_de_subida)) {
+    throw new RevisarArchivoError(data.avisos_de_subida as import("@/core/pipeline").AvisoDeSubida[]);
+  }
+}
+
+/** `avisarAntes`: si hay algo que corregir en el archivo, tira `RevisarArchivoError` sin procesarlo. */
 export async function uploadModelFile(
   file: File,
   token?: string | null,
   nombre?: string,
+  avisarAntes = false,
 ): Promise<UploadResponse> {
   if (token) {
     const { createUserProject } = await import("@/services/projects");
-    return createUserProject(token, file, nombre);
+    return createUserProject(token, file, nombre, avisarAntes);
   }
 
   const formData = new FormData();
   formData.append("file", file);
+  if (avisarAntes) formData.append("avisar_antes", "true");
 
   const res = await apiFetch("/api/upload", {
     method: "POST",
@@ -663,7 +680,9 @@ export async function uploadModelFile(
     await parseApiError(res, `Error del servidor: ${res.statusText}`);
   }
 
-  return normalizeUploadResponse(await res.json());
+  const data = await res.json();
+  lanzarSiHayQueRevisar(data);
+  return normalizeUploadResponse(data);
 }
 
 /** Vuelve a leer el modelo ya subido en la unidad que eligió la persona (contrato §7.17). */
