@@ -196,6 +196,8 @@ export interface ProblemaVerificacion {
   operacion: string | null;
   /** §2.10: el aviso del modelo que explica este problema. */
   avisoDelModelo: number | null;
+  /** §7.23: no es un encastre que falla, falta un pedazo de pared (el `id` del faltante). */
+  pedazoQueFalta?: number | null;
   /** §7.5: movimientos de borde comprobados. Vacía si no hay. */
   moverBorde: MoverBorde[];
 }
@@ -263,6 +265,8 @@ export interface NudoVerificacion {
   detalle: DetalleNudo | null;
   /** §2.10: el aviso del modelo que explica este nudo (su `id`). */
   avisoDelModelo: number | null;
+  /** §7.23: no es un encastre que falla, falta un pedazo de pared (el `id` del faltante). */
+  pedazoQueFalta?: number | null;
   /** §7.5: movimientos de borde comprobados. Vacía si no hay. */
   moverBorde: MoverBorde[];
 }
@@ -920,6 +924,7 @@ function problema(p: Rec, i: number): ProblemaVerificacion {
     elemento: p.elemento == null ? null : str(p.elemento),
     operacion: p.operacion == null ? null : str(p.operacion),
     avisoDelModelo: idAviso(p.aviso_del_modelo),
+    pedazoQueFalta: p.pedazo_que_falta == null ? null : num(p.pedazo_que_falta),
     moverBorde: parseMoverBorde(p.mover_borde),
   };
 }
@@ -1088,6 +1093,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     acciones: acciones(n.acciones),
     detalle: detalle(n.detalle),
     avisoDelModelo: idAviso(n.aviso_del_modelo),
+    pedazoQueFalta: n.pedazo_que_falta == null ? null : num(n.pedazo_que_falta),
     moverBorde: parseMoverBorde(n.mover_borde),
   }));
 

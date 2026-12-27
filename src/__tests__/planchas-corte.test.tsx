@@ -194,7 +194,7 @@ describe("A9: un solo aviso final", () => {
   const noArma = {
     veredicto: "no_arma",
     resumen: { unionesNoArma: 2, unionesRevisar: 0 },
-    avisosDelModelo: [{}],
+    avisosDelModelo: [{ id: 0, objetos: [], lugares: [] }],
   } as never;
 
   it("nombra lo pendiente con su enlace; sin pago no habla de pago", () => {

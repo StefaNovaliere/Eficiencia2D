@@ -1,5 +1,7 @@
 "use client";
 
+import { agruparAvisos } from "@/core/avisos-agrupados";
+import LugaresDelAviso from "@/components/LugaresDelAviso";
 import { PLACAS_MM, PLACA_POR_DEFECTO, parsePlaca, type PlacaMm, nombrePlaca } from "@/core/placa";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -422,15 +424,17 @@ export function explicacionVeredicto(v: Verificacion): string {
   if (v.sinMedir.length > 0 && resumen.avisosDelModelo + resumen.faltantes + resumen.inventado + resumen.piezasSinVerificar === 0)
     return "Las uniones encajan, pero hay partes del reporte que no pudimos medir.";
   const motivos: string[] = [];
+  // Sin la lista (backend anterior) queda la cuenta del resumen.
+  const avisosDistintos = agruparAvisos(v.avisosDelModelo).length || resumen.avisosDelModelo;
   const otros =
     resumen.faltantes + resumen.inventado + resumen.piezasSinVerificar;
   // §2.10: "La maqueta arma, pero el modelo 3D trae N cosas para mirar."
   if (resumen.avisosDelModelo > 0 && otros === 0 && v.avisosDelModeloTexto) return v.avisosDelModeloTexto;
   if (resumen.avisosDelModelo > 0)
     motivos.push(
-      resumen.avisosDelModelo === 1
+      avisosDistintos === 1
         ? "el modelo 3D trae 1 cosa para mirar"
-        : `el modelo 3D trae ${resumen.avisosDelModelo} cosas para mirar`,
+        : `el modelo 3D trae ${avisosDistintos} cosas para mirar`,
     );
   const { piezasSinVerificar, faltantes, inventado, huecosALaVista } = resumen;
   if (huecosALaVista > 0)
@@ -1171,7 +1175,7 @@ export default function VerificacionPanel({
               ambar
               abierto={abierto(`m${dudosos}`, elegido(lista.map((a) => claveAvisoModelo(a.id))))}
               onCambiar={() => cambiar(`m${dudosos}`)}
-              cuantos={cuenta("avisos_del_modelo", lista.length)}
+              cuantos={cuenta("avisos_del_modelo", agruparAvisos(lista).length)}
               marca={lista.some(avisoImpide) ? "impide" : "mirar"}
             >
               {dudosos ? "Para mirar en tu modelo" : "El modelo 3D trae estos errores"}
@@ -1188,11 +1192,13 @@ export default function VerificacionPanel({
               )
             )}
             <ul className="space-y-1">
-              {lista.map((a) => {
+              {agruparAvisos(lista).map((g) => {
                 const sel = seleccion ? partesClaveAviso(seleccion) : null;
-                const activo = sel?.id === a.id;
+                const elegidoDelGrupo = g.avisos.find((x) => x.id === sel?.id);
+                const activo = elegidoDelGrupo !== undefined;
+                const a = elegidoDelGrupo ?? g.peor;
                 return (
-                  <li key={`m:${a.id}`}>
+                  <li key={`m:${g.peor.id}`}>
                     <button
                       type="button"
                       onClick={() => onSeleccionar?.(activo ? null : claveAvisoModelo(a.id))}
@@ -1209,7 +1215,7 @@ export default function VerificacionPanel({
                           }`}
                         />
                         <span className="flex-1 text-xs leading-snug text-base-content/90">
-                          {comaDecimal(a.titulo)}
+                          {comaDecimal(g.titulo)}
                         </span>
                         {/* El rótulo sale del `estado` (el que decide el veredicto): así no
                             dice "impide" en una maqueta que el encabezado da por armable. */}
@@ -1231,21 +1237,7 @@ export default function VerificacionPanel({
                         <p className="text-[11px] leading-snug text-base-content/80">
                           <TextoConDetalle texto={a.texto} />
                         </p>
-                        {a.lugares.length > 1 && (
-                          <div className="flex flex-wrap items-center gap-1 text-[10px] text-base-content/55">
-                            <span>Se repite en {a.lugares.length} lugares:</span>
-                            {a.lugares.map((_, k) => (
-                              <button
-                                key={k}
-                                type="button"
-                                className={`btn btn-xs ${sel?.lugar === k ? "btn-warning" : "btn-ghost"}`}
-                                onClick={() => onSeleccionar?.(claveAvisoModelo(a.id, k))}
-                              >
-                                {k + 1}
-                              </button>
-                            ))}
-                          </div>
-                        )}
+                        <LugaresDelAviso grupo={g} elegido={seleccion ?? null} onElegir={onSeleccionar} />
                       </div>
                     )}
                   </li>

@@ -8,11 +8,12 @@ import {
   type AccionProblema,
   type Verificacion,
 } from "@/core/verificacion";
+import { agruparAvisos } from "@/core/avisos-agrupados";
 import { avisoImpide, lugaresNoArma } from "@/core/revision-resumen";
 
 /** Un renglón de los pocos que importan: qué pasa, qué hacer y dónde está. */
 export interface FilaImportante {
-  tipo: "piso" | "pared" | "no_arma" | "modelo" | "sin_comprobar" | "fragil";
+  tipo: "piso" | "pared" | "no_arma" | "pedazo" | "modelo" | "sin_comprobar" | "fragil";
   titulo: string;
   queHacer: string;
   /** Claves de selección: "Ver" las recorre en el 3D. Vacío: no tiene un lugar. */
@@ -68,11 +69,24 @@ export function loImportante(v: Verificacion): FilaImportante[] {
     });
   }
 
+  // §7.23: no es un encastre que falla. Va con lo primero igual: se va a ver.
+  const pedazos = [...v.nudos, ...problemasSinNudo(v)].filter((x) => x.pedazoQueFalta != null && x.estado !== "no_arma");
+  if (pedazos.length > 0) {
+    filas.push({
+      tipo: "pedazo",
+      titulo: pedazos.length === 1 ? pedazos[0].titulo : `Faltan ${pedazos.length} pedazos de pared: quedan aberturas`,
+      queHacer: "Las piezas quedan firmes igual. Con «Ver» te mostramos dónde es y cuánto alargar la pieza en «Editar planchas» para cerrarla.",
+      lugares: pedazos.map((x) => ("tipos" in x ? claveNudo(x.id) : claveProblema(x.id))),
+      accion: null,
+    });
+  }
+
   const graves = v.avisosDelModelo.filter((a) => a.comprobado && (a.gravedad === "impide" || avisoImpide(a)));
   if (graves.length > 0) {
+    const distintos = agruparAvisos(graves);
     filas.push({
       tipo: "modelo",
-      titulo: graves.length === 1 ? graves[0].titulo : `Tu modelo trae ${graves.length} errores para corregir. El primero: ${graves[0].titulo}`,
+      titulo: distintos.length === 1 ? distintos[0].titulo : `Tu modelo trae ${distintos.length} errores para corregir. El primero: ${distintos[0].titulo}`,
       queHacer: COMO_CORREGIR[graves[0].tipo] ?? "Corregilo en tu programa 3D y volvé a subirlo: con «Ver» te mostramos dónde y cuánto.",
       lugares: graves.map((a) => claveAvisoModelo(a.id)),
       accion: null,

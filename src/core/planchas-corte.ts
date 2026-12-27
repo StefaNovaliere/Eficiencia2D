@@ -15,6 +15,7 @@
 // para el mismo espesor de placa (el que informa la verificación).
 // ============================================================================
 
+import { agruparAvisos } from "./avisos-agrupados";
 import { nombreMaterial } from "./placa";
 import type { PdfPageMode } from "@/context/ProjectContext";
 import type { NestingPanel, NestingResult, SheetConfig } from "./sheet-nester";
@@ -224,7 +225,7 @@ export function pendientesParaGenerar(
   const veredicto = v === undefined ? undefined : v === null ? null : v.veredicto;
   const unionesNoArma = v?.resumen.unionesNoArma ?? 0;
   const unionesRevisar = v?.resumen.unionesRevisar ?? 0;
-  const avisosDelModelo = v?.avisosDelModelo.length ?? 0;
+  const avisosDelModelo = agruparAvisos(v?.avisosDelModelo ?? []).length;
   return {
     veredicto,
     unionesNoArma,

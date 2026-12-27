@@ -6,6 +6,7 @@
 // cosa arriba y que cada grupo de abajo no la contradiga.
 // ============================================================================
 
+import { agruparAvisos, medidasDelGrupo } from "./avisos-agrupados";
 import {
   problemasSinNudo,
   type AvisoDelModelo,
@@ -66,6 +67,16 @@ export function lugaresNoArma(v: Verificacion): Array<NudoVerificacion | Problem
 }
 
 /**
+ * §7.23: los faltantes que ya se cuentan como "falta un pedazo de pared entre A y B": es la
+ * misma cosa, no dos.
+ */
+export function pedazosYaListados(v: Verificacion): Set<number> {
+  return new Set(
+    [...v.nudos, ...problemasSinNudo(v)].map((x) => x.pedazoQueFalta).filter((id): id is number => id != null),
+  );
+}
+
+/**
  * El encabezado de la revisión, en tres niveles, SALIENDO del veredicto del
  * backend. Lo único que el front agrega es no decir "podés cortar" mientras
  * haya algo listado para mirar (por ejemplo huecos chicos, que no cambian el
@@ -73,14 +84,14 @@ export function lugaresNoArma(v: Verificacion): Array<NudoVerificacion | Problem
  */
 export function veredictoUnico(v: Verificacion): VeredictoUnico {
   const noArman = lugaresNoArma(v);
-  const avisosNoArman = v.avisosDelModelo.filter(avisoImpide);
+  const avisosNoArman = agruparAvisos(v.avisosDelModelo.filter(avisoImpide));
   const impiden = noArman.length + avisosNoArman.length;
   const falta = queFalta(v);
-  const grandes = new Set(v.loQueFalta.flatMap((x) => x.faltantes));
+  const yaDichos = new Set([...v.loQueFalta.flatMap((x) => x.faltantes), ...pedazosYaListados(v)]);
   const paraMirar =
     [...v.nudos, ...problemasSinNudo(v)].filter((x) => x.estado !== "no_arma").length +
-    v.avisosDelModelo.filter((a) => !avisoImpide(a)).length +
-    v.faltantes.filter((f) => !grandes.has(f.id)).length +
+    agruparAvisos(v.avisosDelModelo.filter((a) => !avisoImpide(a))).length +
+    v.faltantes.filter((f) => !yaDichos.has(f.id)).length +
     v.inventado.length +
     v.sinMedir.length +
     huecosSinRepetir(v).length +
@@ -276,16 +287,19 @@ export function listaDeCorrecciones(v: Verificacion, archivo = ""): string {
 
   if (v.avisosDelModelo.length > 0) {
     L.push("ERRORES DEL MODELO 3D");
-    for (const a of v.avisosDelModelo) {
+    for (const g of agruparAvisos(v.avisosDelModelo)) {
+      const a = g.peor;
+      const varios = g.avisos.length > 1;
       k += 1;
-      L.push(`${k}. ${a.titulo}${avisoImpide(a) ? "  [IMPIDE ARMAR]" : ""}`);
+      L.push(`${k}. ${g.titulo}${avisoImpide(a) ? "  [IMPIDE ARMAR]" : ""}`);
       if (a.objetos.length > 0) L.push(`   Objeto(s) del modelo: ${a.objetos.join(", ")}`);
-      const medida = medidaDeAviso(a);
-      if (medida) L.push(`   Medida: ${medida}`);
-      if (a.texto && a.texto !== a.titulo) L.push(`   Qué pasa: ${a.texto}`);
+      const medida = varios ? medidasDelGrupo(g) : medidaDeAviso(a);
+      if (medida) L.push(`   ${varios ? "Medidas" : "Medida"}: ${medida}`);
+      if (a.texto && a.texto !== a.titulo) L.push(`   Qué pasa${varios ? " (en el más grande)" : ""}: ${a.texto}`);
+      if (varios) L.push("   Dónde: en la app, abrí este aviso y tocá los números: cada uno te lleva a un lugar en el 3D.");
       // Lo que ese defecto explica en la maqueta, para ubicarlo.
       const afectados = lugares.filter((x) =>
-        "tipos" in x ? a.nudos.includes(x.id) || x.avisoDelModelo === a.id : a.problemas.includes(x.id) || x.avisoDelModelo === a.id,
+        g.avisos.some((b) => x.avisoDelModelo === b.id || ("tipos" in x ? b.nudos : b.problemas).includes(x.id)),
       );
       for (const x of afectados) {
         explicados.add(`${"tipos" in x ? "n" : "p"}:${x.id}`);
@@ -402,17 +416,17 @@ export interface RenglonParaRevisar {
 export function paraRevisarEnTexto(v: Verificacion): RenglonParaRevisar[] {
   // §7.22: lo grande que falta, primero; no se repite más abajo.
   const out: RenglonParaRevisar[] = v.loQueFalta.map((x) => ({ texto: x.titulo, impide: false }));
-  const grandes = new Set(v.loQueFalta.flatMap((x) => x.faltantes));
-  for (const a of v.avisosDelModelo) {
-    const medida = medidaDeAviso(a);
-    out.push({ texto: `${a.titulo}${medida ? ` (${medida})` : ""}`, impide: avisoImpide(a) });
+  const yaDichos = new Set([...v.loQueFalta.flatMap((x) => x.faltantes), ...pedazosYaListados(v)]);
+  for (const g of agruparAvisos(v.avisosDelModelo)) {
+    const medida = g.avisos.length > 1 ? null : medidaDeAviso(g.peor);
+    out.push({ texto: `${g.titulo}${medida ? ` (${medida})` : ""}`, impide: avisoImpide(g.peor) });
   }
   for (const x of [...v.nudos, ...problemasSinNudo(v)]) {
     if (x.estado === "ok") continue;
     out.push({ texto: lugarEnTexto(v, x), impide: x.estado === "no_arma" });
   }
   for (const h of huecosSinRepetir(v)) out.push({ texto: h.texto, impide: false });
-  for (const f of v.faltantes) if (!grandes.has(f.id)) out.push({ texto: f.texto || f.etiqueta, impide: false });
+  for (const f of v.faltantes) if (!yaDichos.has(f.id)) out.push({ texto: f.texto || f.etiqueta, impide: false });
   for (const i of v.inventado) out.push({ texto: i.texto, impide: false });
   for (const c of v.curvados) out.push({ texto: c.texto || `${c.pieza}: pieza curvada, sin evaluar`, impide: false });
   return out.map((r) => ({ ...r, texto: comaDecimal(r.texto) }));
