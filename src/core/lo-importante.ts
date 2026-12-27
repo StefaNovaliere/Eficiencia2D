@@ -72,12 +72,16 @@ export function loImportante(v: Verificacion): FilaImportante[] {
   // §7.23: no es un encastre que falla. Va con lo primero igual: se va a ver.
   const pedazos = [...v.nudos, ...problemasSinNudo(v)].filter((x) => x.pedazoQueFalta != null && x.estado !== "no_arma");
   if (pedazos.length > 0) {
+    // Con uno solo y un arreglo ya comprobado, el botón va acá mismo. Lo que deja (una rendija) se dice antes de tocarlo.
+    const arreglo = pedazos.length === 1 ? (accionesDeMoverBorde(v, pedazos[0])[0] ?? null) : null;
     filas.push({
       tipo: "pedazo",
       titulo: pedazos.length === 1 ? pedazos[0].titulo : `Faltan ${pedazos.length} pedazos de pared: quedan aberturas`,
-      queHacer: "Las piezas quedan firmes igual. Con «Ver» te mostramos dónde es y cuánto alargar la pieza en «Editar planchas» para cerrarla.",
+      queHacer: arreglo
+        ? `Las piezas quedan firmes igual. Para cerrarla, tocá el botón: ya lo comprobamos.${arreglo.aviso ? ` ${arreglo.aviso}` : ""}`
+        : "Las piezas quedan firmes igual. Con «Ver» te mostramos dónde es y cómo cerrarla.",
       lugares: pedazos.map((x) => ("tipos" in x ? claveNudo(x.id) : claveProblema(x.id))),
-      accion: null,
+      accion: arreglo,
     });
   }
 

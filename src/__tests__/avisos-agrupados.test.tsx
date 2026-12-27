@@ -117,6 +117,32 @@ describe("falta un pedazo de pared (contrato §7.23)", () => {
     expect(document.body.textContent).not.toMatch(/[Nn]o arma\b/);
   });
 
+  const mover = {
+    tipo: "mover_borde", id: "x1", etiqueta: "Mover el borde de A44 8,4 mm hacia afuera (hasta tocar a A56)", movimientos: [],
+    aplicar: { ediciones_de_borde: [{ grupo: 1, borde: { a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 2, z: 0 } }, mover_m: 0.837, escala: 100 }] },
+    antes: { tipo: "luz", estado: "revisar", medida_mm: 8.37 }, resultado: { tipo: "encaja", estado: "ok", medida_mm: 0 },
+    aviso: "Queda una rendija de 0,9 mm entre A44 y B1, a lo largo de 10,7 mm.", verificada: true,
+  };
+
+  it("con un arreglo comprobado, el botón está ahí mismo y dice lo que deja antes de tocarlo", () => {
+    const aplicar = vi.fn();
+    const v = reporte({ nudos: [{ ...lugar, tipos: ["luz"], mover_borde: [mover] }] });
+    render(<VerificacionPanel verificacion={v} onAplicar={aplicar} onSeleccionar={vi.fn()} />);
+    const arriba = within(screen.getByTestId("lo-importante"));
+    expect(arriba.getByText(/Queda una rendija de 0,9 mm entre A44 y B1/)).toBeInTheDocument();
+    fireEvent.click(arriba.getByRole("button", { name: mover.etiqueta }));
+    expect(aplicar.mock.calls[0][0].aplicar.ediciones_de_borde).toHaveLength(1);
+    expect(aplicar.mock.calls[0][0].aplicar.ediciones_de_borde[0]).toMatchObject({ grupo: 1, mover_m: 0.837 });
+  });
+
+  it("con varios pedazos no se elige uno por la persona: se ven de a uno", () => {
+    const otro = { ...lugar, id: 1, grupos: [2, 3], uniones: [1], problemas: [1], tipos: ["luz"], mover_borde: [mover], pedazo_que_falta: 8 };
+    const v = reporte({ nudos: [{ ...lugar, tipos: ["luz"], mover_borde: [mover] }, otro] });
+    const fila = loImportante(v).find((f) => f.tipo === "pedazo")!;
+    expect(fila).toMatchObject({ titulo: "Faltan 2 pedazos de pared: quedan aberturas", accion: null });
+    expect(fila.lugares).toHaveLength(2);
+  });
+
   it("si en ese mismo lugar algo más no arma, manda el no arma", () => {
     const v = reporte({ veredicto: "no_arma", nudos: [{ ...lugar, tipos: ["luz", "choque"], estado: "no_arma" }] });
     expect(loImportante(v)[0].tipo).toBe("no_arma");
