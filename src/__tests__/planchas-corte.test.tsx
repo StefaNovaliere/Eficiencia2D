@@ -312,8 +312,8 @@ describe("B12: editar planchas", () => {
     const layout = layoutPlanchas(1, r.config, { w: 800, h: 300 });
     const o = layout.origen(0);
     const pl = r.sheets[0].panels[0];
-    // Un toque a 10 px de la línea superior de la pieza.
-    const punto = { x: o.x + pl.x + 0.2, y: o.y + pl.y - 10 / layout.scale };
+    // Un toque a 10 px de la línea de abajo de la pieza (la plancha se mide para arriba, 27/12).
+    const punto = { x: o.x + pl.x + 0.2, y: o.y + r.config.heightM - pl.y + 10 / layout.scale };
     expect(TOQUE_PX).toBeGreaterThan(10);
     expect(aristaTocada(r.sheets, layout, punto)?.panelId).toBe("A1");
   });

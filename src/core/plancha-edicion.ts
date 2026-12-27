@@ -14,9 +14,11 @@ import type { BordeDePlancha } from "./ediciones-borde";
 import {
   columnasParaEncuadrar,
   encuadrar,
+  enElLienzo,
   grillaDePlanchas,
   type Caja,
   type Grilla,
+  type OrigenDePlancha,
   type Vista,
 } from "./visor-planchas";
 
@@ -27,7 +29,7 @@ export interface LayoutPlanchas {
   offsetX: number;
   offsetY: number;
   /** Esquina de la plancha `i`, en metros del lienzo. */
-  origen: (i: number) => Vec2;
+  origen: (i: number) => OrigenDePlancha;
 }
 
 /**
@@ -62,14 +64,13 @@ export interface TrazoPlancha {
 }
 
 /** Las aristas de una pieza ubicada (corte y grabado), en metros del lienzo. */
-export function trazosDePieza(placed: PlacedNestingPanel, origen: Vec2): TrazoPlancha[] {
-  const px = origen.x + placed.x;
-  const py = origen.y + placed.y;
+export function trazosDePieza(placed: PlacedNestingPanel, origen: OrigenDePlancha): TrazoPlancha[] {
+  const lugar = (p: Vec2) => enElLienzo(origen, { x: placed.x + p.x, y: placed.y + p.y });
   const rot = <E extends AristaPieza>(es: E[]) =>
     placed.rotated ? rotateEdges(es, placed.panel.widthM) : es;
   const mover = (e: AristaPieza, esMarca: boolean): TrazoPlancha => ({
-    a: { x: px + e.a.x, y: py + e.a.y },
-    b: { x: px + e.b.x, y: py + e.b.y },
+    a: lugar(e.a),
+    b: lugar(e.b),
     arista: e,
     esMarca,
   });
@@ -197,12 +198,12 @@ export function tramosDeErrores(
       const g = placed.panel.groupId;
       const deLaPieza = g != null ? errores.get(g) : porEtiqueta.get(placed.panel.id);
       if (!deLaPieza) continue;
-      const ubicacion = { x: o.x + placed.x, y: o.y + placed.y, rotated: placed.rotated };
+      const lugar = (p: Vec2) => enElLienzo(o, aPlancha(p, placed, placed.panel.widthM));
       for (const error of deLaPieza) {
         for (const t of error.tramos) {
           out.push({
-            a: aPlancha(t.a, ubicacion, placed.panel.widthM),
-            b: aPlancha(t.b, ubicacion, placed.panel.widthM),
+            a: lugar(t.a),
+            b: lugar(t.b),
             error,
           });
         }
@@ -242,11 +243,11 @@ export interface BordeEnLienzo {
 }
 
 /** Los bordes de una pieza ubicada, en metros del lienzo. */
-export function bordesDePieza(placed: PlacedNestingPanel, origen: Vec2): BordeEnLienzo[] {
-  const ubic = { x: origen.x + placed.x, y: origen.y + placed.y, rotated: placed.rotated };
+export function bordesDePieza(placed: PlacedNestingPanel, origen: OrigenDePlancha): BordeEnLienzo[] {
+  const lugar = (p: Vec2) => enElLienzo(origen, aPlancha(p, placed, placed.panel.widthM));
   return (placed.panel.bordes ?? []).map((borde, indice) => ({
-    a: aPlancha(borde.a, ubic, placed.panel.widthM),
-    b: aPlancha(borde.b, ubic, placed.panel.widthM),
+    a: lugar(borde.a),
+    b: lugar(borde.b),
     panelId: placed.panel.id,
     groupId: placed.panel.groupId ?? null,
     indice,
@@ -302,9 +303,9 @@ export function tramosResaltados(
       const g = placed.panel.groupId;
       const tramos = g != null ? porGrupo.get(g) : undefined;
       if (!tramos) continue;
-      const ubic = { x: origen.x + placed.x, y: origen.y + placed.y, rotated: placed.rotated };
+      const lugar = (p: Vec2) => enElLienzo(origen, aPlancha(p, placed, placed.panel.widthM));
       for (const t of tramos) {
-        out.push({ a: aPlancha(t.a, ubic, placed.panel.widthM), b: aPlancha(t.b, ubic, placed.panel.widthM) });
+        out.push({ a: lugar(t.a), b: lugar(t.b) });
       }
     }
   });
@@ -603,7 +604,9 @@ export function cajaDePieza(
     );
     if (!pl) continue;
     const o = layout.origen(si);
-    return { minX: o.x + pl.x, minY: o.y + pl.y, maxX: o.x + pl.x + pl.effectiveW, maxY: o.y + pl.y + pl.effectiveH };
+    const a = enElLienzo(o, pl);
+    const b = enElLienzo(o, { x: pl.x + pl.effectiveW, y: pl.y + pl.effectiveH });
+    return { minX: a.x, minY: Math.min(a.y, b.y), maxX: b.x, maxY: Math.max(a.y, b.y) };
   }
   return null;
 }

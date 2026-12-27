@@ -183,8 +183,10 @@ describe("§6.12 errores del instructivo sobre la plancha", () => {
         for (const q of [t.a, t.b]) {
           expect(q.x).toBeGreaterThanOrEqual(o.x + placed.x - 1e-4);
           expect(q.x).toBeLessThanOrEqual(o.x + placed.x + placed.effectiveW + 1e-4);
-          expect(q.y).toBeGreaterThanOrEqual(o.y + placed.y - 1e-4);
-          expect(q.y).toBeLessThanOrEqual(o.y + placed.y + placed.effectiveH + 1e-4);
+          // La plancha se mide de abajo para arriba, como en el DXF (27/12).
+          const abajo = o.y + r.config.heightM - placed.y;
+          expect(q.y).toBeLessThanOrEqual(abajo + 1e-4);
+          expect(q.y).toBeGreaterThanOrEqual(abajo - placed.effectiveH - 1e-4);
         }
         // Y tocarlo lo encuentra.
         const medio = { x: (t.a.x + t.b.x) / 2, y: (t.a.y + t.b.y) / 2 };

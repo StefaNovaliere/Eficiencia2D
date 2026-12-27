@@ -36,6 +36,7 @@ import {
   type TramoDeError,
 } from "@/core/plancha-edicion";
 import {
+  enElLienzo,
   aMetros,
   cajaEnPantalla,
   centrarEn,
@@ -647,10 +648,14 @@ export default function VisorPlanchas({
       ctx.fillText(texto, sx, sy - Math.max(3, lugar * 0.2));
 
       for (const placed of sheets[si].panels) {
-        const px = o.x + placed.x;
-        const py = o.y + placed.y;
         const pw = placed.effectiveW;
         const ph = placed.effectiveH;
+        // Esquina de arriba a la izquierda, y cualquier punto de la plancha, ya en el lienzo.
+        const { x: px, y: py } = enElLienzo(o, { x: placed.x, y: placed.y + ph });
+        const en = (p: { x: number; y: number }) => {
+          const q = enElLienzo(o, p);
+          return [toX(q.x), toY(q.y)] as const;
+        };
         const isMark = placed.panel.isMark === true;
         const trazos = trazosDePieza(placed, o);
         const relleno = tapete ? rellenoDe(placed) : null;
@@ -659,7 +664,7 @@ export default function VisorPlanchas({
         if (contornos) {
           ctx.beginPath();
           for (const c of contornos) {
-            c.forEach((p, i) => (i === 0 ? ctx.moveTo(toX(o.x + p.x), toY(o.y + p.y)) : ctx.lineTo(toX(o.x + p.x), toY(o.y + p.y))));
+            c.forEach((p, i) => (i === 0 ? ctx.moveTo(...en(p)) : ctx.lineTo(...en(p))));
             ctx.closePath();
           }
           ctx.fill("evenodd");
@@ -714,7 +719,7 @@ export default function VisorPlanchas({
         ctx.fillStyle = tapete ? tapete.linea : editada ? COLOR_EDICION : rot.color;
         const nombre = editada ? `${placed.panel.id}*` : placed.panel.id;
         if (ctx.measureText(nombre).width <= pw * scale * 0.9 && fsP <= ph * scale * 0.9) {
-          if (relleno) ctx.fillText(nombre, toX(o.x + relleno.nombre.x), toY(o.y + relleno.nombre.y));
+          if (relleno) ctx.fillText(nombre, ...en(relleno.nombre));
           else ctx.fillText(nombre, toX(px + pw / 2), toY(py + ph / 2));
         }
       }

@@ -16,8 +16,7 @@ import {
   elementosEnRecuadro,
   layoutPlanchas,
   medidaDeElemento,
-  segmentoTocaCaja,
-} from "@/core/plancha-edicion";
+  segmentoTocaCaja, cajaDePieza, trazosDePieza } from "@/core/plancha-edicion";
 import {
   cajaEnPantalla,
   cajasDePlanchas,
@@ -270,7 +269,8 @@ describe("selección de varias líneas", () => {
   it("un recuadro elige todo lo que toca", () => {
     const o = layout.origen(0);
     // Sólo las dos primeras aberturas de A20 (y no su contorno).
-    const caja = { minX: o.x + 0.02 + 0.05, minY: o.y + 0.02 + 0.11, maxX: o.x + 0.02 + 0.15, maxY: o.y + 0.02 + 0.13 };
+    const abajo = o.y + r.config.heightM;
+    const caja = { minX: o.x + 0.02 + 0.05, minY: abajo - 0.02 - 0.13, maxX: o.x + 0.02 + 0.15, maxY: abajo - 0.02 - 0.11 };
     const els = elementosEnRecuadro(r.sheets, layout, caja);
     expect(els.map((e) => e.elemento).sort()).toEqual(["abertura@0,0", "abertura@1,0"]);
     expect(segmentoTocaCaja({ x: -1, y: 0.5 }, { x: 2, y: 0.5 }, { minX: 0, minY: 0, maxX: 1, maxY: 1 })).toBe(true);
@@ -419,5 +419,27 @@ describe("pantalla: la lista de cambios y la ficha única", () => {
     expect(screen.queryByRole("note")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Qué es cada cosa" }));
     expect(screen.getByRole("note")).toBeTruthy();
+  });
+});
+
+describe("la pantalla muestra la plancha como sale en el DXF y en el PDF (27/12)", () => {
+  it("lo que está abajo en la plancha se dibuja abajo, y nada queda espejado", () => {
+    const r = resultado([pieza("A20", 20, 3), pieza("A21", 21, 2)]);
+    const layout = layoutPlanchas(1, r.config, { w: 800, h: 600 });
+    const [abajo, arriba] = r.sheets[0].panels; // y = 0,02 y y = 0,34 en la plancha
+    const cAbajo = cajaDePieza(r.sheets, layout, { pieza: abajo.panel.id })!;
+    const cArriba = cajaDePieza(r.sheets, layout, { pieza: arriba.panel.id })!;
+    // En la pantalla la "y" crece para abajo.
+    expect(cArriba.maxY).toBeLessThan(cAbajo.minY);
+    // Cada trazo: misma x que en la plancha, y contada desde el borde de abajo.
+    const o = layout.origen(0);
+    trazosDePieza(abajo, o).forEach((t, i) => {
+      const e = abajo.panel.edges[i];
+      if (!e) return;
+      expect(t.a.x - o.x).toBeCloseTo(abajo.x + e.a.x, 9);
+      expect(o.y + r.config.heightM - t.a.y).toBeCloseTo(abajo.y + e.a.y, 9);
+      expect(t.a.y).toBeLessThanOrEqual(cAbajo.maxY + 1e-9);
+      expect(t.a.y).toBeGreaterThanOrEqual(cAbajo.minY - 1e-9);
+    });
   });
 });

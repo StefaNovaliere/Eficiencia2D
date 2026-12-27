@@ -35,7 +35,7 @@ export interface Grilla {
   cols: number;
   rows: number;
   /** Esquina superior izquierda de la plancha `i` (metros del lienzo). */
-  origen: (i: number) => Vec2;
+  origen: (i: number) => OrigenDePlancha;
   /** Alto reservado arriba de cada plancha para su rótulo (metros). */
   rotuloM: number;
   /** Todo el dibujo, rótulos incluidos. */
@@ -79,6 +79,19 @@ export function columnasParaEncuadrar(
   return mejor;
 }
 
+/** Dónde empieza una plancha en el lienzo. `alto`: el suyo, para dibujar adentro de abajo para arriba. */
+export interface OrigenDePlancha extends Vec2 {
+  alto?: number;
+}
+
+/**
+ * Un punto de la plancha, al lienzo. La plancha se mide para arriba (como el DXF) y el lienzo para
+ * abajo: sin darla vuelta, la pantalla mostraba el dibujo espejado respecto de lo que se corta (27/12).
+ */
+export function enElLienzo(o: OrigenDePlancha, p: Vec2): Vec2 {
+  return { x: o.x + p.x, y: o.alto == null ? o.y + p.y : o.y + o.alto - p.y };
+}
+
 /**
  * Las planchas en una grilla ordenada: Plancha 1, 2, 3… de izquierda a derecha
  * y de arriba abajo, con lugar arriba de cada una para su rótulo.
@@ -95,9 +108,10 @@ export function grillaDePlanchas(
   const gx = W * SEPARACION;
   const gy = H * SEPARACION;
   const rotuloM = H * ROTULO;
-  const origen = (i: number): Vec2 => ({
+  const origen = (i: number): OrigenDePlancha => ({
     x: (i % c) * (W + gx),
     y: Math.floor(i / c) * (H + rotuloM + gy) + rotuloM,
+    alto: H,
   });
   const cajaDePlancha = (i: number): Caja => {
     const o = origen(i);

@@ -19,14 +19,14 @@ export default function MiniPlanchas({ nesting }: { nesting: NestingPreviewData 
       todas.slice(0, MAXIMO).map((s) =>
         s.panels
           .map((p) => {
-            const contornos = contornosDePieza(trazosDePieza(p, { x: 0, y: 0 }), p.panel.isMark === true);
+            const contornos = contornosDePieza(trazosDePieza(p, { x: 0, y: 0, alto: h }), p.panel.isMark === true);
             return contornos
               ? contornos.map((k) => `M${k.map((q) => `${(q.x * 1000).toFixed(1)} ${(q.y * 1000).toFixed(1)}`).join("L")}Z`).join("")
-              : `M${p.x * 1000} ${p.y * 1000}h${p.effectiveW * 1000}v${p.effectiveH * 1000}h${-p.effectiveW * 1000}Z`;
+              : `M${p.x * 1000} ${(h - p.y - p.effectiveH) * 1000}h${p.effectiveW * 1000}v${p.effectiveH * 1000}h${-p.effectiveW * 1000}Z`;
           })
           .join(""),
       ),
-    [todas],
+    [todas, h],
   );
   if (todas.length === 0) return null;
   return (
