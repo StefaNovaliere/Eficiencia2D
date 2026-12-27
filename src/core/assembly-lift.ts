@@ -15,6 +15,7 @@
 // ============================================================================
 
 import * as THREE from "three";
+import { difference } from "polyclip-ts";
 import type { Face3D, Vec2, Vec3 } from "./types";
 import type { Placement, PlateJoint } from "./pipeline";
 import type { FinalPiece } from "./final-pieces";
@@ -62,10 +63,20 @@ export function edgesToRings(edges: Edge[]): { outer: Ring[]; holes: Ring[] } {
   return { outer, holes };
 }
 
+/**
+ * Donde dos anillos comparten un vértice (una ranura de encastre apoyada en el
+ * borde de una columna) hay más de una arista para seguir. Los contornos vienen
+ * escritos en orden, un anillo atrás del otro: se sigue por la próxima de la
+ * lista y sólo si ésa no engancha se busca otra.
+ *
+ * Una ranura puede llegar abierta, cuando el lado que falta ya es una línea del
+ * contorno. Por eso, si no cierra para adelante, se estira también para atrás:
+ * lo que queda por cerrar es ese lado recto y no una diagonal.
+ */
 function chainRings(edges: Edge[]): Ring[] {
   if (edges.length === 0) return [];
 
-  // Adyacencia por punto: cada punto → lista de índices de aristas no usadas.
+  // Adyacencia por punto: cada punto → lista de índices de aristas.
   const byPoint = new Map<string, number[]>();
   for (let i = 0; i < edges.length; i++) {
     for (const p of [edges[i].a, edges[i].b]) {
@@ -76,29 +87,36 @@ function chainRings(edges: Edge[]): Ring[] {
     }
   }
 
-  const used = new Array(edges.length).fill(false);
-  const rings: Ring[] = [];
+  const used = new Array<boolean>(edges.length).fill(false);
+  const siguiente = (desde: Vec2, preferida: number): number => {
+    const candidatas = byPoint.get(key(desde)) ?? [];
+    if (!used[preferida] && candidatas.includes(preferida)) return preferida;
+    return candidatas.find((i) => !used[i]) ?? -1;
+  };
+  const otraPunta = (i: number, p: Vec2): Vec2 => (pointsEqual(edges[i].a, p) ? edges[i].b : edges[i].a);
 
+  const rings: Ring[] = [];
   for (let start = 0; start < edges.length; start++) {
     if (used[start]) continue;
     used[start] = true;
     const ring: Ring = [edges[start].a, edges[start].b];
-    let current = edges[start].b;
+    let cerrado = false;
 
-    // Caminar de arista en arista hasta cerrar el loop o agotar vecinos.
-    for (let guard = 0; guard < edges.length; guard++) {
-      const candidates = byPoint.get(key(current)) ?? [];
-      let nextIdx = -1;
-      for (const ci of candidates) {
-        if (!used[ci]) { nextIdx = ci; break; }
+    for (const adelante of [true, false]) {
+      let ultima = start;
+      while (!cerrado) {
+        const punta = adelante ? ring[ring.length - 1] : ring[0];
+        const i = siguiente(punta, adelante ? ultima + 1 : ultima - 1);
+        if (i === -1) break;
+        used[i] = true;
+        ultima = i;
+        const p = otraPunta(i, punta);
+        if (pointsEqual(p, adelante ? ring[0] : ring[ring.length - 1])) cerrado = true;
+        else if (!pointsEqual(p, punta)) {
+          if (adelante) ring.push(p);
+          else ring.unshift(p);
+        }
       }
-      if (nextIdx === -1) break;
-      used[nextIdx] = true;
-      const e = edges[nextIdx];
-      const next = pointsEqual(e.a, current) ? e.b : e.a;
-      if (pointsEqual(next, ring[0])) break; // cerró
-      ring.push(next);
-      current = next;
     }
 
     if (ring.length >= 3) rings.push(ring);
@@ -149,14 +167,8 @@ export function liftPiece(
   }
 
   const positions: number[] = [];
-  for (const ring of outerRings) {
-    // Cada contorno exterior lleva sólo los huecos que caen dentro (si no,
-    // un hueco de otra pieza “rellena” mal al triangular).
-    let holesForRing = holeRings.filter((h) => ringContainsRing(ring, h));
-    if (holesForRing.length === 0 && outerRings.length === 1) {
-      holesForRing = holeRings;
-    }
-    triangulateRingWithHoles(ring, holesForRing, placement, positions);
+  for (const { contorno, huecos } of materialDeLosAnillos(outerRings, holeRings)) {
+    triangulateRingWithHoles(contorno, huecos, placement, positions);
   }
 
   const openings: number[] = [];
@@ -167,18 +179,91 @@ export function liftPiece(
   return { positions, openings, hasHoles: holeRings.length > 0 };
 }
 
-/** ¿El anillo `inner` está (aprox.) dentro del `outer`? Centroide + winding simple. */
-function ringContainsRing(outer: Ring, inner: Ring): boolean {
-  if (outer.length < 3 || inner.length < 3) return false;
-  let cx = 0;
-  let cy = 0;
-  for (const p of inner) {
-    cx += p.x;
-    cy += p.y;
+/** Una región de material: su borde y los huecos que tiene adentro. */
+export interface Region {
+  contorno: Ring;
+  huecos: Ring[];
+}
+
+// Menos que esto (m) no es una distancia: es redondeo. El contorno viene en
+// metros de edificio, con cinco decimales.
+const MISMO_LUGAR_M = 1e-5;
+// Una astilla de 1 cm² de edificio que deja la cuenta no es material.
+const ASTILLA_M2 = 1e-4;
+
+/**
+ * El material de una pieza a partir de sus líneas de corte.
+ *
+ * El servidor manda las ranuras de encastre como líneas de corte comunes, sin
+ * decir cuáles son. Se reconocen porque pisan a otra parte más grande; las
+ * partes sueltas de una misma pieza se tocan a lo sumo en el borde.
+ *
+ * Una ranura no siempre está bien adentro: la de una pared que encastra en el
+ * borde de una columna toca al contorno, se sale unos centímetros o llega
+ * repetida, una por cada pared. La triangulación no admite huecos así y los
+ * rellena mal: tapaba los espacios entre las columnas con un panel macizo. En
+ * esos casos primero se resta la ranura del material y se triangula el resto.
+ */
+export function materialDeLosAnillos(corte: Ring[], huecos: Ring[]): Region[] {
+  const partes: { contorno: Ring; huecos: Ring[] }[] = [];
+  for (const ring of [...corte].sort((a, b) => ringArea(b) - ringArea(a))) {
+    const pisadas = partes.filter((p) => sePisan(ring, p.contorno));
+    if (pisadas.length === 0) partes.push({ contorno: ring, huecos: [] });
+    else for (const p of pisadas) p.huecos.push(ring);
   }
-  cx /= inner.length;
-  cy /= inner.length;
-  return pointInRing(cx, cy, outer);
+  for (const h of huecos) {
+    for (const p of partes) if (partes.length === 1 || sePisan(h, p.contorno)) p.huecos.push(h);
+  }
+  return partes.flatMap(({ contorno, huecos: hs }) => {
+    const sueltos = hs.every((h, i) => !seTocan(h, contorno) && hs.slice(0, i).every((o) => !seTocan(h, o)));
+    return sueltos ? [{ contorno, huecos: hs }] : restar(contorno, hs);
+  });
+}
+
+type Plano = [number, number][];
+
+function restar(contorno: Ring, huecos: Ring[]): Region[] {
+  const redondeado = (v: number) => Math.round(v / MISMO_LUGAR_M) * MISMO_LUGAR_M;
+  const plano = (r: Ring): Plano => r.map((p) => [redondeado(p.x), redondeado(p.y)]);
+  const anillo = (r: Plano): Ring => r.slice(0, -1).map(([x, y]) => ({ x, y }));
+  try {
+    const resto = difference([plano(contorno)], ...huecos.map((h) => [plano(h)])) as Plano[][];
+    return resto
+      .map(([borde, ...hs]) => ({ contorno: anillo(borde), huecos: hs.map(anillo) }))
+      .filter((r) => ringArea(r.contorno) > ASTILLA_M2);
+  } catch {
+    // Sin poder restar, mejor que falte ver una ranura y no que sobre material.
+    return [{ contorno, huecos: huecos.filter((h, i) => !seTocan(h, contorno) && huecos.slice(0, i).every((o) => !seTocan(h, o))) }];
+  }
+}
+
+/** ¿`chico` ocupa parte de lo que ocupa `grande`? Tocarse en el borde no cuenta. */
+function sePisan(chico: Ring, grande: Ring): boolean {
+  return trianguladoSeguro(chico, []).some(([a, b, c]) =>
+    pointInRing((chico[a].x + chico[b].x + chico[c].x) / 3, (chico[a].y + chico[b].y + chico[c].y) / 3, grande));
+}
+
+/** ¿Los bordes de dos anillos se tocan o se cruzan en algún lado? */
+function seTocan(r: Ring, s: Ring): boolean {
+  const caja = (q: Ring) => {
+    const xs = q.map((p) => p.x), ys = q.map((p) => p.y);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+  const [ax, ay, bx, by] = caja(r), [cx, cy, dx, dy] = caja(s), t = MISMO_LUGAR_M;
+  if (ax > dx + t || cx > bx + t || ay > dy + t || cy > by + t) return false;
+  return r.some((a, i) => s.some((c, j) => segmentosSeTocan(a, r[(i + 1) % r.length], c, s[(j + 1) % s.length])));
+}
+
+function segmentosSeTocan(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+  const lado = (p: Vec2, q: Vec2, w: Vec2) => (q.x - p.x) * (w.y - p.y) - (q.y - p.y) * (w.x - p.x);
+  if (lado(a, b, c) * lado(a, b, d) < 0 && lado(c, d, a) * lado(c, d, b) < 0) return true;
+  return [[a, c, d], [b, c, d], [c, a, b], [d, a, b]].some(([p, q, w]) => distanciaASegmento(p, q, w) < MISMO_LUGAR_M);
+}
+
+function distanciaASegmento(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
 
 function pointInRing(x: number, y: number, ring: Ring): boolean {
@@ -233,26 +318,26 @@ function liftUV(u: number, v: number, placement: PieceFrame): THREE.Vector3 {
   );
 }
 
+function trianguladoSeguro(outer: Ring, holes: Ring[]): number[][] {
+  const plano = (r: Ring) => r.map((p) => new THREE.Vector2(p.x, p.y));
+  try {
+    return THREE.ShapeUtils.triangulateShape(plano(outer), holes.map(plano));
+  } catch {
+    return [];
+  }
+}
+
 function triangulateRingWithHoles(
   outer: Ring,
   holes: Ring[],
   placement: PieceFrame,
   out: number[],
 ): void {
-  const outer2D = outer.map((p) => new THREE.Vector2(p.x, p.y));
-  const holes2D = holes.map((h) => h.map((p) => new THREE.Vector2(p.x, p.y)));
-
   // Vértices combinados (exterior + huecos) en el mismo orden que usa earcut.
   const combined: Vec2[] = [...outer, ...holes.flat()];
   const lifted = combined.map((p) => liftUV(p.x, p.y, placement));
 
-  let tris: number[][];
-  try {
-    tris = THREE.ShapeUtils.triangulateShape(outer2D, holes2D);
-  } catch {
-    tris = [];
-  }
-
+  const tris = trianguladoSeguro(outer, holes);
   if (tris.length === 0) {
     // Fallback fan sobre el exterior (mejor algo que nada).
     const liftedOuter = outer.map((p) => liftUV(p.x, p.y, placement));
@@ -293,7 +378,7 @@ function ringArea(ring: Ring): number {
  * Las aristas de encastre (`joint`) cuentan como contorno de corte: son material
  * cortado, y dejarlas afuera abriría el anillo exterior en cada muesca y la
  * pieza no se podría triangular. Si una ranura queda cerrada por dentro del
- * contorno, se trata como hueco para no rellenarla.
+ * contorno, se trata como hueco para no rellenarla (`materialDeLosAnillos`).
  */
 export function liftFinalPiece(piece: FinalPiece): LiftedPieceGeometry {
   return liftOutline(
@@ -323,24 +408,9 @@ export function liftOutline(
     return { positions: [], openings: [], hasHoles: false };
   }
 
-  // Con varios anillos de corte, el de mayor área es el contorno y los que
-  // caen adentro son ranuras cerradas (encastres interiores), no islas macizas.
-  const sorted = [...outer].sort((a, b) => ringArea(b) - ringArea(a));
-  const outerRings: Ring[] = [];
-  const holeRings: Ring[] = [...holes];
-  for (const ring of sorted) {
-    const contenedor = outerRings.find((o) => ringContainsRing(o, ring));
-    if (contenedor) holeRings.push(ring);
-    else outerRings.push(ring);
-  }
-
   const positions: number[] = [];
-  for (const ring of outerRings) {
-    let holesForRing = holeRings.filter((h) => ringContainsRing(ring, h));
-    if (holesForRing.length === 0 && outerRings.length === 1) {
-      holesForRing = holeRings;
-    }
-    triangulateRingWithHoles(ring, holesForRing, frame, positions);
+  for (const { contorno, huecos } of materialDeLosAnillos(outer, holes)) {
+    triangulateRingWithHoles(contorno, huecos, frame, positions);
   }
 
   const openings: number[] = [];
