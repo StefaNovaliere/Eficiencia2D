@@ -1,6 +1,7 @@
 "use client";
 
 import { decisionesPorPar } from "@/core/decisiones-por-par";
+import { faltaElTamano } from "@/core/medidas-modelo";
 import { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useProjectContext, type PdfPageMode } from "@/context/ProjectContext";
@@ -117,9 +118,10 @@ export default function NestingPage() {
   );
 
   useEffect(() => {
-    if (!isLoadingSession && !nestingData) {
-      router.replace(phase1Result ? "/review" : "/home");
-    }
+    if (isLoadingSession) return;
+    // Sin saber cuánto mide el edificio no se sigue: se contesta en Subir.
+    if (faltaElTamano(phase1Result)) router.replace("/home");
+    else if (!nestingData) router.replace(phase1Result ? "/review" : "/home");
   }, [isLoadingSession, nestingData, phase1Result, router]);
 
   // A9: el aviso final ya mostró lo pendiente. La descarga arranca sola

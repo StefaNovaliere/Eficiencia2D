@@ -63,9 +63,24 @@ export function textoUnidad(p: Pick<Phase1Result, "unidad" | "warnings"> | null 
   return nombre ? `en ${nombre}` : NOMBRE_UNIDAD[unidadDetectada(p?.warnings)];
 }
 
+/**
+ * ¿Falta que la persona diga cuánto mide el edificio? Se pregunta siempre, también si el
+ * backend está seguro, y sin respuesta no se revisa ni se corta. Con un backend anterior
+ * al §7.17 (sin `unidad`) no hay qué preguntar.
+ */
+export function faltaElTamano(p: Pick<Phase1Result, "unidad"> | null | undefined): boolean {
+  const u = p?.unidad;
+  return Boolean(u && !u.elegida && (u.dudosa || u.opciones.length > 0));
+}
+
 /** "16 m": el lado más largo del edificio, para elegir. */
 export function textoLargo(m: number): string {
   return `${num(m, m < 10 ? 1 : 0)} m`;
+}
+
+/** "8,1 m": el alto, siempre con un decimal, que es lo que distingue uno de dos pisos. */
+export function textoAlto(m: number): string {
+  return `${num(m, m < 100 ? 1 : 0)} m`;
 }
 
 export const NOMBRE_UNIDAD: Record<UnidadDetectada, string> = {

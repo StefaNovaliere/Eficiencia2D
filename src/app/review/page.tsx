@@ -1,6 +1,7 @@
 "use client";
 
 import { EsperaAgotadaError } from "@/services/api-base";
+import { faltaElTamano } from "@/core/medidas-modelo";
 import { usePreguntaDelEje } from "@/core/use-pregunta-del-eje";
 import { PLACA_POR_DEFECTO } from "@/core/placa";
 import { decisionesPorPar } from "@/core/decisiones-por-par";
@@ -172,7 +173,8 @@ function ReviewPageContent() {
   );
 
   useEffect(() => {
-    if (!isLoadingSession && !phase1Result) {
+    // Sin saber cuánto mide el edificio no se sigue: se contesta en Subir.
+    if (!isLoadingSession && (!phase1Result || faltaElTamano(phase1Result))) {
       router.replace("/home");
     }
   }, [isLoadingSession, phase1Result, router]);

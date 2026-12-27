@@ -14,6 +14,7 @@ import { parseBordesDePlancha, type EdicionDeBorde } from "@/core/ediciones-bord
 export { edicionesParaApi } from "@/core/ediciones-borde";
 import type {
   Phase1Result,
+  UnidadDelArchivo,
   NestingPreviewData,
   InstructivoData,
   ClassificationOverride,
@@ -691,6 +692,20 @@ export async function elegirUnidad(
   payload: { file_id: string; original_filename: string; unidad: string },
   token?: string | null,
 ): Promise<UploadResponse> {
+  return normalizeUploadResponse(await pedirUnidad(payload, token));
+}
+
+/** La persona dijo que mide lo que ya se había leído: queda anotado y no se vuelve a bajar el modelo. */
+export async function confirmarUnidad(
+  payload: { file_id: string; original_filename: string; unidad: string },
+  token?: string | null,
+): Promise<UnidadDelArchivo | null> {
+  const r = await pedirUnidad({ ...payload, sin_geometria_si_es_igual: true }, token);
+  const unidad = r.unidad ?? (r.topology as Record<string, unknown> | undefined)?.unidad;
+  return unidad ? (toCamelCase(unidad) as UnidadDelArchivo) : null;
+}
+
+async function pedirUnidad(payload: Record<string, unknown>, token?: string | null): Promise<Record<string, unknown>> {
   const res = await apiFetch(
     "/api/unidad",
     {
@@ -703,7 +718,7 @@ export async function elegirUnidad(
   if (!res.ok) {
     await parseApiError(res, `No se pudo cambiar la medida: ${res.statusText}`);
   }
-  return normalizeUploadResponse(await res.json());
+  return res.json();
 }
 
 /**

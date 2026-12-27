@@ -9,7 +9,7 @@ import { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { useUIStore } from "@/stores/uiStore";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileBox, RotateCcw, Trash2, Upload } from "lucide-react";
-import { elegirUnidad, RevisarArchivoError, uploadModelFile, uploadDemoObj, recomputeTopology, resolveOriginalFilename, overridesToRecord, type SplitOperation } from "@/services/api";
+import { confirmarUnidad, elegirUnidad, RevisarArchivoError, uploadModelFile, uploadDemoObj, recomputeTopology, resolveOriginalFilename, overridesToRecord, type SplitOperation } from "@/services/api";
 import DemoButton from "./DemoButton";
 import { CASA, EDIFICIO, type Ejemplo } from "@/core/ejemplos";
 import SavedProjectsPicker from "./SavedProjectsPicker";
@@ -31,6 +31,7 @@ import {
   programaParaArchivo,
 } from "@/core/programa-origen";
 import {
+  faltaElTamano,
   medidaSospechosa,
   medidasDelEdificio,
   textoMedidasEdificio,
@@ -264,8 +265,9 @@ export default function UploadForm() {
   const unidadDelModelo = phase1Result?.unidad ?? null;
   const [cambiandoTamano, setCambiandoTamano] = useState(false);
   const medidaRara = Boolean(medidas && medidaSospechosa(medidas, unidad) && !unidadDelModelo?.elegida);
-  const puedeCambiarTamano = Boolean(unidadDelModelo && unidadDelModelo.opciones.length > 1);
-  const preguntarTamano = puedeCambiarTamano && (unidadDelModelo!.dudosa || medidaRara || cambiandoTamano);
+  const faltaTamano = hasActiveProject && faltaElTamano(phase1Result);
+  const puedeCambiarTamano = Boolean(unidadDelModelo && unidadDelModelo.opciones.length > 0);
+  const preguntarTamano = puedeCambiarTamano && (faltaTamano || cambiandoTamano);
 
   /** La persona dijo cuánto mide: el backend vuelve a leer el archivo ya subido y se sigue a la revisión. */
   const handleElegirUnidad = async (elegida: string) => {
@@ -276,10 +278,17 @@ export default function UploadForm() {
     setIsParsing(true);
     setEspera({ desde: Date.now(), etapa: "procesando" });
     try {
-      const res = await elegirUnidad(
-        { file_id: fileId, original_filename: resolveOriginalFilename(nombre, phase1Result.stem), unidad: elegida },
-        token,
-      );
+      const pedido = { file_id: fileId, original_filename: resolveOriginalFilename(nombre, phase1Result.stem), unidad: elegida };
+      if (elegida === unidadDelModelo?.unidad) {
+        // Es como ya se había leído: vale todo lo corregido.
+        const unidad = await confirmarUnidad(pedido, token);
+        setPhase1Result({ ...phase1Result, unidad });
+        setCambiandoTamano(false);
+        setEspera((e) => (e ? { ...e, etapa: "abriendo" } : e));
+        router.push(nestingData ? "/nesting" : "/review");
+        return;
+      }
+      const res = await elegirUnidad(pedido, token);
       // Lo corregido sobre el tamaño anterior no vale para éste.
       resetProject();
       setFile(file);
@@ -315,6 +324,14 @@ export default function UploadForm() {
       registrarDeteccion(detectarEnEncabezado(textContent.slice(0, BYTES_DEL_ENCABEZADO)));
 
       const backendRes = await uploadDemoObj(textContent, ejemplo.nombre, token);
+      // El ejemplo es nuestro: la persona no tiene cómo saber cuánto mide, y nosotros sí.
+      const leida = backendRes.topology.unidad?.unidad;
+      if (leida) {
+        backendRes.topology.unidad = await confirmarUnidad(
+          { file_id: backendRes.file_id, original_filename: ejemplo.nombre, unidad: leida },
+          token,
+        );
+      }
 
       setScale(ejemplo.escala);
       setPlacaMm(PLACA_POR_DEFECTO);
@@ -363,10 +380,10 @@ export default function UploadForm() {
       setPhase1Result(backendRes.topology);
       setPreviewObj(backendRes.preview_obj);
 
-      // E2: si la medida da absurda (otra unidad), no se sigue de largo: queda la
-      // tarjeta del modelo cargado con el aviso, y el usuario decide.
+      // Siempre se pregunta cuánto mide (27/12): queda la tarjeta del modelo cargado, con la
+      // pregunta. Con un backend anterior, sólo si la medida da absurda (E2).
       const m = medidasDelEdificio(backendRes.topology.faces, backendRes.topology.appliedAxis);
-      if (backendRes.topology.unidad?.dudosa || (m && medidaSospechosa(m, unidadDetectada(backendRes.topology.warnings)))) {
+      if (faltaElTamano(backendRes.topology) || (m && medidaSospechosa(m, unidadDetectada(backendRes.topology.warnings)))) {
         setIsParsing(false);
         setEspera(null);
         return;
@@ -446,7 +463,7 @@ export default function UploadForm() {
         }
 
         // Se guardó sin contestar cuánto mide: se pregunta acá, con el modelo ya cargado.
-        if (backendRes.topology.unidad?.dudosa) return;
+        if (faltaElTamano(backendRes.topology)) return;
         router.push("/review");
       } catch (err: unknown) {
         setError(
@@ -489,7 +506,7 @@ export default function UploadForm() {
       : {
           nextLabel: avisosDelArchivo && !hasActiveProject ? "Seguir con este archivo" : "Continuar",
           onNext: hasActiveProject ? handleContinueProject : () => void handleSubmit(avisosDelArchivo != null),
-          canNext: hasActiveProject ? !unidadDelModelo?.dudosa : !!file && !isParsing,
+          canNext: hasActiveProject ? !faltaTamano : !!file && !isParsing,
           ...(hasActiveProject ? {} : { secondaryLabel: "Probar con un ejemplo", onSecondary: () => void handleLoadDemo(EDIFICIO) }),
         },
   );
@@ -543,7 +560,7 @@ export default function UploadForm() {
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-base-content">Tu modelo ya está cargado</p>
                 <p className="text-sm text-base-content/70 truncate" title={displayName}>{displayName}</p>
-                {medidas && !unidadDelModelo?.dudosa && (
+                {medidas && !faltaTamano && (
                   <p className="text-xs text-base-content/60 mt-1.5 leading-relaxed">
                     El edificio mide {textoMedidasEdificio(medidas)} (lo leímos {textoUnidad(phase1Result)}
                     {unidadDelArchivo && <span data-testid="unidad-del-archivo">; según tu archivo, {unidadDelArchivo}</span>}).
@@ -567,9 +584,10 @@ export default function UploadForm() {
             {preguntarTamano && (
               <TamanoDelEdificio
                 unidad={unidadDelModelo!}
+                medidas={medidas}
                 ocupado={isParsing}
                 onElegir={(u) => void handleElegirUnidad(u)}
-                onCancelar={cambiandoTamano && !unidadDelModelo!.dudosa ? () => setCambiandoTamano(false) : undefined}
+                onCancelar={cambiandoTamano && !faltaTamano ? () => setCambiandoTamano(false) : undefined}
               />
             )}
             {!nestingData && (

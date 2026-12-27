@@ -15,12 +15,15 @@ vi.mock("@/context/SettingsContext", () => ({
 
 const uploadModelFile = vi.fn();
 const elegirUnidad = vi.fn();
+const confirmarUnidad = vi.fn();
 vi.mock("@/services/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/services/api")>();
   return {
     ...actual,
     uploadModelFile: (...a: unknown[]) => uploadModelFile(...a),
     elegirUnidad: (...a: unknown[]) => elegirUnidad(...a),
+    confirmarUnidad: (...a: unknown[]) => confirmarUnidad(...a),
+    uploadDemoObj: vi.fn(),
   };
 });
 
@@ -28,6 +31,7 @@ type Ctx = Record<string, unknown>;
 let ctx: Ctx;
 vi.mock("@/context/ProjectContext", () => ({ useProjectContext: () => ctx }));
 
+import { uploadDemoObj } from "@/services/api";
 import UploadForm from "@/components/UploadForm";
 import FlowBottomBar from "@/components/shell/FlowBottomBar";
 import { CameraNavigationProvider } from "@/context/CameraNavigationContext";
@@ -124,7 +128,7 @@ describe("Subir: cuánto mide el edificio (contrato §7.17)", () => {
 
   it("si está dudosa, pregunta por el tamaño y no deja seguir sin contestar", () => {
     render(<Harness initial={cargado(UNIDAD)} />);
-    expect(screen.getByTestId("tamano-del-edificio")).toHaveTextContent("¿Cuánto mide tu edificio, en su lado más largo?");
+    expect(screen.getByTestId("tamano-del-edificio")).toHaveTextContent("¿Cuánto mide tu edificio?");
     expect(screen.getByRole("button", { name: /^5,9 m/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^150 m/ })).toBeInTheDocument();
     expect(screen.queryByText("Dejarlo como está")).not.toBeInTheDocument();
@@ -145,8 +149,65 @@ describe("Subir: cuánto mide el edificio (contrato §7.17)", () => {
     expect(push).toHaveBeenCalledWith("/review");
   });
 
-  it("si está clara no molesta, pero se puede cambiar", () => {
+  it("pregunta SIEMPRE, también si el backend está seguro, y no adelanta su respuesta (27/12)", () => {
+    // Una casa en pulgadas se leía en centímetros sin dudar: cada piso daba 1,20 m de alto.
     render(<Harness initial={cargado({ ...UNIDAD, dudosa: false })} />);
+    expect(screen.getByTestId("tamano-del-edificio")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Continuar/ })).toBeDisabled();
+    for (const b of screen.getAllByRole("button", { name: /metros\)|pulgadas\)/ })) expect(b).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText(/El edificio mide/)).not.toBeInTheDocument();
+    // El alto de cada opción sale del modelo (6 m de alto leído en 59 de largo).
+    expect(screen.getByRole("button", { name: /^59 m de largo y 6 m de alto/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^150 m de largo y 15,2 m de alto/ })).toBeInTheDocument();
+  });
+
+  it("con una sola medida posible también pregunta", () => {
+    render(<Harness initial={cargado({ ...UNIDAD, dudosa: false, opciones: [UNIDAD.opciones[1]] })} />);
+    expect(screen.getByTestId("tamano-del-edificio")).toHaveTextContent("¿Ninguna se parece?");
+    expect(screen.getByRole("button", { name: /Continuar/ })).toBeDisabled();
+  });
+
+  it("al subir un archivo no pasa a la revisión sin contestar", async () => {
+    uploadModelFile.mockResolvedValue({
+      file_id: "f1", preview_obj: "", topology: { ...PHASE1, unidad: { ...UNIDAD, dudosa: false } },
+    });
+    render(<Harness initial={{}} />);
+    const f = new File(["v 0 0 0"], "casa.obj", { type: "text/plain" });
+    fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Continuar/ })); });
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("si confirma la que se había leído, no se pierde nada de lo corregido", async () => {
+    const elegida = { ...UNIDAD, dudosa: false, elegida: true };
+    elegirUnidad.mockReset();
+    confirmarUnidad.mockResolvedValueOnce(elegida);
+    render(<Harness initial={cargado({ ...UNIDAD, dudosa: false })} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^59 m/ })); });
+    expect(confirmarUnidad.mock.calls[0][0]).toMatchObject({ file_id: "f1", unidad: "cm" });
+    expect(elegirUnidad).not.toHaveBeenCalled();
+    expect(ctx.resetProject).not.toHaveBeenCalled();
+    expect(ctx.setPhase1Result).toHaveBeenCalledWith({ ...PHASE1, unidad: elegida });
+    expect(push).toHaveBeenCalledWith("/review");
+  });
+
+  it("la casa de ejemplo es nuestra: no se pregunta", async () => {
+    const topology = { ...PHASE1, unidad: { ...UNIDAD, dudosa: false } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: async () => "v 0 0 0" }));
+    vi.mocked(uploadDemoObj).mockResolvedValue({ file_id: "f9", preview_obj: "", topology } as never);
+    confirmarUnidad.mockReset();
+    confirmarUnidad.mockResolvedValueOnce({ ...topology.unidad, elegida: true });
+    const setPhase1Result = vi.fn();
+    render(<Harness initial={{ setPhase1Result }} />);
+    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: /Probar con un ejemplo/ })[0]); });
+    expect(confirmarUnidad.mock.calls[0][0]).toMatchObject({ file_id: "f9", unidad: "cm" });
+    expect(setPhase1Result.mock.calls[0][0].unidad.elegida).toBe(true);
+    expect(push).toHaveBeenCalledWith("/review");
+    vi.unstubAllGlobals();
+  });
+
+  it("después de contestar se puede cambiar", () => {
+    render(<Harness initial={cargado({ ...UNIDAD, dudosa: false, elegida: true })} />);
     expect(screen.queryByTestId("tamano-del-edificio")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Continuar/ })).toBeEnabled();
     fireEvent.click(screen.getByText("¿No mide eso? Cambiar el tamaño"));

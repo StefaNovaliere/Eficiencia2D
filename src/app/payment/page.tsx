@@ -1,6 +1,7 @@
 "use client";
 
 import AvisoPlaca from "@/components/AvisoPlaca";
+import { faltaElTamano } from "@/core/medidas-modelo";
 import { decisionesPorPar } from "@/core/decisiones-por-par";
 import { Suspense, useState, useCallback, useEffect, useRef, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -210,7 +211,8 @@ function PaymentPageContent() {
   const faltaPagar = cobra && !estadoPago?.pagado;
 
   useEffect(() => {
-    if (!isLoadingSession && !phase1Result) {
+    // Sin saber cuánto mide el edificio no se sigue: se contesta en Subir.
+    if (!isLoadingSession && (!phase1Result || faltaElTamano(phase1Result))) {
       router.replace("/home");
     }
   }, [isLoadingSession, phase1Result, router]);
