@@ -79,6 +79,59 @@ describe("revisar el modelo (§7.15, paso 1)", () => {
     expect(onAplicar.mock.calls[0][0].aplicar).toEqual({ overrides: { "7": "wall", "9": "floor" } });
   });
 
+  const EDICION = { grupo: 4, borde: { a: { x: 0, y: 6.1, z: 0 }, b: { x: 16, y: 6.1, z: 0 } }, mover_m: 0.77, escala: 100 };
+  const COMPLETAR = { id: "A4", que: "completar", nombre: null, medida: "recupera 12,3 m²", motivo: "Sigue por encima del techo.", overrides: {}, ediciones_de_borde: [EDICION] };
+
+  it("una pared que salió corta se completa con la medida que puso el motor (27/12)", async () => {
+    const { onAplicar } = abrir(
+      revision({ cambios: [CAMBIOS[0], COMPLETAR], accion: { tipo: "revision_ia", etiqueta: "Aplicar los cambios", aplicar: { overrides: { "7": "wall" }, ediciones_de_borde: [EDICION] } } }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /revise el modelo/ }));
+    await screen.findByText("Completar hasta donde llega tu modelo:", {}, { timeout: 3000 });
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar lo marcado (1)" }));
+    expect(onAplicar.mock.calls[0][0].aplicar).toEqual({ ediciones_de_borde: [EDICION] });
+  });
+
+  it("el instructivo en pocas frases: cada una muestra sus avisos y se dice cuántos quedaron sin nombrar", async () => {
+    abrir(
+      revision({
+        resumen: [
+          { texto: "A dos paredes les falta la parte de arriba.", avisos: ["A3: faltan 19 m²", "A4: faltan 19 m²"], se_resuelven: 2 },
+          { texto: "Hay una puerta suelta.", avisos: ["A7 no tiene ninguna unión"], se_resuelven: 0 },
+        ],
+        sin_resumir: 3,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /revise el modelo/ }));
+    await screen.findByText("A dos paredes les falta la parte de arriba.", {}, { timeout: 3000 });
+    expect(screen.getByText("2 avisos; con todos los cambios de abajo, resuelto")).toBeTruthy();
+    expect(screen.getByText("1 aviso")).toBeTruthy();
+    expect(screen.getByText("A4: faltan 19 m²")).toBeTruthy();
+    expect(screen.getByText(/3 avisos que estas frases no nombran/)).toBeTruthy();
+  });
+
+  it("lo que mejora no se mezcla con lo que queda para los encastres", async () => {
+    abrir(
+      revision({
+        medidas: [
+          { que: "Uniones que no arman", antes: 2, despues: 3 },
+          { que: "Partes del modelo que faltan", antes: 23, despues: 16 },
+        ],
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /revise el modelo/ }));
+    expect((await screen.findByText(/mejora:/, {}, { timeout: 3000 })).textContent).toBe("Con todo esto, según el motor, mejora: partes del modelo que faltan, de 23 a 16.");
+    expect(screen.getByText(/a cambio aumenta/).textContent).toMatch(/uniones que no arman, de 2 a 3\. Eso se resuelve después/);
+  });
+
+  it("con un servidor que no manda frases no aparece el recuadro", async () => {
+    abrir();
+    fireEvent.click(screen.getByRole("button", { name: /revise el modelo/ }));
+    await screen.findAllByRole("checkbox", {}, { timeout: 3000 });
+    expect(screen.queryByText(/en pocas palabras/)).toBeNull();
+  });
+
   it("sin nada marcado no se puede aplicar", async () => {
     abrir();
     fireEvent.click(screen.getByRole("button", { name: /revise el modelo/ }));

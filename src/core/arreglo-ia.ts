@@ -1,4 +1,5 @@
-import { acciones, type AccionProblema, type Veredicto } from "@/core/verificacion";
+import { parseEdiciones, type EdicionDeBorde } from "@/core/ediciones-borde";
+import { acciones, type AccionProblema, type AplicarAccion, type Veredicto } from "@/core/verificacion";
 
 /** `modelo`: revisa qué se corta y qué no. `encastres`: resuelve lo que no arma. */
 export type PasoArregloIA = "modelo" | "encastres";
@@ -6,12 +7,25 @@ export type PasoArregloIA = "modelo" | "encastres";
 /** Un cambio de lectura del modelo: el usuario acepta los que quiera. */
 export interface CambioDelModelo {
   id: string;
-  /** `dejar_afuera`: no se cortaba y está bien así; deja de figurar como faltante. */
-  que: "cortar" | "no_cortar" | "dejar_afuera" | "piso" | "pared";
+  /**
+   * `dejar_afuera`: no se cortaba y está bien así; deja de figurar como faltante.
+   * `completar`: salía más corta que en el modelo; la medida la puso el motor.
+   */
+  que: "cortar" | "no_cortar" | "dejar_afuera" | "piso" | "pared" | "completar";
   nombre: string | null;
   medida: string;
   motivo: string | null;
   overrides: Record<string, "wall" | "floor" | "discard">;
+  /** Sólo con `completar`: van tal cual a `ediciones_de_borde`. */
+  edicionesDeBorde: EdicionDeBorde[];
+}
+
+/** Una frase de la IA sobre el instructivo, con los avisos de los que habla. */
+export interface FraseDelInstructivo {
+  texto: string;
+  avisos: string[];
+  /** Cuántos de esos avisos dejan de estar con TODOS los cambios, medido por el motor. */
+  seResuelven: number;
 }
 
 /** Arreglo con IA (CONTRATO §7.15): la IA maneja el motor y el motor mide. */
@@ -41,6 +55,10 @@ export interface PropuestaIA {
   recuperadas: string[];
   /** Sólo en el paso `modelo`. */
   cambios: CambioDelModelo[];
+  /** Sólo en el paso `modelo`: el instructivo en pocas frases. No reemplaza la lista. */
+  resumen: FraseDelInstructivo[];
+  /** Avisos del instructivo que ninguna frase nombra. */
+  sinResumir: number;
   /** `null`: no hay nada para aplicar. */
   accion: AccionProblema | null;
 }
@@ -131,7 +149,7 @@ const numero = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) :
 const textos = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 const veredicto = (v: unknown): Veredicto => (v === "listo" || v === "no_arma" ? v : "revisar");
 
-const QUE = ["cortar", "no_cortar", "dejar_afuera", "piso", "pared"] as const;
+const QUE = ["cortar", "no_cortar", "dejar_afuera", "piso", "pared", "completar"] as const;
 
 function cambiosDelModelo(v: unknown): CambioDelModelo[] {
   return (Array.isArray(v) ? v : []).map(rec).flatMap((c) => {
@@ -139,9 +157,29 @@ function cambiosDelModelo(v: unknown): CambioDelModelo[] {
     const overrides = Object.fromEntries(
       Object.entries(rec(c.overrides)).filter(([, x]) => x === "wall" || x === "floor" || x === "discard"),
     ) as CambioDelModelo["overrides"];
-    if (!que || Object.keys(overrides).length === 0) return [];
-    return [{ id: String(c.id ?? ""), que, nombre: texto(c.nombre), medida: String(c.medida ?? ""), motivo: texto(c.motivo), overrides }];
+    const edicionesDeBorde = que === "completar" ? parseEdiciones(c.ediciones_de_borde) : [];
+    if (!que || (Object.keys(overrides).length === 0 && edicionesDeBorde.length === 0)) return [];
+    return [
+      { id: String(c.id ?? ""), que, nombre: texto(c.nombre), medida: String(c.medida ?? ""), motivo: texto(c.motivo), overrides, edicionesDeBorde },
+    ];
   });
+}
+
+function frases(v: unknown): FraseDelInstructivo[] {
+  return (Array.isArray(v) ? v : []).map(rec).flatMap((f) => {
+    const t = texto(f.texto);
+    return t ? [{ texto: t, avisos: textos(f.avisos), seResuelven: numero(f.se_resuelven) }] : [];
+  });
+}
+
+/** Lo que se aplica al aceptar sólo algunos cambios. */
+export function aplicarElegidos(cambios: CambioDelModelo[]): AplicarAccion {
+  const overrides = Object.assign({}, ...cambios.map((c) => c.overrides)) as Record<string, string>;
+  const ediciones = cambios.flatMap((c) => c.edicionesDeBorde);
+  return {
+    ...(Object.keys(overrides).length > 0 ? { overrides } : {}),
+    ...(ediciones.length > 0 ? { ediciones_de_borde: ediciones } : {}),
+  };
 }
 
 export function parseArregloIA(v: unknown): ArregloIA {
@@ -180,6 +218,8 @@ export function parseArregloIA(v: unknown): ArregloIA {
       omitidas: textos(r.omitidas),
       recuperadas: textos(r.recuperadas),
       cambios: cambiosDelModelo(r.cambios),
+      resumen: frases(r.resumen),
+      sinResumir: numero(r.sin_resumir),
       accion: r.accion ? (acciones([r.accion])[0] ?? null) : null,
     },
   };

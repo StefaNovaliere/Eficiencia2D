@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import {
+  aplicarElegidos,
   ArregloPerdidoError,
   arregloGuardado,
   guardarArreglo,
@@ -33,7 +34,44 @@ const QUE_CAMBIA: Record<CambioDelModelo["que"], string> = {
   dejar_afuera: "Dejar afuera a propósito",
   piso: "Es piso, no pared:",
   pared: "Es pared, no piso:",
+  completar: "Completar hasta donde llega tu modelo:",
 };
+
+/** El instructivo en pocas frases. Las escribe la IA; cuántos avisos junta cada una y cuáles se resuelven, el motor. */
+function EnPocasPalabras({ p }: { p: PropuestaIA }) {
+  if (p.resumen.length === 0) return null;
+  return (
+    <div className="rounded-md bg-base-200/60 p-2">
+      <p className="pb-1 text-[11px] text-base-content/60">El instructivo en pocas palabras, según la IA</p>
+      <ul className="space-y-1.5">
+        {p.resumen.map((f, i) => (
+          <li key={i}>
+            {f.texto}
+            <details className="text-[11px] text-base-content/65">
+              <summary className="cursor-pointer">
+                {f.avisos.length === 1 ? "1 aviso" : `${f.avisos.length} avisos`}
+                {f.seResuelven > 0 &&
+                  (f.seResuelven === f.avisos.length
+                    ? "; con todos los cambios de abajo, resuelto"
+                    : `; con todos los cambios de abajo se ${f.seResuelven === 1 ? "resuelve 1" : `resuelven ${f.seResuelven}`}`)}
+              </summary>
+              <ul className="ml-3 list-disc">
+                {f.avisos.map((a, k) => (
+                  <li key={k}>{a}</li>
+                ))}
+              </ul>
+            </details>
+          </li>
+        ))}
+      </ul>
+      {p.sinResumir > 0 && (
+        <p className="pt-1 text-[11px] text-base-content/65">
+          Además hay {p.sinResumir === 1 ? "1 aviso que estas frases no nombran" : `${p.sinResumir} avisos que estas frases no nombran`}: están en la lista completa.
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** Lo que la IA cambiaría de la lectura del modelo; el usuario marca lo que acepta. */
 function Revision({
@@ -47,10 +85,13 @@ function Revision({
   onElegir: (id: string) => void;
   fijo: boolean;
 }) {
-  const numeros = p.medidas.filter((m) => m.antes !== m.despues);
+  const bajan = p.medidas.filter((m) => m.despues < m.antes);
+  const suben = p.medidas.filter((m) => m.despues > m.antes);
+  const enPalabras = (ms: PropuestaIA["medidas"]) => ms.map((m) => `${m.que.toLowerCase()}, de ${m.antes} a ${m.despues}`).join("; ");
   return (
     <div className="space-y-2 text-xs leading-snug">
       {p.corte && <p className="text-amber-600 dark:text-amber-400">{CORTES[p.corte] ?? "La IA se cortó antes de terminar."}</p>}
+      <EnPocasPalabras p={p} />
       {p.cambios.length === 0 ? (
         <p>
           {p.corte
@@ -62,7 +103,7 @@ function Revision({
           <p>Encontró {p.cambios.length === 1 ? "1 cosa" : `${p.cambios.length} cosas`} para cambiar.{fijo ? "" : " Dejá marcado lo que aceptás:"}</p>
           <ul className="space-y-1.5">
             {p.cambios.map((c) => (
-              <li key={c.id}>
+              <li key={`${c.id}-${c.que}`}>
                 <label className="flex cursor-pointer items-start gap-2">
                   <input
                     type="checkbox"
@@ -80,10 +121,10 @@ function Revision({
               </li>
             ))}
           </ul>
-          {numeros.length > 0 && (
-            <p className={p.empeora.length > 0 ? "text-amber-600 dark:text-amber-400" : ""}>
-              Con todo esto, según el motor: {numeros.map((m) => `${m.que.toLowerCase()}, de ${m.antes} a ${m.despues}`).join("; ")}.
-              {p.empeora.length > 0 && " Eso se resuelve después, con los encastres."}
+          {bajan.length > 0 && <p>Con todo esto, según el motor, mejora: {enPalabras(bajan)}.</p>}
+          {suben.length > 0 && (
+            <p className="text-amber-600 dark:text-amber-400">
+              {bajan.length > 0 ? "Y a cambio aumenta" : "Con todo esto, según el motor, aumenta"}: {enPalabras(suben)}. Eso se resuelve después, con los encastres.
             </p>
           )}
           {p.veredictoAntes !== p.veredictoDespues && (
@@ -168,7 +209,8 @@ function Propuesta({ p }: { p: PropuestaIA }) {
 const TEXTOS: Record<PasoArregloIA, { boton: string; ayuda: string; titulo: string }> = {
   modelo: {
     boton: "Que la IA revise el modelo",
-    ayuda: "Mira el edificio planta por planta y te dice si falta cortar algo o si algo está de más. Vos elegís qué aceptar.",
+    ayuda:
+      "Compara tu modelo con las piezas que salen: te dice si falta algo, si algo está de más o si una pared salió corta, y te resume el instructivo. Vos elegís qué aceptar.",
     titulo: "Revisión del modelo",
   },
   encastres: {
@@ -308,9 +350,7 @@ export default function ArregloConIA({
       : {
           ...propuesta.accion,
           etiqueta: elegidos.size === propuesta.cambios.length ? "Aplicar los cambios" : `Aplicar lo marcado (${elegidos.size})`,
-          aplicar: {
-            overrides: Object.assign({}, ...propuesta.cambios.filter((c) => elegidos.has(c.id)).map((c) => c.overrides)),
-          },
+          aplicar: aplicarElegidos(propuesta.cambios.filter((c) => elegidos.has(c.id))),
         };
   const otroEstado = arreglo !== null && huella(servicio.clave()) !== clave;
   // Con "Deshacer" la maqueta vuelve al estado del pedido: la propuesta vale de nuevo.
