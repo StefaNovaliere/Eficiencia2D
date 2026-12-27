@@ -18,9 +18,8 @@ describe("medidas del edificio (para confirmar la unidad, B1)", () => {
   const caras = [cara([[0, 0, 0], [12, 0, 0], [12, 6, 0]]), cara([[0, 0, 8], [0, 6, 8], [1, 0, 0]])];
 
   it("planta (mayor × menor) y alto según el eje vertical", () => {
-    expect(medidasDelEdificio(caras, "Y")).toEqual({ planta: [12, 8], alto: 6 });
-    expect(medidasDelEdificio(caras, "Z")).toEqual({ planta: [12, 6], alto: 8 });
-    expect(medidasDelEdificio([], "Y")).toBeNull();
+    expect(medidasDelEdificio(caras)).toEqual({ planta: [12, 8], alto: 6 });
+    expect(medidasDelEdificio([])).toBeNull();
   });
 
   it("textos del edificio y de la maqueta a escala", () => {

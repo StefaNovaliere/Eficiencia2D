@@ -8,7 +8,7 @@ import { create } from "zustand";
  * Por qué existe: el servidor quedó dos semanas atrás sin que nadie se enterara. La página
  * andaba, decía "podés cortar" y entregaba planchas sin las correcciones pedidas.
  */
-export const VERSION_DEL_SERVIDOR = 6;
+export const VERSION_DEL_SERVIDOR = 7;
 
 export type EstadoDelServidor =
   /** Todavía no contestó. */

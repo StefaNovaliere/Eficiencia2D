@@ -21,11 +21,11 @@ export interface MedidasEdificio {
   alto: number;
 }
 
-/** Caja que envuelve el modelo, en metros, con la altura según el eje vertical. */
-export function medidasDelEdificio(
-  faces: readonly Face3D[] | null | undefined,
-  ejeVertical: "Y" | "Z" = "Y",
-): MedidasEdificio | null {
+/**
+ * Caja que envuelve el modelo, en metros. Las caras llegan SIEMPRE paradas, con la altura en Y, tenga el archivo la vertical
+ * que tenga (`applied_axis` dice cuál era). Hasta el 27/12 con un archivo en Z se tomaba la Z y el alto salía mal.
+ */
+export function medidasDelEdificio(faces: readonly Face3D[] | null | undefined): MedidasEdificio | null {
   if (!faces || faces.length === 0) return null;
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -41,8 +41,7 @@ export function medidasDelEdificio(
   }
   if (!Number.isFinite(minX)) return null;
   const dx = maxX - minX, dy = maxY - minY, dz = maxZ - minZ;
-  const [alto, a, b] = ejeVertical === "Z" ? [dz, dx, dy] : [dy, dx, dz];
-  return { planta: [Math.max(a, b), Math.min(a, b)], alto };
+  return { planta: [Math.max(dx, dz), Math.min(dx, dz)], alto: dy };
 }
 
 /** Unidad que dedujo el backend, leyendo su aviso de escalado. */

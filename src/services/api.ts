@@ -643,35 +643,46 @@ export function base64ToBlob(base64: string, mime = "application/zip"): Blob {
  * Sin sesión: `POST /api/upload` (temporal).
  * Con JWT: `POST /api/users/me/projects` (R2 + PostgreSQL).
  */
-/** El archivo tiene algo que conviene corregir y no se procesó: la persona decide si sigue (contrato §7.20). */
+/**
+ * El archivo se leyó y no se procesó: tiene algo que conviene corregir (contrato §7.20) o no se sabe cuál es la
+ * vertical y hay que elegir una de las dos posiciones (§7.18). La persona decide cómo sigue.
+ */
 export class RevisarArchivoError extends Error {
-  constructor(public readonly avisos: import("@/core/pipeline").AvisoDeSubida[]) {
-    super(avisos.map((a) => a.titulo).join(". "));
+  constructor(
+    public readonly avisos: import("@/core/pipeline").AvisoDeSubida[],
+    public readonly posiciones: import("@/core/pipeline").PosicionDelEdificio[] = [],
+  ) {
+    super(avisos.map((a) => a.titulo).join(". ") || "Hay que elegir cómo va parado el edificio");
     this.name = "RevisarArchivoError";
   }
 }
 
 export function lanzarSiHayQueRevisar(data: Record<string, unknown>): void {
   if (data.revisar_archivo === true && Array.isArray(data.avisos_de_subida)) {
-    throw new RevisarArchivoError(data.avisos_de_subida as import("@/core/pipeline").AvisoDeSubida[]);
+    throw new RevisarArchivoError(
+      data.avisos_de_subida as import("@/core/pipeline").AvisoDeSubida[],
+      Array.isArray(data.posiciones) ? (data.posiciones as import("@/core/pipeline").PosicionDelEdificio[]) : [],
+    );
   }
 }
 
-/** `avisarAntes`: si hay algo que corregir en el archivo, tira `RevisarArchivoError` sin procesarlo. */
+/** `avisarAntes`: si hay algo para contestar antes, tira `RevisarArchivoError` sin procesarlo. `eje`: la posición que eligió. */
 export async function uploadModelFile(
   file: File,
   token?: string | null,
   nombre?: string,
   avisarAntes = false,
+  eje?: "Y" | "Z" | null,
 ): Promise<UploadResponse> {
   if (token) {
     const { createUserProject } = await import("@/services/projects");
-    return createUserProject(token, file, nombre, avisarAntes);
+    return createUserProject(token, file, nombre, avisarAntes, eje);
   }
 
   const formData = new FormData();
   formData.append("file", file);
   if (avisarAntes) formData.append("avisar_antes", "true");
+  if (eje) formData.append("eje", eje);
 
   const res = await apiFetch("/api/upload", {
     method: "POST",

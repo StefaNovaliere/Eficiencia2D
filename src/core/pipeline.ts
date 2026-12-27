@@ -86,6 +86,14 @@ export interface AvisoDeSubida {
   texto: string;
 }
 
+/** Una de las dos maneras de apoyar el edificio, dibujada (contrato §7.18). La propuesta viene primero. */
+export interface PosicionDelEdificio {
+  eje: "Y" | "Z";
+  propuesta: boolean;
+  /** PNG, como `data:`. */
+  imagen: string;
+}
+
 /**
  * Topología que devuelve el backend (`/api/upload` y `/api/recompute`). El
  * front la renderiza tal cual; no la recalcula.

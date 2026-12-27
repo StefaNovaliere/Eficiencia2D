@@ -31,7 +31,7 @@ type Ctx = Record<string, unknown>;
 let ctx: Ctx;
 vi.mock("@/context/ProjectContext", () => ({ useProjectContext: () => ctx }));
 
-import { uploadDemoObj } from "@/services/api";
+import { RevisarArchivoError, uploadDemoObj } from "@/services/api";
 import UploadForm from "@/components/UploadForm";
 import FlowBottomBar from "@/components/shell/FlowBottomBar";
 import { CameraNavigationProvider } from "@/context/CameraNavigationContext";
@@ -206,6 +206,17 @@ describe("Subir: cuánto mide el edificio (contrato §7.17)", () => {
     vi.unstubAllGlobals();
   });
 
+  it("un archivo con Z para arriba muestra su alto de verdad: las caras llegan paradas (27/12)", () => {
+    const c = cargado(UNIDAD);
+    const alto = (eje: string) => {
+      cleanup();
+      render(<Harness initial={{ ...c, phase1Result: { ...(c.phase1Result as object), appliedAxis: eje } }} />);
+      return screen.getByTestId("tamano-del-edificio").textContent;
+    };
+    expect(alto("Z")).toMatch(/de alto/);
+    expect(alto("Z")).toBe(alto("Y"));
+  });
+
   it("después de contestar se puede cambiar", () => {
     render(<Harness initial={cargado({ ...UNIDAD, dudosa: false, elegida: true })} />);
     expect(screen.queryByTestId("tamano-del-edificio")).not.toBeInTheDocument();
@@ -242,6 +253,81 @@ describe("Subir: medida de control (E2)", () => {
       fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
     });
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe("Subir: ¿cómo va parado? (contrato §7.18, 27/12)", () => {
+  const POSICIONES = [
+    { eje: "Y" as const, propuesta: true, imagen: "data:image/png;base64,AAAA" },
+    { eje: "Z" as const, propuesta: false, imagen: "data:image/png;base64,BBBB" },
+  ];
+  const subir = async () => {
+    render(<Harness initial={{}} />);
+    fireEvent.change(document.getElementById("file-input")!, { target: { files: [new File(["v 0 0 0"], "casa.obj")] } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Continuar/ })); });
+  };
+  const seguir = async () => act(async () => { fireEvent.click(screen.getByRole("button", { name: /Continuar|Seguir con este archivo/ })); });
+  const LISTO = { file_id: "f1", topology: PHASE1, preview_obj: "", nombre: "casa.obj" };
+
+  beforeEach(() => uploadModelFile.mockReset());
+
+  it("muestra las dos posiciones sin haber procesado, primero la propuesta y ninguna elegida", async () => {
+    uploadModelFile.mockRejectedValueOnce(new RevisarArchivoError([], POSICIONES));
+    await subir();
+    expect(uploadModelFile.mock.calls[0].slice(3)).toEqual([true, null]);
+    expect(screen.getByRole("group", { name: "¿Cómo va parado tu edificio?" })).toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: /posición/ }).map((i) => i.getAttribute("src"))).toEqual(POSICIONES.map((p) => p.imagen));
+    const botones = screen.getAllByRole("button", { name: /Es ésta/ });
+    expect(botones[0]).toHaveTextContent("la que nos parece");
+    expect(botones[1]).not.toHaveTextContent("la que nos parece");
+    for (const b of botones) expect(b).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: /Continuar/ })).toBeDisabled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("procesa UNA vez, con la que eligió, y permite arrepentirse antes", async () => {
+    uploadModelFile.mockRejectedValueOnce(new RevisarArchivoError([], POSICIONES)).mockResolvedValueOnce(LISTO);
+    await subir();
+    fireEvent.click(screen.getByRole("button", { name: /posición 1/ }));
+    fireEvent.click(screen.getByRole("button", { name: /posición 2/ }));
+    expect(uploadModelFile).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: /posición 2/ })).toHaveAttribute("aria-pressed", "true");
+    await seguir();
+    expect(uploadModelFile).toHaveBeenCalledTimes(2);
+    expect(uploadModelFile.mock.calls[1].slice(3)).toEqual([false, "Z"]);
+    expect(push).toHaveBeenCalledWith("/review");
+  });
+
+  it("si además hay algo para corregir, se ven las dos cosas y hace falta elegir", async () => {
+    uploadModelFile.mockRejectedValueOnce(new RevisarArchivoError([{ id: "muy_grande", titulo: "¿Quedó el terreno?", texto: "…" }], POSICIONES));
+    await subir();
+    expect(screen.getByText("¿Quedó el terreno?")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Seguir con este archivo" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /posición 1/ }));
+    expect(screen.getByRole("button", { name: "Seguir con este archivo" })).toBeEnabled();
+  });
+
+  it("si falla al procesar, no pierde lo que ya contestó", async () => {
+    uploadModelFile
+      .mockRejectedValueOnce(new RevisarArchivoError([], POSICIONES))
+      .mockRejectedValueOnce(new Error("No se pudo conectar al servidor."))
+      .mockResolvedValueOnce(LISTO);
+    await subir();
+    fireEvent.click(screen.getByRole("button", { name: /posición 1/ }));
+    await seguir();
+    expect(screen.getByText("No se pudo conectar al servidor.")).toBeInTheDocument();
+    await seguir();
+    expect(uploadModelFile.mock.calls[2].slice(3)).toEqual([false, "Y"]);
+  });
+
+  it("con otro archivo se olvida la respuesta del anterior", async () => {
+    uploadModelFile.mockRejectedValueOnce(new RevisarArchivoError([], POSICIONES)).mockResolvedValueOnce(LISTO);
+    await subir();
+    fireEvent.click(screen.getByRole("button", { name: /posición 2/ }));
+    fireEvent.change(document.getElementById("file-input")!, { target: { files: [new File(["v 1 1 1"], "otra.obj")] } });
+    expect(screen.queryByTestId("elegir-posicion")).not.toBeInTheDocument();
+    await seguir();
+    expect(uploadModelFile.mock.calls[1].slice(3)).toEqual([true, null]);
   });
 });
 

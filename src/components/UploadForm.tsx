@@ -2,7 +2,8 @@
 
 import { SelectorPlaca } from "@/components/SelectorPlaca";
 import AvisosDeSubida from "@/components/AvisosDeSubida";
-import type { AvisoDeSubida } from "@/core/pipeline";
+import ElegirPosicion from "@/components/ElegirPosicion";
+import type { AvisoDeSubida, PosicionDelEdificio } from "@/core/pipeline";
 import TamanoDelEdificio from "@/components/TamanoDelEdificio";
 import { PLACA_POR_DEFECTO, placaParaApi } from "@/core/placa";
 import { useEffect, useCallback, useMemo, useRef, useState } from "react";
@@ -158,7 +159,18 @@ export default function UploadForm() {
   const [otroFormato, setOtroFormato] = useState<string | null>(null);
   /** Lo que conviene corregir del archivo elegido (§7.20): el backend lo leyó y todavía no lo procesó. */
   const [avisosDelArchivo, setAvisosDelArchivo] = useState<AvisoDeSubida[] | null>(null);
-  useEffect(() => setAvisosDelArchivo(null), [file]);
+  /** Las dos maneras de apoyar el edificio (§7.18), cuando no está claro cuál es la vertical. Tampoco se procesó todavía. */
+  const [posiciones, setPosiciones] = useState<PosicionDelEdificio[]>([]);
+  const [ejeElegido, setEjeElegido] = useState<"Y" | "Z" | null>(null);
+  const olvidarPreguntas = useCallback(() => {
+    setAvisosDelArchivo(null);
+    setPosiciones([]);
+    setEjeElegido(null);
+  }, []);
+  useEffect(olvidarPreguntas, [file, olvidarPreguntas]);
+  /** Ya vio lo que había para contestar del archivo: la próxima subida lo procesa. */
+  const revisado = avisosDelArchivo != null || posiciones.length > 0;
+  const faltaPosicion = posiciones.length > 0 && !ejeElegido;
   const { programaOrigen, registrarDeteccion, unidadDelArchivo } = useCameraNavigation();
   const dropRef = useRef<HTMLDivElement>(null);
   /** Último archivo elegido: una lectura de encabezado vieja no pisa la nueva. */
@@ -258,7 +270,7 @@ export default function UploadForm() {
 
   /** Lo que el usuario puede reconocer de su modelo: medidas y unidad leída. */
   const medidas = useMemo(
-    () => (hasActiveProject ? medidasDelEdificio(phase1Result?.faces, phase1Result?.appliedAxis) : null),
+    () => (hasActiveProject ? medidasDelEdificio(phase1Result?.faces) : null),
     [hasActiveProject, phase1Result],
   );
   const unidad = useMemo(() => unidadDetectada(phase1Result?.warnings), [phase1Result]);
@@ -365,11 +377,10 @@ export default function UploadForm() {
     setIsParsing(true);
     setEspera({ desde: Date.now(), etapa: "procesando" });
     setError("");
-    setAvisosDelArchivo(null);
 
     try {
       // La primera vez se piden los avisos antes de procesar (§7.20); si la persona sigue, se manda igual.
-      const backendRes = await uploadModelFile(file, token, undefined, !seguirIgual);
+      const backendRes = await uploadModelFile(file, token, undefined, !seguirIgual, ejeElegido);
 
       if (!backendRes.topology || backendRes.topology.faces.length === 0) {
         throw new Error("El modelo fue procesado pero no contiene caras válidas.");
@@ -379,10 +390,11 @@ export default function UploadForm() {
       setFileId(backendRes.file_id);
       setPhase1Result(backendRes.topology);
       setPreviewObj(backendRes.preview_obj);
+      olvidarPreguntas();
 
       // Siempre se pregunta cuánto mide (27/12): queda la tarjeta del modelo cargado, con la
       // pregunta. Con un backend anterior, sólo si la medida da absurda (E2).
-      const m = medidasDelEdificio(backendRes.topology.faces, backendRes.topology.appliedAxis);
+      const m = medidasDelEdificio(backendRes.topology.faces);
       if (faltaElTamano(backendRes.topology) || (m && medidaSospechosa(m, unidadDetectada(backendRes.topology.warnings)))) {
         setIsParsing(false);
         setEspera(null);
@@ -394,7 +406,8 @@ export default function UploadForm() {
       router.push("/review");
     } catch (err: unknown) {
       if (err instanceof RevisarArchivoError) {
-        setAvisosDelArchivo(err.avisos);
+        setAvisosDelArchivo(err.avisos.length ? err.avisos : null);
+        setPosiciones(err.posiciones);
         setIsParsing(false);
         setEspera(null);
         return;
@@ -505,8 +518,8 @@ export default function UploadForm() {
       ? {}
       : {
           nextLabel: avisosDelArchivo && !hasActiveProject ? "Seguir con este archivo" : "Continuar",
-          onNext: hasActiveProject ? handleContinueProject : () => void handleSubmit(avisosDelArchivo != null),
-          canNext: hasActiveProject ? !faltaTamano : !!file && !isParsing,
+          onNext: hasActiveProject ? handleContinueProject : () => void handleSubmit(revisado),
+          canNext: hasActiveProject ? !faltaTamano : !!file && !isParsing && !faltaPosicion,
           ...(hasActiveProject ? {} : { secondaryLabel: "Probar con un ejemplo", onSecondary: () => void handleLoadDemo(EDIFICIO) }),
         },
   );
@@ -690,6 +703,12 @@ export default function UploadForm() {
             </div>
           )}
 
+          {file && posiciones.length > 0 && (
+            <div className="mt-3">
+              <ElegirPosicion posiciones={posiciones} elegida={ejeElegido} onElegir={setEjeElegido} />
+            </div>
+          )}
+
           {otroFormato && (
             <AvisoOtroFormato
               nombreArchivo={otroFormato}
@@ -698,8 +717,8 @@ export default function UploadForm() {
             />
           )}
 
-          {/* Con los avisos del archivo a la vista, las reglas repetirían lo mismo. */}
-          {!avisosDelArchivo && (
+          {/* Con los avisos del archivo o la pregunta a la vista, las reglas ya no hacen falta. */}
+          {!revisado && (
             <div className="mt-4">
               <ReglasParaSubir />
             </div>

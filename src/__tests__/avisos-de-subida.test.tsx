@@ -30,4 +30,17 @@ describe("la respuesta antes de procesar", () => {
     expect(() => lanzarSiHayQueRevisar({ revisar_archivo: true, avisos_de_subida: avisos })).toThrow(RevisarArchivoError);
     expect(() => lanzarSiHayQueRevisar({ file_id: "x", topology: {} })).not.toThrow();
   });
+
+  it("trae las dos posiciones cuando no está clara la vertical (§7.18); con un backend anterior, ninguna", () => {
+    const posiciones = [{ eje: "Y", propuesta: true, imagen: "data:," }, { eje: "Z", propuesta: false, imagen: "data:," }];
+    const leer = (d: Record<string, unknown>) => {
+      try {
+        lanzarSiHayQueRevisar(d);
+      } catch (e) {
+        return (e as RevisarArchivoError).posiciones;
+      }
+    };
+    expect(leer({ revisar_archivo: true, avisos_de_subida: [], posiciones })).toEqual(posiciones);
+    expect(leer({ revisar_archivo: true, avisos_de_subida: [] })).toEqual([]);
+  });
 });

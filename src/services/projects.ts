@@ -126,10 +126,12 @@ export async function createUserProject(
   file: File,
   nombre?: string,
   avisarAntes = false,
+  eje?: "Y" | "Z" | null,
 ): Promise<UploadResponse> {
   const formData = new FormData();
   formData.append("file", file);
   if (avisarAntes) formData.append("avisar_antes", "true");
+  if (eje) formData.append("eje", eje);
   const trimmedNombre = nombre?.trim();
   if (trimmedNombre) {
     formData.append("nombre", trimmedNombre);
