@@ -87,6 +87,8 @@ describe("§6.15 avisos del modelo", () => {
     const hueco = sep.huecos[0];
     render(<VerificacionPanel verificacion={sep} seleccion={claveHueco(hueco.id)} onSeleccionar={onSeleccionar} />);
     const bloque = screen.getByLabelText("Errores del modelo 3D");
+    // Son más de 5 avisos: el grupo viene plegado y lo grave, arriba con qué hacer (§6.39).
+    fireEvent.click(screen.getByText(/El modelo 3D trae estos errores/));
     expect(bloque.textContent).toMatch(/El modelo 3D trae estos errores/);
     expect(bloque.textContent).toMatch(/Impide armar/);
     expect(bloque.textContent).toMatch(/Para mirar/);
@@ -119,6 +121,8 @@ describe("avisos sin comprobar (§2.10, 26/12)", () => {
       avisos_del_modelo_texto: "El modelo 3D trae una cosa para mirar.",
     })!;
     render(<VerificacionPanel verificacion={v} seleccion={null} />);
+    fireEvent.click(screen.getByText(/El modelo 3D trae estos errores/));
+    fireEvent.click(screen.getByText(/^Para mirar en tu modelo/));
     const errores = screen.getByLabelText("Errores del modelo 3D");
     const dudas = screen.getByLabelText("Para mirar en tu modelo");
     expect(errores.textContent).toContain("Muro_1");

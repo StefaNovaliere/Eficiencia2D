@@ -48,7 +48,7 @@ import {
   type EfectosVerificacion,
   type Verificacion,
 } from "@/core/verificacion";
-import { parseArregloIA, type ArregloIA, type PasoArregloIA } from "@/core/arreglo-ia";
+import { ArregloPerdidoError, IAOcupadaError, parseArregloIA, type ArregloIA, type PasoArregloIA } from "@/core/arreglo-ia";
 import { parseApiError } from "@/services/api-errors";
 import { exigirVersion } from "@/services/version-servidor";
 import { parseSavedState, type ProjectSavedState } from "@/services/project-state";
@@ -936,6 +936,8 @@ export async function fetchEstadoIA(token?: string | null): Promise<boolean | nu
 
 async function pedirArreglo(ruta: string, init: RequestInit, token?: string | null): Promise<ArregloIA> {
   const res = await apiFetch(`/api/ia/arreglos${ruta}`, init, token ? { token } : undefined);
+  if (res.status === 409) throw new IAOcupadaError();
+  if (res.status === 404 && ruta.startsWith("/")) throw new ArregloPerdidoError("Ese arreglo ya no está. Empezá otro.");
   if (!res.ok) await parseApiError(res, "No se pudo usar la IA");
   return parseArregloIA(await res.json());
 }

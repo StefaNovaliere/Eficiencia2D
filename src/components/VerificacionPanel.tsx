@@ -52,6 +52,7 @@ import {
   type Verificacion,
 } from "@/core/verificacion";
 import { PRINT_SCALE_OPTIONS, formatPrintScaleRatio } from "@/core/print-scale";
+import LoImportante from "@/components/LoImportante";
 import DetalleNudoSvg from "@/components/DetalleNudoSvg";
 import { ACCIONES_DE_BORDE, type CorreccionDeBorde } from "@/core/correcciones-borde";
 import { MOTIVOS_EDICION, type EdicionDeBorde } from "@/core/ediciones-borde";
@@ -69,6 +70,7 @@ import {
   type MarcaGrupo,
   type NivelVeredicto,
 } from "@/core/revision-resumen";
+import { loImportante } from "@/core/lo-importante";
 
 /**
  * Veredicto de la verificación del backend.
@@ -247,6 +249,7 @@ const NIVEL_FONDO: Record<NivelVeredicto, string> = {
 };
 const MARCA_CLASE: Record<MarcaGrupo, string> = {
   impide: "bg-error/15 text-error",
+  falta: "bg-error/15 text-error",
   mirar: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
   info: "bg-base-300/40 text-base-content/55",
 };
@@ -458,6 +461,43 @@ export function explicacionVeredicto(v: Verificacion): string {
   return `Las uniones encajan, pero ${lista}.`;
 }
 
+/** El título de un grupo de avisos: lo abre y lo cierra, con cuántos hay y si impiden armar. */
+function TituloDeGrupo({
+  abierto,
+  onCambiar,
+  cuantos,
+  marca,
+  ambar = false,
+  children,
+}: {
+  abierto: boolean;
+  onCambiar: () => void;
+  cuantos: ReactNode;
+  marca?: MarcaGrupo;
+  ambar?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <h4>
+      <button
+        type="button"
+        aria-expanded={abierto}
+        onClick={onCambiar}
+        className={`w-full flex flex-wrap items-center gap-1 px-1 pt-1 pb-0.5 text-left text-[10px] font-semibold uppercase tracking-wider ${
+          ambar ? "text-amber-600 dark:text-amber-400" : "text-base-content/65"
+        }`}
+      >
+        <ChevronRight className={`w-3 h-3 transition-transform ${abierto ? "rotate-90" : ""}`} />
+        {children} <span className="font-normal">({cuantos})</span>
+        {marca && <Marca marca={marca} />}
+      </button>
+    </h4>
+  );
+}
+
+/** Con más avisos que esto, los grupos vienen cerrados y lo importante va arriba. */
+const AVISOS_A_LA_VISTA = 5;
+
 export default function VerificacionPanel({
   verificacion,
   seleccion = null,
@@ -482,12 +522,14 @@ export default function VerificacionPanel({
   // la lista quedaba fuera de la pantalla y parecía tapada.
   const raiz = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!seleccion) return;
+    // Lo grande que falta tiene su botón arriba, en "Primero, esto": bajar la lista lo escondía.
+    if (!seleccion || verificacion?.loQueFalta.some((x) => claveFaltante(x.faltantes[0]) === seleccion)) return;
     const t = setTimeout(() => {
       const el = raiz.current?.querySelector<HTMLElement>("[data-ficha-abierta]");
       el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
     }, 60);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seleccion]);
   // Plegados (§2.6: en un modelo grande son ~100). Se abren solos si lo
   // seleccionado es un hueco, por ejemplo al volver a encontrarlo tras una acción.
@@ -499,6 +541,10 @@ export default function VerificacionPanel({
   const [verCurvados, setVerCurvados] = useState(true);
   /** Los avisos de terminación quedan abiertos aunque se suelte el elegido. */
   const [verTerminaciones, setVerTerminaciones] = useState(false);
+  /** Los grupos que la persona abrió o cerró; los demás siguen la regla de `AVISOS_A_LA_VISTA`. */
+  const [grupos, setGrupos] = useState<Record<string, boolean>>({});
+  /** Escaleras que no se cortan: con más de una, un renglón. */
+  const [verSinCortar, setVerSinCortar] = useState(false);
   useEffect(() => {
     if (seleccion?.startsWith("t:")) setVerTerminaciones(true);
   }, [seleccion]);
@@ -911,6 +957,12 @@ export default function VerificacionPanel({
         ? "1 pieza tiene material que el modelo no tiene"
         : `${verificacion.inventado.length} piezas tienen material que el modelo no tiene`,
     );
+  const plegar = !soloNoArma && unico.paraMirar + unico.impiden + (unico.falta ? 1 : 0) > AVISOS_A_LA_VISTA;
+  /** ¿Se ve la lista de este grupo? Con lo elegido adentro, siempre. */
+  const abierto = (k: string, adentro: boolean) => adentro || (grupos[k] ?? !plegar);
+  const cambiar = (k: string) => setGrupos((g) => ({ ...g, [k]: !(g[k] ?? !plegar) }));
+  const elegido = (claves: string[]) => claves.some((c) => seleccion === c || seleccion?.startsWith(`${c}:`));
+  const escalerasSinCortar = verificacion.noSeCortan.filter((x) => x.tipo === "escalera");
   const sinComparar = sinMedirPartes.has("faltantes") || sinMedirPartes.has("inventado");
 
   return (
@@ -931,6 +983,11 @@ export default function VerificacionPanel({
             <p className="text-[11px] text-base-content/70">
               Además hay {unico.paraMirar === 1 ? "1 cosa" : `${unico.paraMirar} cosas`} para mirar, que no
               impiden armar.
+            </p>
+          )}
+          {unico.nivel === "mirar" && unico.falta && unico.paraMirar > 0 && !soloNoArma && (
+            <p className="text-[11px] text-base-content/70">
+              Además hay {unico.paraMirar === 1 ? "1 cosa" : `${unico.paraMirar} cosas`} para mirar.
             </p>
           )}
           {aplicando && (
@@ -958,10 +1015,17 @@ export default function VerificacionPanel({
                       ? "las piezas reproducen el modelo, salvo lo que no se corta (la lista está más abajo)."
                       : "las piezas reproducen todo el modelo."}
               </li>
-              {/* Una escalera que no sale se dice arriba: plegada en la lista, nadie se entera. */}
-              {verificacion.noSeCortan
-                .filter((x) => x.tipo === "escalera")
-                .map((x) => (
+              {/* Una escalera que no sale se dice arriba: plegada en la lista, nadie se entera. Varias, en un renglón. */}
+              {escalerasSinCortar.length > 1 && (
+                <li className="text-warning">
+                  {escalerasSinCortar.length} escaleras no se cortan: en la maqueta se hacen aparte.{" "}
+                  <button type="button" className="link" aria-expanded={verSinCortar} onClick={() => setVerSinCortar((x) => !x)}>
+                    {verSinCortar ? "Ocultar" : "Ver cuáles"}
+                  </button>
+                </li>
+              )}
+              {(escalerasSinCortar.length === 1 || verSinCortar) &&
+                escalerasSinCortar.map((x) => (
                   <li key={x.id} data-escalera-sin-cortar className="text-warning">
                     {x.texto}
                   </li>
@@ -1036,6 +1100,16 @@ export default function VerificacionPanel({
         )}
       </div>
 
+      {!soloNoArma && (
+        <LoImportante
+          filas={loImportante(verificacion)}
+          seleccion={seleccion}
+          onSeleccionar={onSeleccionar}
+          onAplicar={onAplicar}
+          enCurso={enCurso}
+        />
+      )}
+
       {/* Lo que arregla todo junto va pegado al veredicto: con una lista larga, abajo no se ve. */}
       {onAplicar &&
         (
@@ -1093,11 +1167,17 @@ export default function VerificacionPanel({
         {/* Lo comprobado es un error del modelo; lo demás es sólo «puede que»: va aparte y sin acusar. */}
         {[avisosModelo.filter((a) => a.comprobado), avisosModelo.filter((a) => !a.comprobado)].map((lista, dudosos) => lista.length > 0 && (
           <section key={dudosos} className="px-2 pt-1" aria-label={dudosos ? "Para mirar en tu modelo" : "Errores del modelo 3D"}>
-            <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-              {dudosos ? "Para mirar en tu modelo" : "El modelo 3D trae estos errores"}{" "}
-              <span className="font-normal">({cuenta("avisos_del_modelo", lista.length)})</span>
-              <Marca marca={lista.some(avisoImpide) ? "impide" : "mirar"} />
-            </h4>
+            <TituloDeGrupo
+              ambar
+              abierto={abierto(`m${dudosos}`, elegido(lista.map((a) => claveAvisoModelo(a.id))))}
+              onCambiar={() => cambiar(`m${dudosos}`)}
+              cuantos={cuenta("avisos_del_modelo", lista.length)}
+              marca={lista.some(avisoImpide) ? "impide" : "mirar"}
+            >
+              {dudosos ? "Para mirar en tu modelo" : "El modelo 3D trae estos errores"}
+            </TituloDeGrupo>
+            {abierto(`m${dudosos}`, elegido(lista.map((a) => claveAvisoModelo(a.id)))) && (
+            <>
             {dudosos ? (
               <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/60">No lo pudimos comprobar: puede estar bien.</p>
             ) : (
@@ -1172,6 +1252,8 @@ export default function VerificacionPanel({
                 );
               })}
             </ul>
+            </>
+            )}
           </section>
         ))}
         {!soloNoArma && verificacion.correccionesDeBorde.length > 0 && (
@@ -1249,12 +1331,19 @@ export default function VerificacionPanel({
               const nudos = filtro(verificacion.nudos.filter((n) => n.quien === b.quien));
               const sueltos = filtro(problemasSinNudo(verificacion).filter((p) => p.quien === b.quien));
               if (nudos.length + sueltos.length === 0) return null;
+              const ver = abierto(`q${b.quien}`, elegido([...nudos.map((n) => claveNudo(n.id)), ...sueltos.map((p) => claveProblema(p.id))]));
               return (
                 <section key={b.quien ?? "sin-quien"} className="px-2 pt-1">
-                  <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/65">
-                    {b.titulo} <span className="font-normal">({nudos.length + sueltos.length})</span>
-                    <Marca marca={marcaDeLugares([...nudos, ...sueltos])} />
-                  </h4>
+                  <TituloDeGrupo
+                    abierto={ver}
+                    onCambiar={() => cambiar(`q${b.quien}`)}
+                    cuantos={nudos.length + sueltos.length}
+                    marca={marcaDeLugares([...nudos, ...sueltos])}
+                  >
+                    {b.titulo}
+                  </TituloDeGrupo>
+                  {ver && (
+                  <>
                   <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/60">{b.ayuda}</p>
                   <ul className="space-y-1">
                     {nudos.map((n) =>
@@ -1274,17 +1363,24 @@ export default function VerificacionPanel({
                       ),
                     )}
                   </ul>
+                  </>
+                  )}
                 </section>
               );
             })}
 
             {!soloNoArma && verificacion.faltantes.length > 0 && (
               <section className="px-2 pt-2">
-                <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50">
-                  Partes del modelo que no quedaron en ninguna pieza{" "}
-                  <span className="font-normal">({cuenta("faltantes", verificacion.faltantes.length)})</span>
-                  <Marca marca="mirar" />
-                </h4>
+                <TituloDeGrupo
+                  abierto={abierto("f", elegido(verificacion.faltantes.map((f) => claveFaltante(f.id))))}
+                  onCambiar={() => cambiar("f")}
+                  cuantos={cuenta("faltantes", verificacion.faltantes.length)}
+                  marca={unico.falta ? "falta" : "mirar"}
+                >
+                  Partes del modelo que no quedaron en ninguna pieza
+                </TituloDeGrupo>
+                {abierto("f", elegido(verificacion.faltantes.map((f) => claveFaltante(f.id)))) && (
+                <>
                 <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/50">
                   A la maqueta le falta esto del modelo: no va en ninguna pieza. Si no es a propósito,
                   revisalo antes de cortar. Tocá cada uno para verlo marcado en el 3D.
@@ -1307,16 +1403,23 @@ export default function VerificacionPanel({
                     ),
                   )}
                 </ul>
+                </>
+                )}
               </section>
             )}
 
             {!soloNoArma && verificacion.inventado.length > 0 && (
               <section className="px-2 pt-2">
-                <h4 className="px-1 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-base-content/50">
-                  Piezas que agregan material que el modelo no tiene{" "}
-                  <span className="font-normal">({cuenta("inventado", verificacion.inventado.length)})</span>
-                  <Marca marca="mirar" />
-                </h4>
+                <TituloDeGrupo
+                  abierto={abierto("i", elegido(verificacion.inventado.map((x) => claveInventado(x.id))))}
+                  onCambiar={() => cambiar("i")}
+                  cuantos={cuenta("inventado", verificacion.inventado.length)}
+                  marca="mirar"
+                >
+                  Piezas que agregan material que el modelo no tiene
+                </TituloDeGrupo>
+                {abierto("i", elegido(verificacion.inventado.map((x) => claveInventado(x.id)))) && (
+                <>
                 <p className="px-1 pb-1 text-[11px] leading-snug text-base-content/50">
                   Tapan un hueco o sobresalen del modelo. Revisalas antes de cortar.
                 </p>
@@ -1343,6 +1446,8 @@ export default function VerificacionPanel({
                     ),
                   )}
                 </ul>
+                </>
+                )}
               </section>
             )}
 

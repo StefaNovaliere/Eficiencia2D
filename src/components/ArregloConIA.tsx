@@ -2,7 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
-import type { ArregloIA, CambioDelModelo, PasoArregloIA, PropuestaIA, ServicioArregloIA } from "@/core/arreglo-ia";
+import {
+  ArregloPerdidoError,
+  arregloGuardado,
+  guardarArreglo,
+  huella,
+  IAOcupadaError,
+  type ArregloIA,
+  type CambioDelModelo,
+  type PasoArregloIA,
+  type PropuestaIA,
+  type ServicioArregloIA,
+} from "@/core/arreglo-ia";
 import type { AccionProblema, Veredicto } from "@/core/verificacion";
 
 export const CLAVE_ARREGLO_IA = "arreglo-ia";
@@ -189,11 +200,46 @@ export default function ArregloConIA({
   const [clave, setClave] = useState("");
   const [empezando, setEmpezando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Otra persona la está usando: se dice, pero no es una falla. */
+  const [ocupadaPorOtro, setOcupadaPorOtro] = useState<string | null>(null);
   const [apretado, setApretado] = useState(false);
   const servicioRef = useRef(servicio);
   servicioRef.current = servicio;
   const corriendo = arreglo?.estado === "corriendo";
   const id = arreglo?.id;
+  const proyecto = servicio.proyecto ?? null;
+
+  // Al recargar la página (o volver a esta pantalla) se retoma el que estaba en marcha o el que terminó.
+  useEffect(() => {
+    const g = arregloGuardado(proyecto);
+    if (!g) return;
+    let vivo = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const retomar = async (intento: number) => {
+      try {
+        const a = await servicioRef.current.ver(g.id);
+        if (!vivo) return;
+        setPaso(g.paso);
+        setClave(g.clave);
+        setArreglo(a);
+      } catch (e) {
+        if (!vivo) return;
+        if (e instanceof ArregloPerdidoError) guardarArreglo(proyecto, null);
+        else if (intento < 5) timer = setTimeout(() => void retomar(intento + 1), 2000);
+      }
+    };
+    void retomar(1);
+    return () => {
+      vivo = false;
+      clearTimeout(timer);
+    };
+  }, [proyecto]);
+
+  // Cancelado o con error no hay nada que retomar.
+  const terminoMal = arreglo?.estado === "cancelado" || arreglo?.estado === "error";
+  useEffect(() => {
+    if (terminoMal) guardarArreglo(proyecto, null);
+  }, [terminoMal, proyecto]);
 
   useEffect(() => {
     if (!corriendo || !id) return;
@@ -210,7 +256,8 @@ export default function ArregloConIA({
       } catch (e) {
         if (!vivo) return;
         fallos += 1;
-        if (fallos >= 5) {
+        if (e instanceof ArregloPerdidoError) guardarArreglo(proyecto, null);
+        if (fallos >= 5 || e instanceof ArregloPerdidoError) {
           setArreglo(null);
           setError(e instanceof Error ? e.message : "Se perdió la conexión con el arreglo.");
           return;
@@ -223,24 +270,30 @@ export default function ArregloConIA({
       vivo = false;
       clearTimeout(timer);
     };
-  }, [corriendo, id]);
+  }, [corriendo, id, proyecto]);
 
   const empezar = async (cual: PasoArregloIA) => {
     setError(null);
+    setOcupadaPorOtro(null);
     setPaso(cual);
     setSinMarcar(new Set());
     setApretado(false);
     setEmpezando(true);
     try {
-      setClave(servicio.clave());
-      setArreglo(await servicio.empezar(undefined, cual));
+      const suya = huella(servicio.clave());
+      setClave(suya);
+      const a = await servicio.empezar(undefined, cual);
+      guardarArreglo(proyecto, { id: a.id, paso: cual, clave: suya });
+      setArreglo(a);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo empezar.");
+      if (e instanceof IAOcupadaError) setOcupadaPorOtro(e.message);
+      else setError(e instanceof Error ? e.message : "No se pudo empezar.");
     } finally {
       setEmpezando(false);
     }
   };
   const cerrar = () => {
+    guardarArreglo(proyecto, null);
     setArreglo(null);
     setApretado(false);
   };
@@ -259,7 +312,7 @@ export default function ArregloConIA({
             overrides: Object.assign({}, ...propuesta.cambios.filter((c) => elegidos.has(c.id)).map((c) => c.overrides)),
           },
         };
-  const otroEstado = arreglo !== null && servicio.clave() !== clave;
+  const otroEstado = arreglo !== null && huella(servicio.clave()) !== clave;
   // Con "Deshacer" la maqueta vuelve al estado del pedido: la propuesta vale de nuevo.
   const aplicado = apretado && (ocupado || otroEstado);
   const cambio = propuesta !== null && !apretado && otroEstado;
@@ -284,6 +337,7 @@ export default function ArregloConIA({
               <p className="text-[11px] leading-snug text-base-content/65">{TEXTOS[x].ayuda}</p>
             </div>
           ))}
+        {ocupadaPorOtro && <p role="status" className="rounded-md bg-base-200/70 px-2 py-1.5 text-xs">{ocupadaPorOtro}</p>}
         {error && <p role="alert" className="text-xs text-error">{error}</p>}
       </section>
     );
@@ -311,7 +365,12 @@ export default function ArregloConIA({
         </p>
       )}
       {arreglo.estado === "error" && <p role="alert" className="text-xs text-error">{arreglo.error}</p>}
-      {arreglo.estado === "cancelado" && <p className="text-xs">Cancelado. La maqueta quedó como estaba.</p>}
+      {arreglo.estado === "cancelado" && (
+        <p className="text-xs">
+          {arreglo.motivo === "nadie_mira" ? "Se canceló sola: pasaron 5 minutos sin que nadie la mirara." : "Cancelado."} La maqueta quedó como
+          estaba.
+        </p>
+      )}
       {propuesta?.sinIA && propuesta.accion && (
         <p className="text-xs">Alcanzó con el motor: no hizo falta usar la IA.</p>
       )}
@@ -365,6 +424,7 @@ export default function ArregloConIA({
             onClick={() => {
               onAplicar(accion);
               setApretado(true);
+              guardarArreglo(proyecto, null);
             }}
           >
             {accion.etiqueta}

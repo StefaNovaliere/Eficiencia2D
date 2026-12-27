@@ -878,6 +878,7 @@ function ReviewPageContent() {
     () =>
       hayIA
         ? {
+            proyecto: fileId,
             clave: (request: AssemblyPreviewRequest) => JSON.stringify(payloadDelInstructivo(request)),
             empezar: (request: AssemblyPreviewRequest, paso: PasoArregloIA) => {
               const payload = payloadDelInstructivo(request);
@@ -888,7 +889,7 @@ function ReviewPageContent() {
             cancelar: (id: string) => cancelarArregloIA(id, token),
           }
         : undefined,
-    [hayIA, payloadDelInstructivo, token],
+    [hayIA, payloadDelInstructivo, token, fileId],
   );
 
   if (isLoadingSession) return null;

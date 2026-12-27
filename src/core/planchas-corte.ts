@@ -205,6 +205,8 @@ export interface Pendientes {
   unionesNoArma: number;
   unionesRevisar: number;
   avisosDelModelo: number;
+  /** §7.22: los pisos y paredes grandes que no van en ninguna plancha. */
+  falta: string[];
   afuera: PiezaAfuera[];
   /** Piezas ubicadas en las planchas. */
   ubicadas: number;
@@ -228,6 +230,7 @@ export function pendientesParaGenerar(
     unionesNoArma,
     unionesRevisar,
     avisosDelModelo,
+    falta: (v?.loQueFalta ?? []).map((x) => conComaDecimal(x.titulo)),
     afuera,
     ubicadas,
     encuentros: (v?.nudos ?? [])

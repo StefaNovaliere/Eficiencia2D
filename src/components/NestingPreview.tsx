@@ -2160,7 +2160,16 @@ export function AvisoFinal({
           </h3>
           <ul className="text-sm space-y-2">
             {p.veredicto === "listo" && <li className="text-success">✓ La maqueta arma: todas las uniones encajan.</li>}
-            {p.veredicto === "revisar" && (
+            {p.falta.map((t) => (
+              <li key={t} className="text-error">
+                ✗ {t}. No está en ninguna plancha.
+                {verInstructivo}
+              </li>
+            ))}
+            {p.veredicto === "revisar" && p.falta.length > 0 && p.unionesRevisar > 0 && (
+              <li>{p.unionesRevisar === 1 ? "Queda 1 unión para mirar." : `Quedan ${p.unionesRevisar} uniones para mirar.`}</li>
+            )}
+            {p.veredicto === "revisar" && p.falta.length === 0 && (
               <li>
                 {p.unionesRevisar > 0
                   ? `La maqueta arma, con ${p.unionesRevisar === 1 ? "1 unión para mirar" : `${p.unionesRevisar} uniones para mirar`}.`

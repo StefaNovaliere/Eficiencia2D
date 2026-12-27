@@ -1,0 +1,2288 @@
+{
+ "version": 2,
+ "escala": 100.0,
+ "espesor_placa_mm": 3.0,
+ "tolerancias_mm": {
+  "ok": 0.2,
+  "revisar": 0.75
+ },
+ "veredicto": "revisar",
+ "resumen": {
+  "piezas": 21,
+  "piezas_ok": 21,
+  "piezas_revisar": 0,
+  "piezas_no_arma": 0,
+  "piezas_sin_verificar": 0,
+  "uniones": 38,
+  "uniones_ok": 38,
+  "uniones_revisar": 0,
+  "uniones_no_arma": 0,
+  "problemas": 0,
+  "nudos": 0,
+  "nudos_por_quien": {
+   "decidir": 0,
+   "escala": 0,
+   "modelo": 0,
+   "motor": 0
+  },
+  "terminaciones": 0,
+  "resueltas_solas": 0,
+  "huecos": 6,
+  "faltantes": 2,
+  "no_se_cortan": 2,
+  "inventado": 0
+ },
+ "piezas": {
+  "A1": {
+   "grupo": 109,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 4,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Tabique_PA_Dormitorios",
+    "Tabique_PA_Bano"
+   ]
+  },
+  "A2": {
+   "grupo": 288,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 2,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Muro_PB_Oeste",
+    "Escalera_Escalon_16",
+    "Escalera_Escalon_15",
+    "Escalera_Escalon_14",
+    "Escalera_Escalon_13",
+    "Escalera_Escalon_12",
+    "Escalera_Escalon_11",
+    "Escalera_Escalon_10",
+    "Escalera_Escalon_09",
+    "Escalera_Escalon_08",
+    "Escalera_Escalon_07",
+    "Escalera_Escalon_06",
+    "Escalera_Escalon_05",
+    "Escalera_Escalon_04",
+    "Escalera_Escalon_03",
+    "Escalera_Escalon_02",
+    "Escalera_Escalon_01"
+   ]
+  },
+  "A3": {
+   "grupo": 289,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 2,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Muro_PA_Oeste"
+   ]
+  },
+  "A4": {
+   "grupo": 303,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 4,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Muro_PA_Este",
+    "Columna_PA_C3",
+    "Columna_PA_C6",
+    "Tabique_PA_Dormitorios"
+   ]
+  },
+  "A5": {
+   "grupo": 302,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 3,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Muro_PB_Este",
+    "Tabique_PB_Bano_S"
+   ]
+  },
+  "A6": {
+   "grupo": 350,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 4,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Tabique_PA_Pasillo",
+    "Tabique_PA_Dormitorios"
+   ]
+  },
+  "A7": {
+   "grupo": 327,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 2,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Parapeto_Sur",
+    "Parapeto_Este",
+    "Parapeto_Oeste"
+   ]
+  },
+  "A8": {
+   "grupo": 348,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 2,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Parapeto_Norte",
+    "Parapeto_Este",
+    "Parapeto_Oeste"
+   ]
+  },
+  "A9": {
+   "grupo": 356,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 3,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Tabique_PA_Bano"
+   ]
+  },
+  "A10": {
+   "grupo": 358,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 4,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Tabique_PB_Bano_O",
+    "Tabique_PB_Bano_S"
+   ]
+  },
+  "A11": {
+   "grupo": 345,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 3,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Muro_PB_Norte_2",
+    "Muro_PB_Norte_1",
+    "Columna_PB_C5",
+    "Columna_PB_C6",
+    "Columna_PB_C4",
+    "Tabique_PB_Bano_O"
+   ]
+  },
+  "A12": {
+   "grupo": 347,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 4,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Muro_PA_Norte_2",
+    "Muro_PA_Norte_1",
+    "Columna_PA_C5",
+    "Columna_PA_C6",
+    "Columna_PA_C4",
+    "Tabique_PA_Bano",
+    "Tabique_PA_Pasillo"
+   ]
+  },
+  "A13": {
+   "grupo": 292,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 2,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Parapeto_Oeste",
+    "Parapeto_Norte",
+    "Parapeto_Sur"
+   ]
+  },
+  "A14": {
+   "grupo": 306,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 2,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Parapeto_Este",
+    "Parapeto_Norte",
+    "Parapeto_Sur"
+   ]
+  },
+  "A15": {
+   "grupo": 322,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 2,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Muro_PB_Sur_1",
+    "Muro_PB_Sur_2",
+    "Columna_PB_C2",
+    "Columna_PB_C3",
+    "Columna_PB_C1"
+   ]
+  },
+  "A16": {
+   "grupo": 325,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 3,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Muro_PA_Sur_1",
+    "Muro_PA_Sur_2",
+    "Columna_PA_C2",
+    "Columna_PA_C3",
+    "Columna_PA_C1",
+    "Tabique_PA_Pasillo"
+   ]
+  },
+  "A17": {
+   "grupo": 360,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 4,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Tabique_PB_Bano_S",
+    "Tabique_PB_Bano_O"
+   ]
+  },
+  "A18": {
+   "grupo": 389,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 2,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Baranda_Escalera_Lateral",
+    "Baranda_Escalera_Frente"
+   ]
+  },
+  "A19": {
+   "grupo": 398,
+   "categoria": "wall",
+   "estado": "ok",
+   "uniones": 3,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Baranda_Escalera_Frente",
+    "Baranda_Escalera_Lateral"
+   ]
+  },
+  "B1": {
+   "grupo": 1,
+   "categoria": "floor",
+   "estado": "ok",
+   "uniones": 6,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Losa_PlantaBaja",
+    "Muro_PB_Oeste",
+    "Muro_PB_Este",
+    "Muro_PB_Norte_1",
+    "Muro_PB_Norte_2",
+    "Muro_PB_Sur_2",
+    "Muro_PB_Sur_1",
+    "Tabique_PB_Bano_O",
+    "Tabique_PB_Bano_S",
+    "Escalera_Escalon_06",
+    "Escalera_Escalon_08",
+    "Escalera_Escalon_11",
+    "Escalera_Escalon_12",
+    "Escalera_Escalon_14",
+    "Escalera_Escalon_15",
+    "Escalera_Escalon_16",
+    "Escalera_Escalon_01",
+    "Escalera_Escalon_02",
+    "Escalera_Escalon_03",
+    "Escalera_Escalon_04",
+    "Escalera_Escalon_05",
+    "Escalera_Escalon_07",
+    "Escalera_Escalon_09",
+    "Escalera_Escalon_10",
+    "Escalera_Escalon_13",
+    "Columna_PB_C2",
+    "Columna_PB_C3",
+    "Columna_PB_C5",
+    "Columna_PB_C6",
+    "Columna_PB_C1",
+    "Columna_PB_C4",
+    "Puerta_Entrada_Hoja",
+    "Puerta_PB_Bano_Hoja",
+    "Puerta_Entrada_Marco",
+    "Puerta_PB_Bano_Marco"
+   ]
+  },
+  "B2": {
+   "grupo": 2,
+   "categoria": "floor",
+   "estado": "ok",
+   "uniones": 15,
+   "problemas": 0,
+   "terminaciones": 0,
+   "estado_propio": "ok",
+   "estado_uniones": "ok",
+   "uniones_con_problema": [],
+   "objetos": [
+    "Losa_Entrepiso",
+    "Muro_PB_Oeste",
+    "Muro_PA_Oeste",
+    "Muro_PA_Este",
+    "Muro_PB_Este",
+    "Tabique_PA_Dormitorios",
+    "Muro_PA_Norte_1",
+    "Muro_PB_Norte_1",
+    "Muro_PA_Norte_2",
+    "Muro_PB_Norte_2",
+    "Muro_PA_Sur_1",
+    "Muro_PA_Sur_2",
+    "Muro_PB_Sur_1",
+    "Muro_PB_Sur_2",
+    "Tabique_PA_Pasillo",
+    "Baranda_Escalera_Lateral",
+    "Tabique_PA_Bano",
+    "Tabique_PB_Bano_S",
+    "Tabique_PB_Bano_O",
+    "Baranda_Escalera_Frente",
+    "Columna_PA_C2",
+    "Columna_PA_C3",
+    "Columna_PB_C2",
+    "Columna_PB_C3",
+    "Columna_PA_C5",
+    "Columna_PA_C6",
+    "Columna_PB_C5",
+    "Columna_PB_C6",
+    "Columna_PA_C1",
+    "Columna_PB_C1",
+    "Columna_PA_C4",
+    "Columna_PB_C4",
+    "Puerta_PA_Dorm1_Hoja",
+    "Puerta_PA_Dorm2_Hoja",
+    "Puerta_PA_Bano_Hoja",
+    "Puerta_PA_Dorm2_Marco",
+    "Puerta_PA_Bano_Marco",
+    "Puerta_PA_Dorm1_Marco"
+   ]
+  }
+ },
+ "nudos": [],
+ "problemas": [],
+ "terminaciones": [],
+ "uniones": [
+  {
+   "id": 0,
+   "pieza_a": "A1",
+   "pieza_b": "A4",
+   "grupo_a": 109,
+   "grupo_b": 303,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.753,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 11.9,
+    "y": 4.4237,
+    "z": 4.0
+   },
+   "segmento": [
+    {
+     "x": 11.9,
+     "y": 5.8,
+     "z": 4.0
+    },
+    {
+     "x": 11.9,
+     "y": 3.0475,
+     "z": 4.0
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 1,
+   "pieza_a": "A1",
+   "pieza_b": "A6",
+   "grupo_a": 109,
+   "grupo_b": 350,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.753,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 2.575,
+    "y": 4.4237,
+    "z": 4.0
+   },
+   "segmento": [
+    {
+     "x": 2.575,
+     "y": 3.0475,
+     "z": 4.0
+    },
+    {
+     "x": 2.575,
+     "y": 5.8,
+     "z": 4.0
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 2,
+   "pieza_a": "A1",
+   "pieza_b": "A9",
+   "grupo_a": 109,
+   "grupo_b": 356,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.753,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 8.075,
+    "y": 4.4237,
+    "z": 4.0
+   },
+   "segmento": [
+    {
+     "x": 8.075,
+     "y": 5.8,
+     "z": 4.0
+    },
+    {
+     "x": 8.075,
+     "y": 3.0475,
+     "z": 4.0
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 3,
+   "pieza_a": "A1",
+   "pieza_b": "B2",
+   "grupo_a": 109,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 9.025,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 7.2375,
+    "y": 2.8975,
+    "z": 4.0
+   },
+   "segmento": [
+    {
+     "x": 2.725,
+     "y": 2.8975,
+     "z": 4.0
+    },
+    {
+     "x": 11.75,
+     "y": 2.8975,
+     "z": 4.0
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 4,
+   "pieza_a": "A2",
+   "pieza_b": "B1",
+   "grupo_a": 288,
+   "grupo_b": 1,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 7.4,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 0.1043,
+    "y": -0.1025,
+    "z": 4.0
+   },
+   "segmento": [
+    {
+     "x": 0.1043,
+     "y": -0.1025,
+     "z": 7.7
+    },
+    {
+     "x": 0.1043,
+     "y": -0.1025,
+     "z": 0.3
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 5,
+   "pieza_a": "A2",
+   "pieza_b": "B2",
+   "grupo_a": 288,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 7.4,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 0.1043,
+    "y": 2.8975,
+    "z": 4.0
+   },
+   "segmento": [
+    {
+     "x": 0.1043,
+     "y": 2.8975,
+     "z": 7.7
+    },
+    {
+     "x": 0.1043,
+     "y": 2.8975,
+     "z": 0.3
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 6,
+   "pieza_a": "A3",
+   "pieza_b": "A19",
+   "grupo_a": 289,
+   "grupo_b": 398,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 0.853,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 0.1051,
+    "y": 3.4737,
+    "z": 0.95
+   },
+   "segmento": [
+    {
+     "x": 0.1051,
+     "y": 3.9,
+     "z": 0.95
+    },
+    {
+     "x": 0.1051,
+     "y": 3.0475,
+     "z": 0.95
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 7,
+   "pieza_a": "A3",
+   "pieza_b": "B2",
+   "grupo_a": 289,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 7.4,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 0.1051,
+    "y": 2.8975,
+    "z": 4.0
+   },
+   "segmento": [
+    {
+     "x": 0.1051,
+     "y": 2.8975,
+     "z": 7.7
+    },
+    {
+     "x": 0.1051,
+     "y": 2.8975,
+     "z": 0.3
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 8,
+   "pieza_a": "A4",
+   "pieza_b": "A12",
+   "grupo_a": 303,
+   "grupo_b": 347,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.753,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 11.9,
+    "y": 4.4237,
+    "z": 7.9
+   },
+   "segmento": [
+    {
+     "x": 11.9,
+     "y": 5.8,
+     "z": 7.9
+    },
+    {
+     "x": 11.9,
+     "y": 3.0475,
+     "z": 7.9
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 9,
+   "pieza_a": "A4",
+   "pieza_b": "A16",
+   "grupo_a": 303,
+   "grupo_b": 325,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.753,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 11.9,
+    "y": 4.4237,
+    "z": 0.1
+   },
+   "segmento": [
+    {
+     "x": 11.9,
+     "y": 3.0475,
+     "z": 0.1
+    },
+    {
+     "x": 11.9,
+     "y": 5.8,
+     "z": 0.1
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 10,
+   "pieza_a": "A4",
+   "pieza_b": "B2",
+   "grupo_a": 303,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 8.1,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 11.9,
+    "y": 2.8975,
+    "z": 4.0
+   },
+   "segmento": [
+    {
+     "x": 11.9,
+     "y": 2.8975,
+     "z": -0.05
+    },
+    {
+     "x": 11.9,
+     "y": 2.8975,
+     "z": 8.05
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 11,
+   "pieza_a": "A5",
+   "pieza_b": "A17",
+   "grupo_a": 302,
+   "grupo_b": 360,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.7,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 11.8946,
+    "y": 1.3975,
+    "z": 4.925
+   },
+   "segmento": [
+    {
+     "x": 11.8946,
+     "y": 2.7475,
+     "z": 4.925
+    },
+    {
+     "x": 11.8946,
+     "y": 0.0475,
+     "z": 4.925
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 12,
+   "pieza_a": "A5",
+   "pieza_b": "B1",
+   "grupo_a": 302,
+   "grupo_b": 1,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 7.4,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 11.8946,
+    "y": -0.1025,
+    "z": 4.0
+   },
+   "segmento": [
+    {
+     "x": 11.8946,
+     "y": -0.1025,
+     "z": 0.3
+    },
+    {
+     "x": 11.8946,
+     "y": -0.1025,
+     "z": 7.7
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 13,
+   "pieza_a": "A5",
+   "pieza_b": "B2",
+   "grupo_a": 302,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 7.4,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 11.8946,
+    "y": 2.8975,
+    "z": 4.0
+   },
+   "segmento": [
+    {
+     "x": 11.8946,
+     "y": 2.8975,
+     "z": 0.3
+    },
+    {
+     "x": 11.8946,
+     "y": 2.8975,
+     "z": 7.7
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 14,
+   "pieza_a": "A6",
+   "pieza_b": "A12",
+   "grupo_a": 350,
+   "grupo_b": 347,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.753,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 2.575,
+    "y": 4.4237,
+    "z": 7.9
+   },
+   "segmento": [
+    {
+     "x": 2.575,
+     "y": 3.0475,
+     "z": 7.9
+    },
+    {
+     "x": 2.575,
+     "y": 5.8,
+     "z": 7.9
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 15,
+   "pieza_a": "A6",
+   "pieza_b": "A16",
+   "grupo_a": 350,
+   "grupo_b": 325,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.753,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 2.575,
+    "y": 4.4237,
+    "z": 0.1
+   },
+   "segmento": [
+    {
+     "x": 2.575,
+     "y": 5.8,
+     "z": 0.1
+    },
+    {
+     "x": 2.575,
+     "y": 3.0475,
+     "z": 0.1
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 16,
+   "pieza_a": "A6",
+   "pieza_b": "B2",
+   "grupo_a": 350,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 5.7,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 2.575,
+    "y": 2.8975,
+    "z": 4.0
+   },
+   "segmento": [
+    {
+     "x": 2.575,
+     "y": 2.8975,
+     "z": 7.75
+    },
+    {
+     "x": 2.575,
+     "y": 2.8975,
+     "z": 0.25
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 17,
+   "pieza_a": "A7",
+   "pieza_b": "A13",
+   "grupo_a": 327,
+   "grupo_b": 292,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 0.9,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 0.075,
+    "y": 6.45,
+    "z": 0.075
+   },
+   "segmento": [
+    {
+     "x": 0.075,
+     "y": 6.0,
+     "z": 0.075
+    },
+    {
+     "x": 0.075,
+     "y": 6.9,
+     "z": 0.075
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 18,
+   "pieza_a": "A7",
+   "pieza_b": "A14",
+   "grupo_a": 327,
+   "grupo_b": 306,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 0.9,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 11.925,
+    "y": 6.45,
+    "z": 0.075
+   },
+   "segmento": [
+    {
+     "x": 11.925,
+     "y": 6.9,
+     "z": 0.075
+    },
+    {
+     "x": 11.925,
+     "y": 6.0,
+     "z": 0.075
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 19,
+   "pieza_a": "A8",
+   "pieza_b": "A13",
+   "grupo_a": 348,
+   "grupo_b": 292,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 0.9,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 0.075,
+    "y": 6.45,
+    "z": 7.925
+   },
+   "segmento": [
+    {
+     "x": 0.075,
+     "y": 6.9,
+     "z": 7.925
+    },
+    {
+     "x": 0.075,
+     "y": 6.0,
+     "z": 7.925
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 20,
+   "pieza_a": "A8",
+   "pieza_b": "A14",
+   "grupo_a": 348,
+   "grupo_b": 306,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 0.9,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 11.925,
+    "y": 6.45,
+    "z": 7.925
+   },
+   "segmento": [
+    {
+     "x": 11.925,
+     "y": 6.0,
+     "z": 7.925
+    },
+    {
+     "x": 11.925,
+     "y": 6.9,
+     "z": 7.925
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 21,
+   "pieza_a": "A9",
+   "pieza_b": "A12",
+   "grupo_a": 356,
+   "grupo_b": 347,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.753,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 8.075,
+    "y": 4.4237,
+    "z": 7.9
+   },
+   "segmento": [
+    {
+     "x": 8.075,
+     "y": 5.8,
+     "z": 7.9
+    },
+    {
+     "x": 8.075,
+     "y": 3.0475,
+     "z": 7.9
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 22,
+   "pieza_a": "A9",
+   "pieza_b": "B2",
+   "grupo_a": 356,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.8,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 8.075,
+    "y": 2.8975,
+    "z": 5.95
+   },
+   "segmento": [
+    {
+     "x": 8.075,
+     "y": 2.8975,
+     "z": 4.15
+    },
+    {
+     "x": 8.075,
+     "y": 2.8975,
+     "z": 7.75
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 23,
+   "pieza_a": "A10",
+   "pieza_b": "A11",
+   "grupo_a": 358,
+   "grupo_b": 345,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.7,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 9.075,
+    "y": 1.3975,
+    "z": 7.9
+   },
+   "segmento": [
+    {
+     "x": 9.075,
+     "y": 2.7475,
+     "z": 7.9
+    },
+    {
+     "x": 9.075,
+     "y": 0.0475,
+     "z": 7.9
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 24,
+   "pieza_a": "A10",
+   "pieza_b": "A17",
+   "grupo_a": 358,
+   "grupo_b": 360,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.7,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 9.075,
+    "y": 1.3975,
+    "z": 4.925
+   },
+   "segmento": [
+    {
+     "x": 9.075,
+     "y": 2.7475,
+     "z": 4.925
+    },
+    {
+     "x": 9.075,
+     "y": 0.0475,
+     "z": 4.925
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 25,
+   "pieza_a": "A10",
+   "pieza_b": "B1",
+   "grupo_a": 358,
+   "grupo_b": 1,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.975,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 9.075,
+    "y": -0.1025,
+    "z": 6.2625
+   },
+   "segmento": [
+    {
+     "x": 9.075,
+     "y": -0.1025,
+     "z": 4.775
+    },
+    {
+     "x": 9.075,
+     "y": -0.1025,
+     "z": 7.75
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 26,
+   "pieza_a": "A10",
+   "pieza_b": "B2",
+   "grupo_a": 358,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.975,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 9.075,
+    "y": 2.8975,
+    "z": 6.2625
+   },
+   "segmento": [
+    {
+     "x": 9.075,
+     "y": 2.8975,
+     "z": 4.775
+    },
+    {
+     "x": 9.075,
+     "y": 2.8975,
+     "z": 7.75
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 27,
+   "pieza_a": "A11",
+   "pieza_b": "B1",
+   "grupo_a": 345,
+   "grupo_b": 1,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 11.49,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 5.9994,
+    "y": -0.1025,
+    "z": 7.9
+   },
+   "segmento": [
+    {
+     "x": 11.7446,
+     "y": -0.1025,
+     "z": 7.9
+    },
+    {
+     "x": 0.2543,
+     "y": -0.1025,
+     "z": 7.9
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 28,
+   "pieza_a": "A11",
+   "pieza_b": "B2",
+   "grupo_a": 345,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 11.49,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 5.9994,
+    "y": 2.8975,
+    "z": 7.9
+   },
+   "segmento": [
+    {
+     "x": 11.7446,
+     "y": 2.8975,
+     "z": 7.9
+    },
+    {
+     "x": 0.2543,
+     "y": 2.8975,
+     "z": 7.9
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 29,
+   "pieza_a": "A12",
+   "pieza_b": "B2",
+   "grupo_a": 347,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 11.495,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 6.0025,
+    "y": 2.8975,
+    "z": 7.9
+   },
+   "segmento": [
+    {
+     "x": 11.75,
+     "y": 2.8975,
+     "z": 7.9
+    },
+    {
+     "x": 0.2551,
+     "y": 2.8975,
+     "z": 7.9
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 30,
+   "pieza_a": "A15",
+   "pieza_b": "B1",
+   "grupo_a": 322,
+   "grupo_b": 1,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 10.49,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 5.9994,
+    "y": -0.1025,
+    "z": 0.1
+   },
+   "segmento": [
+    {
+     "x": 0.2543,
+     "y": -0.1025,
+     "z": 0.1
+    },
+    {
+     "x": 11.7446,
+     "y": -0.1025,
+     "z": 0.1
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 31,
+   "pieza_a": "A15",
+   "pieza_b": "B2",
+   "grupo_a": 322,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 11.49,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 5.9994,
+    "y": 2.8975,
+    "z": 0.1
+   },
+   "segmento": [
+    {
+     "x": 0.2543,
+     "y": 2.8975,
+     "z": 0.1
+    },
+    {
+     "x": 11.7446,
+     "y": 2.8975,
+     "z": 0.1
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 32,
+   "pieza_a": "A16",
+   "pieza_b": "B2",
+   "grupo_a": 325,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 11.495,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 6.0025,
+    "y": 2.8975,
+    "z": 0.1
+   },
+   "segmento": [
+    {
+     "x": 0.2551,
+     "y": 2.8975,
+     "z": 0.1
+    },
+    {
+     "x": 11.75,
+     "y": 2.8975,
+     "z": 0.1
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 33,
+   "pieza_a": "A17",
+   "pieza_b": "B1",
+   "grupo_a": 360,
+   "grupo_b": 1,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 1.72,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 10.4848,
+    "y": -0.1025,
+    "z": 4.925
+   },
+   "segmento": [
+    {
+     "x": 11.7446,
+     "y": -0.1025,
+     "z": 4.925
+    },
+    {
+     "x": 9.225,
+     "y": -0.1025,
+     "z": 4.925
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 34,
+   "pieza_a": "A17",
+   "pieza_b": "B2",
+   "grupo_a": 360,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 2.52,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 10.4848,
+    "y": 2.8975,
+    "z": 4.925
+   },
+   "segmento": [
+    {
+     "x": 11.7446,
+     "y": 2.8975,
+     "z": 4.925
+    },
+    {
+     "x": 9.225,
+     "y": 2.8975,
+     "z": 4.925
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 35,
+   "pieza_a": "A18",
+   "pieza_b": "A19",
+   "grupo_a": 389,
+   "grupo_b": 398,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 0.853,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 1.3,
+    "y": 3.4737,
+    "z": 0.95
+   },
+   "segmento": [
+    {
+     "x": 1.3,
+     "y": 3.9,
+     "z": 0.95
+    },
+    {
+     "x": 1.3,
+     "y": 3.0475,
+     "z": 0.95
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 36,
+   "pieza_a": "A18",
+   "pieza_b": "B2",
+   "grupo_a": 389,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 4.68,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 1.3,
+    "y": 2.8975,
+    "z": 3.14
+   },
+   "segmento": [
+    {
+     "x": 1.3,
+     "y": 2.8975,
+     "z": 5.48
+    },
+    {
+     "x": 1.3,
+     "y": 2.8975,
+     "z": 0.8
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  },
+  {
+   "id": 37,
+   "pieza_a": "A19",
+   "pieza_b": "B2",
+   "grupo_a": 398,
+   "grupo_b": 2,
+   "tipo": "encaja",
+   "estado": "ok",
+   "terminacion": false,
+   "quien": null,
+   "medida_mm": 0.0,
+   "medida_cm_edificio": 0.0,
+   "largo_m": 0.895,
+   "prevista": true,
+   "pieza_que_ajusta": null,
+   "punto": {
+    "x": 0.7025,
+    "y": 2.8975,
+    "z": 0.95
+   },
+   "segmento": [
+    {
+     "x": 0.2551,
+     "y": 2.8975,
+     "z": 0.95
+    },
+    {
+     "x": 1.15,
+     "y": 2.8975,
+     "z": 0.95
+    }
+   ],
+   "nudo": null,
+   "zonas": [],
+   "en_plancha": null
+  }
+ ],
+ "decisiones_automaticas": [],
+ "huecos": [
+  {
+   "tipo": "hueco",
+   "piezas": [
+    "A3",
+    "A12"
+   ],
+   "grupos": [
+    289,
+    347
+   ],
+   "medida_cm_edificio": 5.0,
+   "medida_mm": 0.5,
+   "largo_cm_edificio": 275.3,
+   "punto": {
+    "x": 0.18,
+    "y": 3.624,
+    "z": 7.8
+   },
+   "texto": "A3 y A12 casi se tocan: queda un hueco de 5 cm (0,5 mm en la maqueta) a lo largo de 275 cm.",
+   "pregunta": "¿Tienen que encontrarse? Si es un error del modelo (un muro corto, una esquina abierta, un muro que no apoya), corregilo en el modelo: en la maqueta queda ese hueco.",
+   "id": 0
+  },
+  {
+   "tipo": "hueco",
+   "piezas": [
+    "A3",
+    "A16"
+   ],
+   "grupos": [
+    289,
+    325
+   ],
+   "medida_cm_edificio": 5.0,
+   "medida_mm": 0.5,
+   "largo_cm_edificio": 275.3,
+   "punto": {
+    "x": 0.18,
+    "y": 5.45,
+    "z": 0.2
+   },
+   "texto": "A3 y A16 casi se tocan: queda un hueco de 5 cm (0,5 mm en la maqueta) a lo largo de 275 cm.",
+   "pregunta": "¿Tienen que encontrarse? Si es un error del modelo (un muro corto, una esquina abierta, un muro que no apoya), corregilo en el modelo: en la maqueta queda ese hueco.",
+   "id": 1
+  },
+  {
+   "tipo": "hueco",
+   "piezas": [
+    "A2",
+    "A11"
+   ],
+   "grupos": [
+    288,
+    345
+   ],
+   "medida_cm_edificio": 5.0,
+   "medida_mm": 0.5,
+   "largo_cm_edificio": 270.0,
+   "punto": {
+    "x": 0.179,
+    "y": 1.397,
+    "z": 7.8
+   },
+   "texto": "A2 y A11 casi se tocan: queda un hueco de 5 cm (0,5 mm en la maqueta) a lo largo de 270 cm.",
+   "pregunta": "¿Tienen que encontrarse? Si es un error del modelo (un muro corto, una esquina abierta, un muro que no apoya), corregilo en el modelo: en la maqueta queda ese hueco.",
+   "id": 2
+  },
+  {
+   "tipo": "hueco",
+   "piezas": [
+    "A2",
+    "A15"
+   ],
+   "grupos": [
+    288,
+    322
+   ],
+   "medida_cm_edificio": 5.0,
+   "medida_mm": 0.5,
+   "largo_cm_edificio": 270.0,
+   "punto": {
+    "x": 0.179,
+    "y": 1.397,
+    "z": 0.2
+   },
+   "texto": "A2 y A15 casi se tocan: queda un hueco de 5 cm (0,5 mm en la maqueta) a lo largo de 270 cm.",
+   "pregunta": "¿Tienen que encontrarse? Si es un error del modelo (un muro corto, una esquina abierta, un muro que no apoya), corregilo en el modelo: en la maqueta queda ese hueco.",
+   "id": 3
+  },
+  {
+   "tipo": "hueco",
+   "piezas": [
+    "A5",
+    "A11"
+   ],
+   "grupos": [
+    302,
+    345
+   ],
+   "medida_cm_edificio": 5.0,
+   "medida_mm": 0.5,
+   "largo_cm_edificio": 270.0,
+   "punto": {
+    "x": 11.82,
+    "y": 2.424,
+    "z": 7.8
+   },
+   "texto": "A5 y A11 casi se tocan: queda un hueco de 5 cm (0,5 mm en la maqueta) a lo largo de 270 cm.",
+   "pregunta": "¿Tienen que encontrarse? Si es un error del modelo (un muro corto, una esquina abierta, un muro que no apoya), corregilo en el modelo: en la maqueta queda ese hueco.",
+   "id": 4
+  },
+  {
+   "tipo": "hueco",
+   "piezas": [
+    "A5",
+    "A15"
+   ],
+   "grupos": [
+    302,
+    322
+   ],
+   "medida_cm_edificio": 5.0,
+   "medida_mm": 0.5,
+   "largo_cm_edificio": 270.0,
+   "punto": {
+    "x": 11.82,
+    "y": 0.474,
+    "z": 0.2
+   },
+   "texto": "A5 y A15 casi se tocan: queda un hueco de 5 cm (0,5 mm en la maqueta) a lo largo de 270 cm.",
+   "pregunta": "¿Tienen que encontrarse? Si es un error del modelo (un muro corto, una esquina abierta, un muro que no apoya), corregilo en el modelo: en la maqueta queda ese hueco.",
+   "id": 5
+  }
+ ],
+ "faltantes": [
+  {
+   "tipo": "superficie_descartada",
+   "grupo": 3,
+   "grupos": [
+    3
+   ],
+   "etiqueta": "Piso Horizontal #3",
+   "area_m2_edificio": 86.25,
+   "punto": {
+    "x": 6.0,
+    "y": 6.0,
+    "z": 4.0
+   },
+   "id": 0,
+   "texto": "Falta piso o techo: 86,3 m² del modelo, a 6,00 m de altura, no quedan en ninguna pieza (Piso Horizontal #3)."
+  },
+  {
+   "tipo": "superficie_descartada",
+   "grupo": 3,
+   "grupos": [
+    3
+   ],
+   "etiqueta": "Piso Horizontal #3",
+   "area_m2_edificio": 79.37,
+   "punto": {
+    "x": 6.016,
+    "y": 5.8,
+    "z": 3.972
+   },
+   "id": 1,
+   "texto": "Falta piso o techo: 79,4 m² del modelo, a 5,80 m de altura, no quedan en ninguna pieza (Piso Horizontal #3)."
+  }
+ ],
+ "no_se_cortan": [
+  {
+   "tipo": "escalera",
+   "grupos": [
+    4,
+    104,
+    107,
+    112,
+    119,
+    120,
+    121,
+    122,
+    123,
+    125,
+    127,
+    128,
+    129,
+    182,
+    202,
+    203,
+    206,
+    208,
+    209,
+    210,
+    211,
+    212,
+    213,
+    214,
+    215,
+    216,
+    217,
+    218
+   ],
+   "peldanos": 16,
+   "punto": {
+    "x": 0.7,
+    "y": 1.5,
+    "z": 3.24
+   },
+   "desde_m": 0.18,
+   "hasta_m": 2.82,
+   "motivo_no_corta": "la placa de 3 mm es más gruesa que el escalón (1,8 mm a esta escala)",
+   "id": 0,
+   "texto": "Escalera de 16 peldaños (de 0,18 a 2,82 m): no se corta, porque la placa de 3 mm es más gruesa que el escalón (1,8 mm a esta escala). No está en ninguna plancha; en la maqueta se hace aparte."
+  },
+  {
+   "tipo": "acetato",
+   "cantidad": 13,
+   "grupos": [
+    49,
+    153,
+    294,
+    308,
+    310,
+    328,
+    330,
+    332,
+    334,
+    353,
+    354,
+    355,
+    362,
+    365,
+    368,
+    371,
+    374,
+    392,
+    394,
+    396
+   ],
+   "punto": {
+    "x": 3.5,
+    "y": 1.075,
+    "z": 0.1
+   },
+   "puntos": [
+    {
+     "x": 3.5,
+     "y": 1.075,
+     "z": 0.1
+    },
+    {
+     "x": 0.1,
+     "y": 4.65,
+     "z": 3.5
+    },
+    {
+     "x": 11.9,
+     "y": 1.5,
+     "z": 3.0
+    },
+    {
+     "x": 11.9,
+     "y": 4.5,
+     "z": 2.25
+    },
+    {
+     "x": 9.0,
+     "y": 1.5,
+     "z": 0.1
+    },
+    {
+     "x": 4.5,
+     "y": 4.5,
+     "z": 0.1
+    },
+    {
+     "x": 9.0,
+     "y": 4.5,
+     "z": 0.1
+    },
+    {
+     "x": 2.575,
+     "y": 4.025,
+     "z": 2.45
+    },
+    {
+     "x": 2.575,
+     "y": 4.025,
+     "z": 6.45
+    },
+    {
+     "x": 8.075,
+     "y": 4.025,
+     "z": 5.9
+    },
+    {
+     "x": 10.4,
+     "y": 1.025,
+     "z": 4.925
+    },
+    {
+     "x": 4.5,
+     "y": 4.5,
+     "z": 7.9
+    },
+    {
+     "x": 4.0,
+     "y": 1.5,
+     "z": 7.9
+    }
+   ],
+   "texto": "13 elemento(s) de las aberturas (vidrios, marcos, hojas de puerta) no se cortan en la placa: la abertura queda como hueco en el muro y cada elemento va aparte, en el archivo de ACETATO (piezas V1 a V13). Es opcional cortarlos: no cambian el armado. Para cortarlos con su muro, elegí cerrar las aberturas.",
+   "id": 1
+  }
+ ],
+ "inventado": [],
+ "cerrar_huecos": {
+  "tipo": "cerrar_huecos",
+  "etiqueta": "Cerrar 6 huecos de una vez",
+  "texto": "Alarga las piezas que casi se tocan hasta que se encuentren. Lo simulamos: no empeora ninguna unión. Si esa separación es a propósito, no lo uses.",
+  "cantidad": 6,
+  "quedan": 0,
+  "correcciones": [
+   {
+    "grupo": 288,
+    "contra": 322,
+    "hasta": "tocar",
+    "pieza": "A2",
+    "pieza_contra": "A15",
+    "crece_mm": 0.5,
+    "acorta_mm": 0.0,
+    "aire_cm": 0.0,
+    "aire_m2": 0.0
+   },
+   {
+    "grupo": 288,
+    "contra": 345,
+    "hasta": "tocar",
+    "pieza": "A2",
+    "pieza_contra": "A11",
+    "crece_mm": 0.5,
+    "acorta_mm": 0.0,
+    "aire_cm": 0.0,
+    "aire_m2": 0.0
+   },
+   {
+    "grupo": 289,
+    "contra": 325,
+    "hasta": "tocar",
+    "pieza": "A3",
+    "pieza_contra": "A16",
+    "crece_mm": 0.5,
+    "acorta_mm": 0.0,
+    "aire_cm": 0.0,
+    "aire_m2": 0.0
+   },
+   {
+    "grupo": 289,
+    "contra": 347,
+    "hasta": "tocar",
+    "pieza": "A3",
+    "pieza_contra": "A12",
+    "crece_mm": 0.5,
+    "acorta_mm": 0.0,
+    "aire_cm": 0.0,
+    "aire_m2": 0.0
+   },
+   {
+    "grupo": 302,
+    "contra": 322,
+    "hasta": "tocar",
+    "pieza": "A5",
+    "pieza_contra": "A15",
+    "crece_mm": 0.5,
+    "acorta_mm": 0.0,
+    "aire_cm": 0.0,
+    "aire_m2": 0.0
+   },
+   {
+    "grupo": 302,
+    "contra": 345,
+    "hasta": "tocar",
+    "pieza": "A5",
+    "pieza_contra": "A11",
+    "crece_mm": 0.5,
+    "acorta_mm": 0.0,
+    "aire_cm": 0.0,
+    "aire_m2": 0.0
+   }
+  ],
+  "aviso": null,
+  "aplicar": {
+   "correcciones_de_borde": [
+    {
+     "grupo": 288,
+     "contra": 322,
+     "hasta": "tocar"
+    },
+    {
+     "grupo": 288,
+     "contra": 345,
+     "hasta": "tocar"
+    },
+    {
+     "grupo": 289,
+     "contra": 325,
+     "hasta": "tocar"
+    },
+    {
+     "grupo": 289,
+     "contra": 347,
+     "hasta": "tocar"
+    },
+    {
+     "grupo": 302,
+     "contra": 322,
+     "hasta": "tocar"
+    },
+    {
+     "grupo": 302,
+     "contra": 345,
+     "hasta": "tocar"
+    }
+   ]
+  },
+  "id": "9b0c1284dc57"
+ },
+ "lo_que_falta": [
+  {
+   "tipo": "piso",
+   "entero": true,
+   "titulo": "Falta un piso o un techo: 86 m², a 6,00 m de altura",
+   "area_m2_edificio": 86.25,
+   "altura_m": 6.0,
+   "punto": {
+    "x": 6.0,
+    "y": 6.0,
+    "z": 4.0
+   },
+   "faltantes": [
+    0,
+    1
+   ],
+   "grupos": [
+    3
+   ],
+   "que_hacer": "Tocá «Cortarlo»: se agrega a las planchas y volvemos a medir. Si no te convence, «Deshacer».",
+   "accion": {
+    "tipo": "cortar",
+    "etiqueta": "Cortarlo",
+    "aplicar": {
+     "overrides": {
+      "3": "floor"
+     }
+    }
+   },
+   "id": 0
+  }
+ ]
+}

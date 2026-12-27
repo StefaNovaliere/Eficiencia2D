@@ -1,9 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ArregloConIA from "@/components/ArregloConIA";
-import { parseArregloIA } from "@/core/arreglo-ia";
+import { arregloGuardado, ArregloPerdidoError, IAOcupadaError, parseArregloIA } from "@/core/arreglo-ia";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const APLICAR = { ediciones_de_borde: [{ grupo: 1, borde: { a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 1, z: 0 } }, mover_m: -0.02, escala: 50 }] };
 const base = { id: "x", estado: "corriendo", etapa: "ia", pasos: [], gasto_usd: 0.03, tope_usd: 1, segundos: 65 };
@@ -149,5 +152,72 @@ describe("arreglo con IA (§7.15)", () => {
     montar(fin({ accion: null }));
     await screen.findByText(/No se encontró ningún cambio/, {}, { timeout: 3000 });
     expect(screen.queryByRole("button", { name: "Aplicar los cambios" })).toBeNull();
+  });
+});
+
+describe("al recargar, sin nadie mirando y con otra persona usándola (26/12)", () => {
+  const servicio = (r: object = {}) => ({
+    proyecto: "archivo-1",
+    clave: () => "a",
+    empezar: vi.fn().mockResolvedValue(parseArregloIA(base)),
+    ver: vi.fn().mockResolvedValue(parseArregloIA(base)),
+    cancelar: vi.fn(),
+    ...r,
+  });
+  const montarla = (s: ReturnType<typeof servicio>) => render(<ArregloConIA servicio={s} veredicto="revisar" ocupado={false} onAplicar={vi.fn()} />);
+
+  it("se retoma: sigue el mismo, y no se empieza otro", async () => {
+    const antes = servicio();
+    montarla(antes);
+    fireEvent.click(screen.getByRole("button", { name: /Que la IA resuelva/ }));
+    await screen.findByText("La IA está trabajando");
+    cleanup();
+    const despues = servicio({ ver: vi.fn().mockResolvedValue(fin()) });
+    montarla(despues);
+    expect(await screen.findByRole("button", { name: "Aplicar los cambios" })).toBeTruthy();
+    expect(despues.ver).toHaveBeenCalledWith("x");
+    expect(despues.empezar).not.toHaveBeenCalled();
+    expect(screen.queryByText(/ya no vale/)).toBeNull();
+    // Descartado, no vuelve a aparecer.
+    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
+    expect(arregloGuardado("archivo-1")).toBeNull();
+  });
+
+  it("si la maqueta cambió mientras tanto, lo dice; y con otro archivo no aparece", async () => {
+    montarla(servicio());
+    fireEvent.click(screen.getByRole("button", { name: /Que la IA resuelva/ }));
+    await screen.findByText("La IA está trabajando");
+    cleanup();
+    montarla(servicio({ clave: () => "otra", ver: vi.fn().mockResolvedValue(fin()) }));
+    expect(await screen.findByText(/ya no vale/)).toBeTruthy();
+    cleanup();
+    const otro = servicio({ proyecto: "archivo-2" });
+    montarla(otro);
+    expect(screen.getByRole("button", { name: /revise el modelo/ })).toBeTruthy();
+    expect(otro.ver).not.toHaveBeenCalled();
+  });
+
+  it("si el servidor ya no lo tiene, se olvida y se puede empezar otro", async () => {
+    montarla(servicio());
+    fireEvent.click(screen.getByRole("button", { name: /Que la IA resuelva/ }));
+    await screen.findByText("La IA está trabajando");
+    cleanup();
+    montarla(servicio({ ver: vi.fn().mockRejectedValue(new ArregloPerdidoError("no está")) }));
+    await waitFor(() => expect(arregloGuardado("archivo-1")).toBeNull());
+    expect(screen.getByRole("button", { name: /revise el modelo/ })).toBeTruthy();
+  });
+
+  it("si se canceló sola, dice por qué", async () => {
+    montarla(servicio({ empezar: vi.fn().mockResolvedValue(parseArregloIA({ ...base, estado: "cancelado", motivo: "nadie_mira" })) }));
+    fireEvent.click(screen.getByRole("button", { name: /Que la IA resuelva/ }));
+    expect(await screen.findByText(/pasaron 5 minutos sin que nadie la mirara/)).toBeTruthy();
+  });
+
+  it("con otra persona usándola se avisa, y no como un error", async () => {
+    montarla(servicio({ empezar: vi.fn().mockRejectedValue(new IAOcupadaError()) }));
+    fireEvent.click(screen.getByRole("button", { name: /Que la IA resuelva/ }));
+    expect((await screen.findByRole("status")).textContent).toBe("Hay otro arreglo en curso, probá en unos minutos.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: /Que la IA resuelva/ })).toBeTruthy();
   });
 });

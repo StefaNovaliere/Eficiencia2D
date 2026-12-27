@@ -55,11 +55,68 @@ export interface ArregloIA {
   topeUsd: number;
   segundos: number;
   error: string | null;
+  /** Por qué se canceló, si no fue la persona: `nadie_mira`. */
+  motivo: string | null;
   propuesta: PropuestaIA | null;
+}
+
+/** Otra persona está usando la IA: no es una falla, se prueba más tarde. */
+export class IAOcupadaError extends Error {
+  constructor() {
+    super("Hay otro arreglo en curso, probá en unos minutos.");
+  }
+}
+
+/** El arreglo ya no está en el servidor (se reinició, o pasó mucho tiempo). */
+export class ArregloPerdidoError extends Error {}
+
+/** El arreglo empezado en este archivo, para retomarlo al recargar la página. */
+export interface ArregloGuardado {
+  id: string;
+  paso: PasoArregloIA;
+  /** Resumen del estado con el que se pidió: con otro, la propuesta no vale. */
+  clave: string;
+}
+
+const LUGAR = (proyecto: string) => `e2d:arreglo-ia:${proyecto}`;
+
+/** Resumen corto de un texto largo (el estado de la maqueta). */
+export function huella(texto: string): string {
+  let a = 5381;
+  let b = 52711;
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto.charCodeAt(i);
+    a = (a * 33) ^ c;
+    b = (b * 31) ^ c;
+  }
+  return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}${texto.length.toString(36)}`;
+}
+
+export function guardarArreglo(proyecto: string | null | undefined, a: ArregloGuardado | null): void {
+  if (!proyecto) return;
+  try {
+    if (a) localStorage.setItem(LUGAR(proyecto), JSON.stringify(a));
+    else localStorage.removeItem(LUGAR(proyecto));
+  } catch {
+    /* sin almacenamiento no se puede retomar; el arreglo anda igual */
+  }
+}
+
+export function arregloGuardado(proyecto: string | null | undefined): ArregloGuardado | null {
+  if (!proyecto) return null;
+  try {
+    const o = rec(JSON.parse(localStorage.getItem(LUGAR(proyecto)) ?? "null"));
+    if (typeof o.id !== "string" || !o.id) return null;
+    return { id: o.id, paso: o.paso === "encastres" ? "encastres" : "modelo", clave: String(o.clave ?? "") };
+  } catch {
+    return null;
+  }
 }
 
 /** Lo que la ventana necesita para pedir un arreglo. `E`: el estado de la revisión. */
 export interface ServicioArregloIA<E> {
+  /** El archivo abierto: con él se retoma el arreglo al recargar. */
+  proyecto?: string | null;
   /** Identifica el estado de la maqueta: una propuesta vale sólo para el suyo. */
   clave: (estado: E) => string;
   empezar: (estado: E, paso: PasoArregloIA) => Promise<ArregloIA>;
@@ -105,6 +162,7 @@ export function parseArregloIA(v: unknown): ArregloIA {
     topeUsd: numero(o.tope_usd),
     segundos: numero(o.segundos),
     error: texto(o.error),
+    motivo: texto(o.motivo),
     propuesta: r && {
       sinIA: r.sin_ia === true,
       corte: texto(r.corte),

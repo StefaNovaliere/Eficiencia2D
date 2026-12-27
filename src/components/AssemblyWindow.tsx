@@ -66,6 +66,7 @@ import {
   type AplicarAccion,
   type ResumenVerificacion,
 } from "@/core/verificacion";
+import { CLAVE_LO_IMPORTANTE } from "@/components/LoImportante";
 import ArregloConIA, { CLAVE_ARREGLO_IA, VEREDICTOS } from "@/components/ArregloConIA";
 import type { ServicioArregloIA } from "@/core/arreglo-ia";
 import type { Veredicto } from "@/core/verificacion";
@@ -544,6 +545,9 @@ export function HojaDeImpresion({
   );
 }
 
+/** m² del modelo que no salen en ninguna pieza. */
+const m2QueFaltan = (xs: Array<{ areaM2Edificio: number }> | undefined) => Math.round((xs ?? []).reduce((t, x) => t + x.areaM2Edificio, 0));
+
 /** Claves de los botones de fuera de la lista, para marcar cuál recalcula. */
 const CLAVE_VANOS = "vanos";
 const CLAVE_ESCALERAS = "escaleras";
@@ -986,7 +990,7 @@ export default function AssemblyWindow({
     /** La escala con la que se aplicó: si el reporte nuevo viene en otra, se explica. */
     escala?: number | null;
     /** El reporte vigente al aplicar: hasta que no llegue OTRO no hay "después". */
-    reporte: { veredicto: Veredicto } | null | undefined;
+    reporte: { veredicto: Veredicto; faltantes: Array<{ areaM2Edificio: number }> } | null | undefined;
     /** Deshacer: recalcula igual, pero no hay un antes y después que contar. */
     sinComparar?: boolean;
   } | null>(null);
@@ -1006,6 +1010,8 @@ export default function AssemblyWindow({
     medida?: { antes: number; despues: number } | null;
     /** El titular cambió: se dice, aunque no se haya ido ningún encuentro. */
     veredicto?: { antes: Veredicto; despues: Veredicto } | null;
+    /** Al cortar un piso o una pared que faltaba: cuántos m² del modelo no salían, y cuántos no salen ahora. */
+    falta?: { antes: number; despues: number } | null;
   } | null>(null);
   /** B8: la línea que explica un reporte recalculado a otra escala. */
   const [avisoEscala, setAvisoEscala] = useState<string | null>(null);
@@ -1027,6 +1033,9 @@ export default function AssemblyWindow({
         resueltos: Math.max(enCurso.resumen.nudos - ahora.nudos, 0),
         nuevos: Math.max(ahora.unionesNoArma - enCurso.resumen.unionesNoArma, 0),
         sinCambios: igual !== null && igual.estado === enCurso.estado,
+        falta: enCurso.clave.startsWith(CLAVE_LO_IMPORTANTE)
+          ? { antes: m2QueFaltan(enCurso.reporte?.faltantes), despues: m2QueFaltan(verificacion.faltantes) }
+          : null,
         medida: cambioDeMedida(enCurso.peorMm, igual),
         veredicto:
           enCurso.reporte && enCurso.reporte.veredicto !== verificacion.veredicto
@@ -1647,7 +1656,15 @@ export default function AssemblyWindow({
             >
               <span className="flex-1 text-[11px] leading-snug">
                 <b className="font-medium">{comparacion.etiqueta}:</b>{" "}
-                {comparacion.medida ? (
+                {comparacion.falta ? (
+                  <span className={comparacion.falta.despues < comparacion.falta.antes ? "" : "text-error"}>
+                    {comparacion.falta.despues < comparacion.falta.antes
+                      ? `ya está en las planchas. Lo que falta de tu modelo bajó de ${comparacion.falta.antes} a ${comparacion.falta.despues} m².`
+                      : "el programa no pudo cortarlo. Conviene deshacerlo y revisar esa parte en tu modelo."}
+                    {comparacion.nuevos > 0 &&
+                      ` ${comparacion.nuevos === 1 ? "Apareció 1 unión nueva que no arma" : `Aparecieron ${comparacion.nuevos} uniones nuevas que no arman`}.`}
+                  </span>
+                ) : comparacion.medida ? (
                   // A5: el lugar sigue, pero con otra medida: se dice cuánto y para qué lado.
                   <span className={comparacion.medida.despues > comparacion.medida.antes ? "text-error" : ""}>
                     ese lugar sigue sin encajar y{" "}
@@ -2119,9 +2136,11 @@ export default function AssemblyWindow({
                 <span className="text-xs font-semibold text-base-content/80">
                   Cómo se interpretó tu modelo ({avisos.length})
                 </span>
-                <span className="rounded bg-base-300/40 px-1 text-[9px] font-semibold text-base-content/60">
-                  No impide armar
-                </span>
+                {!verificacion?.loQueFalta.length && (
+                  <span className="rounded bg-base-300/40 px-1 text-[9px] font-semibold text-base-content/60">
+                    No impide armar
+                  </span>
+                )}
                 <ChevronRight className="w-3 h-3 text-base-content/50 ml-auto transition-transform group-open:rotate-90" />
               </summary>
               <ul className="space-y-1 pt-1">

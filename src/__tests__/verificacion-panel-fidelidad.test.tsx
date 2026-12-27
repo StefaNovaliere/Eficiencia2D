@@ -11,6 +11,9 @@ import pruebaApp from "./fixtures/verificacion-prueba-app-100-recortado.json";
 
 afterEach(cleanup);
 
+/** Con más de 5 avisos los grupos vienen plegados (§6.39): se abren para mirar adentro. */
+const abrirGrupos = () => screen.getAllByRole("button", { expanded: false }).forEach((b) => fireEvent.click(b));
+
 describe("panel de verificación: lo que no es una unión", () => {
   it("muestra faltantes y piezas sin verificar, y explica el revisar sin nudos", () => {
     const v = parseVerificacion(curva)!;
@@ -20,6 +23,8 @@ describe("panel de verificación: lo que no es una unión", () => {
     // A3 / E1: una frase arriba y, aparte, qué se comparó con el modelo.
     expect(screen.getByText(/^Arma, pero hay \d+ cosas para mirar antes de cortar$/)).toBeTruthy();
     expect(screen.getByText(/faltan 8 partes del modelo/)).toBeTruthy();
+    expect(screen.queryByText(/no tiene ninguna unión con otra pieza/)).toBeNull();
+    abrirGrupos();
     expect(screen.getAllByText(/no tiene ninguna unión con otra pieza/)).toHaveLength(3);
 
     expect(screen.getByText(/Partes del modelo que no quedaron en ninguna pieza/)).toBeTruthy();
@@ -31,7 +36,8 @@ describe("panel de verificación: lo que no es una unión", () => {
   it("muestra la pieza partida y explica un no_arma sin uniones en rojo", () => {
     render(<VerificacionPanel verificacion={parseVerificacion(techoHundido)!} />);
     expect(screen.getByText(/sus propias ranuras cortan en pedazos/)).toBeTruthy();
-    expect(screen.getByText(/A1 sale cortada en 2 pedazos/)).toBeTruthy();
+    // Arriba, con qué hacer, y en su grupo.
+    expect(screen.getAllByText(/A1 sale cortada en 2 pedazos/)).toHaveLength(2);
     expect(screen.getByText("2 pedazos")).toBeTruthy();
   });
 
@@ -55,7 +61,7 @@ describe("panel de verificación: lo que no es una unión", () => {
   it("muestra la sección de lo que agrega material, y al tocarla abre la pieza", () => {
     const onSeleccionar = vi.fn();
     render(<VerificacionPanel verificacion={parseVerificacion(curva)!} onSeleccionar={onSeleccionar} />);
-    expect(screen.getByText(/Piezas que agregan material que el modelo no tiene/)).toBeTruthy();
+    fireEvent.click(screen.getByText(/Piezas que agregan material que el modelo no tiene/));
     fireEvent.click(screen.getByText(/B1 ocupa 0.1 m²/));
     expect(onSeleccionar).toHaveBeenCalledWith(claveInventado(0));
   });
@@ -78,6 +84,7 @@ describe("panel de verificación: lo que no es una unión", () => {
     expect(titulos[2]).toMatch(/^No lo pudimos resolver \(3\)/);
     expect(titulos[3]).toMatch(/^Otros lugares para mirar \(1\)/);
     expect(titulos).toHaveLength(4);
+    abrirGrupos();
     expect(screen.getByText("Nudo raro")).toBeTruthy();
   });
 });

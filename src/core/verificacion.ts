@@ -468,6 +468,20 @@ export interface FaltanteVerificacion {
   causa: string | null;
 }
 
+/** Un piso, un techo o una pared grande que no sale en ninguna pieza (§7.22). Resume `faltantes`. */
+export interface LoQueFalta {
+  id: number;
+  tipo: "piso" | "pared";
+  /** `false`: la pieza está, pero le falta una parte grande. */
+  entero: boolean;
+  titulo: string;
+  queHacer: string;
+  /** Ids de `faltantes`; el primero es el que se muestra. */
+  faltantes: number[];
+  /** Cortarlo, si el programa lo había descartado. */
+  accion: AccionProblema | null;
+}
+
 /**
  * Una pieza que ocupa lugar donde el modelo no tiene material (§2.9): tapa un
  * hueco o sobresale. Es la otra mitad de los faltantes y, como ellos, pasa un
@@ -627,6 +641,8 @@ export interface Verificacion {
   huecos: HuecoVerificacion[];
   /** §2.7, del más grande al más chico. Vacío en backends anteriores. */
   faltantes: FaltanteVerificacion[];
+  /** §7.22: los pisos y paredes grandes de `faltantes`, de a uno. Vacío con un servidor anterior. */
+  loQueFalta: LoQueFalta[];
   /** §2.8. Vacío en backends anteriores. */
   noSeCortan: NoSeCortaVerificacion[];
   /** §7.16: las escaleras que sí se cortan. Vacío si no hay o el backend es anterior. */
@@ -1125,6 +1141,16 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
 
   const correccionesDeBorde = parseCorreccionesInformadas(o.correcciones_de_borde);
   const edicionesDeBorde = parseEdicionesInformadas(o.ediciones_de_borde);
+  const loQueFalta: LoQueFalta[] = lista(o.lo_que_falta).map((x, i) => ({
+    id: num(x.id, i),
+    tipo: x.tipo === "pared" ? "pared" : "piso",
+    entero: x.entero !== false,
+    titulo: str(x.titulo),
+    queHacer: str(x.que_hacer),
+    faltantes: numeros(x.faltantes),
+    accion: x.accion == null ? null : (acciones([x.accion])[0] ?? null),
+  }));
+
   const sinMedir: SinMedir[] = lista(o.sin_medir)
     .map((x) => ({ parte: str(x.parte), texto: str(x.texto) }))
     .filter((x) => x.parte || x.texto);
@@ -1313,6 +1339,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     decisionesAutomaticas: decisionesPar(o.decisiones_automaticas),
     huecos,
     faltantes,
+    loQueFalta,
     noSeCortan,
     escaleras,
     correccionesDeBorde,
