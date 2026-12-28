@@ -33,4 +33,30 @@ describe("panel de un componente en pantallas angostas", () => {
     fireEvent.pointerUp(manija, { clientY: 100 + UMBRAL_CERRAR_PX + 10 });
     expect(cerrar).toHaveBeenCalledTimes(2);
   });
+
+  it("con resumen: deslizarla la sube, la baja y recién después la cierra", () => {
+    const [cerrar, subir] = [vi.fn(), vi.fn()];
+    const armar = (subida: boolean) => (
+      <HojaInferior titulo="Componente" onCerrar={cerrar} resumen={<p>corto</p>} subida={subida} onSubir={subir}>
+        <p>entero</p>
+      </HojaInferior>
+    );
+    const { rerender } = render(armar(false));
+    const deslizar = (dy: number) => {
+      const manija = screen.getByRole("button", { name: "Cerrar el panel" }).parentElement!.parentElement!;
+      fireEvent.pointerDown(manija, { clientY: 300 });
+      fireEvent.pointerUp(manija, { clientY: 300 + dy });
+    };
+    expect(screen.queryByText("entero")).toBeNull();
+    deslizar(-UMBRAL_CERRAR_PX - 10);
+    expect(subir).toHaveBeenLastCalledWith(true);
+    rerender(armar(true));
+    expect(screen.getByText("entero")).toBeTruthy();
+    deslizar(UMBRAL_CERRAR_PX + 10);
+    expect(subir).toHaveBeenLastCalledWith(false);
+    expect(cerrar).not.toHaveBeenCalled();
+    rerender(armar(false));
+    deslizar(UMBRAL_CERRAR_PX + 10);
+    expect(cerrar).toHaveBeenCalledTimes(1);
+  });
 });
