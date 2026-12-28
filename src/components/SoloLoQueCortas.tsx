@@ -18,17 +18,18 @@ const PARA_FIJARSE: readonly { nombre: string; trazo: ReactNode }[] = [
 
 /**
  * Qué va en el archivo y cómo exportarlo: el ÚNICO lugar donde se dice (pedido del dueño, 28/12).
+ * Es un consejo, no un requisito: un archivo sin limpiar se procesa igual.
  * La ayuda de cada programa no lo repite. Va en Subir, siempre a la vista.
  */
 export default function SoloLoQueCortas() {
   return (
     <section aria-labelledby="solo-lo-que-cortas" data-testid="solo-lo-que-cortas" className="rounded-lg border border-base-content/40 px-3 py-2 leading-snug">
       <h3 id="solo-lo-que-cortas" className="font-bold text-base-content">
-        Subí sólo lo que vas a cortar con láser
+        Es mejor subir sólo lo que vas a cortar con láser
       </h3>
       <p className="mt-0.5 text-sm leading-snug text-base-content/85">
-        Todo lo que esté en el archivo se convierte en piezas. Si algo lo vas a hacer con otro material, o no va en la maqueta, sacalo antes de
-        exportar.
+        Todo lo que esté en el archivo se convierte en piezas. Con un archivo limpio sale mejor, pero no es obligatorio: si algo lo vas a hacer con
+        otro material, o no va en la maqueta, conviene sacarlo antes de exportar.
       </p>
       <p id="fijate-si-queres-cortar" className="mt-1.5 text-[13px] font-semibold">
         Fijate si querés cortar:
