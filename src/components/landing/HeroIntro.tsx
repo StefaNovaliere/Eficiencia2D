@@ -2,7 +2,8 @@
 
 import { forwardRef } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowDown, ArrowRight } from "lucide-react";
+import { irAlRecorrido } from "./landingScroll";
 
 /**
  * Llamado principal de la portada: el MISMO texto en la barra, en el inicio y al
@@ -10,6 +11,26 @@ import { ArrowRight } from "lucide-react";
  */
 export const CTA_PRINCIPAL = "Subir mi modelo";
 export const CTA_HREF = "/home";
+export const CTA_EJEMPLO = "Probar con un ejemplo";
+/** Los ejemplos se eligen en Subir. */
+export const EJEMPLO_HREF = "/home";
+
+/** Baja a las etapas del recorrido. */
+export function EnlaceRecorrido({ className = "", flecha = false }: { className?: string; flecha?: boolean }) {
+  return (
+    <a
+      href="#recorrido"
+      onClick={(e) => {
+        e.preventDefault();
+        irAlRecorrido();
+      }}
+      className={`inline-flex min-h-11 items-center gap-1.5 ${className}`}
+    >
+      Cómo funciona
+      {flecha && <ArrowDown size={14} aria-hidden />}
+    </a>
+  );
+}
 
 /**
  * Texto de bienvenida de la portada. Lo usa la animación (`CasaExplode`) y también
@@ -18,40 +39,41 @@ export const CTA_HREF = "/home";
  */
 const HeroIntro = forwardRef<HTMLDivElement>(function HeroIntro(_props, ref) {
   return (
-    <div ref={ref} className="casa-intro">
-      <p className="casa-intro-badge">modelos 3D · corte · nube</p>
+    <div
+      ref={ref}
+      data-testid="portada-inicio"
+      className="casa-intro max-md:!justify-start max-md:!pb-0 max-md:!pt-[5.5rem]"
+    >
       <img
         src="/images/logoFaviconE2d.svg"
         alt="Eficiencia2D"
         width={239}
         height={107}
-        className="casa-intro-logo e2d-logo-glow"
+        className="casa-intro-logo e2d-logo-glow !mb-3 !h-12 max-md:!hidden"
       />
-      <h1 className="casa-intro-title e2d-title-glow">
-        Cortá en{" "}
-        <span className="text-primary">
-          3D
-        </span>
-        . Exportá planchas.
+      <h1 className="casa-intro-title e2d-title-glow !mb-4 !text-[clamp(2rem,4.4vw,3.5rem)]">
+        Hacé tu maqueta con <span className="text-primary">corte láser</span> desde tu modelo 3D
       </h1>
-      <p className="casa-intro-lead">
-        La mayor parte del trabajo es revisar el modelo, medir y marcar cortes.
-        Las planchas vienen al final.
+      <p className="casa-intro-lead !mb-3 !text-base-content md:!max-w-[38rem]">
+        Para maquetas de arquitectura. Te decimos si arma antes de que cortes, y te llevás los archivos para el láser.
+      </p>
+      <p className="mb-5 max-w-[38rem] text-sm leading-relaxed text-base-content/85 md:text-base">
+        <strong>Qué traer:</strong> tu modelo 3D exportado a <strong>.obj</strong> desde SketchUp Pro o Go, Blender, Rhino,
+        Revit o Archicad.
       </p>
       <div className="casa-intro-cta">
         <Link href={CTA_HREF} className="e2d-btn-neon inline-flex">
           {CTA_PRINCIPAL}
-          <ArrowRight size={16} />
+          <ArrowRight size={16} aria-hidden />
         </Link>
-        {/* Antes saltaba al final de la página (#probar) y salteaba justo el recorrido. */}
-        <button
-          type="button"
-          onClick={() => window.scrollBy({ top: window.innerHeight, behavior: "smooth" })}
-          className="btn btn-ghost border border-primary/25 text-primary/90"
-        >
-          Ver el flujo
-        </button>
+        <Link href={EJEMPLO_HREF} className="btn btn-outline min-h-11">
+          {CTA_EJEMPLO}
+        </Link>
       </div>
+      <p className="mt-2 flex flex-wrap items-center justify-center gap-x-5 text-sm">
+        <span className="font-semibold">Podés probarlo sin cuenta.</span>
+        <EnlaceRecorrido flecha className="text-primary underline underline-offset-4" />
+      </p>
     </div>
   );
 });
