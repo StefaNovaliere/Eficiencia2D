@@ -148,7 +148,7 @@ describe("Estrategias: misma interfaz para todos los programas", () => {
     expect(PROGRAMAS.rhino.opcionesACuidar.join(" ")).toContain("As OBJ objects");
     expect(PROGRAMAS.revit.exportaObj).toEqual({ desde: "2022" });
     expect(PROGRAMAS.archicad.opcionesACuidar).toContain("Unidad de dibujo: 1 metro.");
-    expect(REGLAS_COMUNES).toHaveLength(3);
+    expect(REGLAS_COMUNES).toHaveLength(2); // 28/12: la del terreno pasó al cartel `SoloLoQueCortas`.
   });
 
   it("SketchUp Free no exporta .obj, y es el único con límites", () => {
@@ -355,12 +355,10 @@ describe("Subir: no se pregunta de qué programa viene", () => {
 });
 
 describe("Subir: guía de exportación (enlace)", () => {
-  it("el enlace abre el selector con los pasos y las reglas comunes; elegir es sólo para leer", () => {
+  it("el enlace abre el selector con los pasos; elegir es sólo para leer", () => {
     render(<Harness />);
     expect(screen.queryByTestId("guia-abierta")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /¿Cómo exporto mi modelo a \.obj\?/ }));
-    const guia = screen.getByTestId("guia-abierta");
-    expect(guia).toHaveTextContent("borrá lo que no es el edificio");
     const selector = within(screen.getByRole("group", { name: "Programa para ver cómo exportar" }));
     fireEvent.click(selector.getByRole("button", { name: "Blender" }));
     expect(screen.getByTestId("guia-exportar")).toHaveTextContent("Archivo → Exportar → Wavefront (.obj).");

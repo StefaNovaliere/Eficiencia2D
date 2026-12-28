@@ -5,14 +5,16 @@ import AvisosDeSubida from "@/components/AvisosDeSubida";
 import ElegirPosicion from "@/components/ElegirPosicion";
 import type { AvisoDeSubida, PosicionDelEdificio } from "@/core/pipeline";
 import TamanoDelEdificio from "@/components/TamanoDelEdificio";
-import { PLACA_POR_DEFECTO, placaParaApi } from "@/core/placa";
+import SoloLoQueCortas from "@/components/SoloLoQueCortas";
+import { PLACA_POR_DEFECTO, nombrePlaca, placaParaApi, type PlacaMm } from "@/core/placa";
+import { usePago } from "@/core/pago";
 import { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { useUIStore } from "@/stores/uiStore";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileBox, RotateCcw, Trash2, Upload } from "lucide-react";
 import { confirmarUnidad, elegirUnidad, RevisarArchivoError, uploadModelFile, uploadDemoObj, recomputeTopology, resolveOriginalFilename, overridesToRecord, type SplitOperation } from "@/services/api";
 import DemoButton from "./DemoButton";
-import { CASA, EDIFICIO, type Ejemplo } from "@/core/ejemplos";
+import { EJEMPLOS, type Ejemplo } from "@/core/ejemplos";
 import SavedProjectsPicker from "./SavedProjectsPicker";
 import { useAuth } from "@/context/AuthContext";
 import { useProjectContext } from "@/context/ProjectContext";
@@ -22,7 +24,7 @@ import EsperaProceso from "./EsperaProceso";
 import { formatearPeso } from "@/core/espera";
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
 import { useCameraNavigation } from "@/context/CameraNavigationContext";
-import { AvisoOtroFormato, EnlaceGuiaExportar, LineaProgramaOrigen, ReglasParaSubir } from "./PreguntaProgramaOrigen";
+import { AvisoOtroFormato, EnlaceGuiaExportar, LineaProgramaOrigen } from "./PreguntaProgramaOrigen";
 import {
   BYTES_DEL_ENCABEZADO,
   EXTENSIONES_ACEPTADAS,
@@ -74,7 +76,7 @@ export function SelectorEscalaMaqueta({
 }) {
   const esOtra = !(ESCALAS_PRINCIPALES as readonly number[]).includes(value);
   const tarjeta = (activa: boolean) =>
-    `flex min-h-[4.25rem] flex-1 basis-28 flex-col justify-center rounded-lg border-2 px-3.5 text-left ${
+    `flex min-h-[3.25rem] flex-1 basis-28 flex-col justify-center rounded-lg border-2 px-3 text-left leading-tight ${
       activa ? "border-neutral bg-neutral text-neutral-content" : "border-base-300 text-base-content hover:border-base-content/60"
     }`;
   return (
@@ -120,6 +122,38 @@ export function SelectorEscalaMaqueta({
   );
 }
 
+/**
+ * Escala y material juntos: son las dos cosas que deciden el corte y vienen elegidas solas,
+ * así que se ven sin desplazar (el material quedaba debajo del borde en una notebook). Las
+ * cuatro placas van en un renglón: `SelectorPlaca` se ajusta desde acá.
+ */
+function EscalaYMaterial({
+  escala,
+  onEscala,
+  placaMm,
+  onPlaca,
+}: {
+  escala: number;
+  onEscala: (escala: number) => void;
+  placaMm: PlacaMm;
+  onPlaca: (mm: PlacaMm) => void;
+}) {
+  return (
+    <div data-testid="escala-y-material">
+      <h2 className="mb-1 font-bold leading-snug">¿A qué escala querés la maqueta?</h2>
+      <SelectorEscalaMaqueta value={escala} onChange={onEscala} />
+      <h2 className="mb-1 mt-2 font-bold leading-snug">¿Con qué la vas a hacer?</h2>
+      <div className="[&_button]:min-h-[3.25rem] [&_button]:px-2 [&_button]:py-1 [&_button]:leading-tight sm:[&_[role=group]]:grid-cols-4 sm:[&_[role=group]]:gap-2 sm:[&_[id^=placa-]]:text-xs sm:[&_[id^=placa-]]:leading-tight">
+        <SelectorPlaca value={placaMm} onChange={onPlaca} escala={escala} />
+      </div>
+      <p className="mt-1.5 text-[13px] leading-snug text-base-content/75">
+        Lo que importa es el espesor: los encuentros se calculan con esa medida. Si usás otro material, elegí el que mida lo mismo; si no sabés,
+        dejá MDF de 3 mm. La escala la podés cambiar después.
+      </p>
+    </div>
+  );
+}
+
 export default function UploadForm() {
   const router = useRouter();
   const { token } = useAuth();
@@ -152,6 +186,12 @@ export default function UploadForm() {
   const [espera, setEspera] = useState<{ desde: number; etapa: "procesando" | "abriendo" } | null>(null);
   /** Con un proyecto cargado, el formulario de subida queda escondido hasta pedirlo. */
   const [quiereReemplazar, setQuiereReemplazar] = useState(false);
+  /** Escala y material que se conservaron al reemplazar el archivo (antes volvían solos a 1:100 y 3 mm). */
+  const [conservado, setConservado] = useState<{ escala: number; placaMm: PlacaMm } | null>(null);
+  /** «Empezar de cero» borra todo: primero pregunta. */
+  const [confirmaBorrar, setConfirmaBorrar] = useState(false);
+  const cobra = usePago((p) => p.activo);
+  const formularioRef = useRef<HTMLDivElement>(null);
   const [openingProjectId, setOpeningProjectId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [dragActive, setDragActive] = useState(false);
@@ -211,8 +251,16 @@ export default function UploadForm() {
     [registrarDeteccion],
   );
 
+  // El formulario aparece debajo de la tarjeta: sin esto, en una notebook no se ve que apareció.
+  useEffect(() => {
+    if (quiereReemplazar) formularioRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }, [quiereReemplazar]);
+
   const handleStartNewProject = useCallback(() => {
     resetProject();
+    setConfirmaBorrar(false);
+    setQuiereReemplazar(false);
+    setConservado(null);
     detectarOrigen(null);
     setError("");
     clearFileInput();
@@ -228,11 +276,18 @@ export default function UploadForm() {
         return;
       }
       setOtroFormato(null);
-      if (hasActiveProject) resetProject();
+      if (hasActiveProject) {
+        resetProject();
+        setScale(scale);
+        setPlacaMm(placaMm);
+        setConservado({ escala: scale, placaMm });
+        setQuiereReemplazar(false);
+        setConfirmaBorrar(false);
+      }
       setFile(f);
       detectarOrigen(f);
     },
-    [hasActiveProject, resetProject, setFile, clearFileInput, detectarOrigen],
+    [hasActiveProject, resetProject, setFile, clearFileInput, detectarOrigen, scale, setScale, placaMm, setPlacaMm],
   );
 
   const handleDrag = useCallback((e: React.DragEvent) => {
@@ -281,7 +336,11 @@ export default function UploadForm() {
   const puedeCambiarTamano = Boolean(unidadDelModelo && unidadDelModelo.opciones.length > 0);
   const preguntarTamano = puedeCambiarTamano && (faltaTamano || cambiandoTamano);
 
-  /** La persona dijo cuánto mide: el backend vuelve a leer el archivo ya subido y se sigue a la revisión. */
+  /**
+   * La persona dijo cuánto mide: el backend vuelve a leer el archivo ya subido. NO pasa sola a la
+   * revisión (27/12): un segundo clic en el mismo lugar caía en «Continuar a planchas» y la salteaba. Queda la
+   * medida a la vista, con la escala y el material, y se sigue con «Continuar».
+   */
   const handleElegirUnidad = async (elegida: string) => {
     if (!fileId || !phase1Result) return;
     const nombre = displayName;
@@ -296,8 +355,6 @@ export default function UploadForm() {
         const unidad = await confirmarUnidad(pedido, token);
         setPhase1Result({ ...phase1Result, unidad });
         setCambiandoTamano(false);
-        setEspera((e) => (e ? { ...e, etapa: "abriendo" } : e));
-        router.push(nestingData ? "/nesting" : "/review");
         return;
       }
       const res = await elegirUnidad(pedido, token);
@@ -311,10 +368,9 @@ export default function UploadForm() {
       setPhase1Result(res.topology);
       setPreviewObj(res.preview_obj);
       setCambiandoTamano(false);
-      setEspera((e) => (e ? { ...e, etapa: "abriendo" } : e));
-      router.push("/review");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "No se pudo cambiar la medida.");
+    } finally {
       setIsParsing(false);
       setEspera(null);
     }
@@ -429,6 +485,8 @@ export default function UploadForm() {
 
       try {
         if (hasActiveProject) resetProject();
+        setQuiereReemplazar(false);
+        setConfirmaBorrar(false);
 
         const backendRes = await openUserProject(token, project.id);
         const displayName =
@@ -520,7 +578,18 @@ export default function UploadForm() {
           nextLabel: avisosDelArchivo && !hasActiveProject ? "Seguir con este archivo" : "Continuar",
           onNext: hasActiveProject ? handleContinueProject : () => void handleSubmit(revisado),
           canNext: hasActiveProject ? !faltaTamano : !!file && !isParsing && !faltaPosicion,
-          ...(hasActiveProject ? {} : { secondaryLabel: "Probar con un ejemplo", onSecondary: () => void handleLoadDemo(EDIFICIO) }),
+          hint: faltaTamano
+            ? "Contestá cuánto mide tu edificio para seguir"
+            : hasActiveProject
+              ? undefined
+              : !file
+                ? "Elegí un archivo .obj para seguir"
+                : faltaPosicion
+                  ? "Elegí cómo va parado tu edificio para seguir"
+                  : undefined,
+          ...(hasActiveProject
+            ? {}
+            : { ejemplos: EJEMPLOS.map((e) => ({ titulo: e.titulo, detalle: e.detalle, onElegir: () => void handleLoadDemo(e) })) }),
         },
   );
 
@@ -563,6 +632,12 @@ export default function UploadForm() {
 
   return (
     <>
+      {/* Arriba de todo: antes iba al final del formulario, y con un modelo cargado no se veía. */}
+      {error && (
+        <div role="alert" className="alert alert-error mb-4 rounded-xl shadow-sm">
+          <span>{error}</span>
+        </div>
+      )}
       {hasActiveProject && (
         <div className="w-full rounded-lg border border-base-300 mb-6" data-testid="proyecto-cargado">
           <div className="flex flex-col p-5 md:p-6 gap-4">
@@ -574,19 +649,23 @@ export default function UploadForm() {
                 <p className="font-semibold text-base-content">Tu modelo ya está cargado</p>
                 <p className="text-sm text-base-content/70 truncate" title={displayName}>{displayName}</p>
                 {medidas && !faltaTamano && (
-                  <p className="text-xs text-base-content/60 mt-1.5 leading-relaxed">
-                    El edificio mide {textoMedidasEdificio(medidas)} (lo leímos {textoUnidad(phase1Result)}
-                    {unidadDelArchivo && <span data-testid="unidad-del-archivo">; según tu archivo, {unidadDelArchivo}</span>}).
-                    {" "}A 1:{scale}, la maqueta mide unos {textoMedidasMaqueta(medidas, scale)}.
-                  </p>
+                  <div className="mt-1.5" data-testid="medida-confirmada">
+                    <p className="font-bold leading-snug">
+                      A 1:{scale}, la maqueta mide unos {textoMedidasMaqueta(medidas, scale)}.
+                    </p>
+                    <p className="mt-0.5 text-sm leading-snug text-base-content/75">
+                      El edificio mide {textoMedidasEdificio(medidas)} (lo leímos {textoUnidad(phase1Result)}
+                      {unidadDelArchivo && <span data-testid="unidad-del-archivo">; según tu archivo, {unidadDelArchivo}</span>}).
+                    </p>
+                  </div>
                 )}
                 {puedeCambiarTamano && !preguntarTamano && (
-                  <button type="button" className="link text-xs mt-1" onClick={() => setCambiandoTamano(true)}>
+                  <button type="button" className="btn btn-sm btn-outline mt-2 min-h-10" onClick={() => setCambiandoTamano(true)}>
                     ¿No mide eso? Cambiar el tamaño
                   </button>
                 )}
                 {medidaRara && !preguntarTamano && (
-                  <p className="text-xs text-warning mt-1.5 leading-relaxed" data-testid="medida-sospechosa">
+                  <p className="text-sm text-warning mt-1.5 leading-snug" data-testid="medida-sospechosa">
                     ¿Puede ser que tu modelo esté en otra unidad? Esa medida no parece la de un
                     edificio. Revisá en tu programa en qué unidad lo exportaste antes de seguir.
                   </p>
@@ -603,51 +682,59 @@ export default function UploadForm() {
                 onCancelar={cambiandoTamano && !faltaTamano ? () => setCambiandoTamano(false) : undefined}
               />
             )}
-            {!nestingData && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <span className="w-full font-bold">Escala de la maqueta</span>
-                <SelectorEscalaMaqueta value={scale} onChange={setScale} />
-                <span className="w-full font-bold">Material y espesor</span>
-                <SelectorPlaca value={placaMm} onChange={setPlacaMm} escala={scale} />
-              </div>
-            )}
-            <div>
-              <p className="text-sm text-base-content/55">
+            {!nestingData && <EscalaYMaterial escala={scale} onEscala={setScale} placaMm={placaMm} onPlaca={setPlacaMm} />}
+            {!faltaTamano && (
+              <p className="text-sm text-base-content/85" role="status">
                 {nestingData
-                  ? "Siguiente paso: revisar las planchas y descargar."
-                  : "Siguiente paso: revisar que la maqueta arme."}
+                  ? "Seguí con «Continuar», abajo: vas a revisar las planchas y descargar."
+                  : "Si la medida, la escala y el material están bien, seguí con «Continuar», abajo: vas a revisar que la maqueta arme."}
               </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-              {!quiereReemplazar && (
+            )}
+            {confirmaBorrar ? (
+              <div role="group" aria-labelledby="confirmar-borrar" className="rounded-lg border border-error p-3">
+                <p id="confirmar-borrar" className="font-semibold">
+                  Se borra el modelo y lo que corregiste. ¿Seguro?
+                </p>
+                <div className="mt-2 flex flex-wrap gap-3">
+                  <button type="button" autoFocus className="btn btn-outline min-h-11" onClick={() => setConfirmaBorrar(false)}>
+                    No, dejarlo
+                  </button>
+                  <button type="button" className="btn btn-error min-h-11" onClick={handleStartNewProject}>
+                    Sí, borrar todo
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                {!quiereReemplazar && (
+                  <button type="button" className="btn btn-outline min-h-11" onClick={() => setQuiereReemplazar(true)}>
+                    <RotateCcw size={14} aria-hidden />
+                    Subir otro archivo (reemplaza este)
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="link link-hover text-base-content/55 inline-flex items-center gap-1"
-                  onClick={() => setQuiereReemplazar(true)}
+                  className="link ml-auto inline-flex min-h-11 items-center gap-1.5 text-sm text-base-content/75"
+                  onClick={() => setConfirmaBorrar(true)}
                 >
-                  <RotateCcw size={12} />
-                  Subir otro archivo (reemplaza este)
+                  <Trash2 size={14} aria-hidden />
+                  Empezar de cero
                 </button>
-              )}
-              <button
-                type="button"
-                className="link link-hover text-base-content/55 inline-flex items-center gap-1"
-                onClick={handleStartNewProject}
-              >
-                <Trash2 size={12} />
-                Empezar de cero
-              </button>
-            </div>
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {mostrarFormulario && (
-      <div className="w-full relative">
+      <div ref={formularioRef} className="relative w-full scroll-mt-24">
         <div>
-          <h2 className="mb-3 text-xl font-bold">Tu modelo</h2>
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
+            <h2 className="text-xl font-bold leading-snug">Tu modelo</h2>
+            <p className="text-sm font-semibold">{cobra ? "No necesitás cuenta para revisar tu modelo" : "No necesitás cuenta"}</p>
+          </div>
           {hasActiveProject && (
-            <div className="flex items-center gap-2 mb-4 text-xs text-base-content/50">
+            <div className="flex items-center gap-2 mb-3 text-sm text-base-content/75">
               <Upload size={14} />
               <span>El archivo nuevo reemplaza al modelo cargado.</span>
             </div>
@@ -655,7 +742,7 @@ export default function UploadForm() {
           {/* Drop zone */}
           <div
             ref={dropRef}
-            className={`relative w-full border-2 border-dashed rounded-lg p-6 md:p-8 text-center transition-colors cursor-pointer ${
+            className={`relative w-full border-2 border-dashed rounded-lg p-2 text-center transition-colors cursor-pointer ${
               dragActive
                 ? "border-primary bg-primary/5"
                 : file
@@ -677,25 +764,29 @@ export default function UploadForm() {
               onChange={handleFileChange}
             />
             {file ? (
-              <div className="flex items-center gap-4 text-left p-2">
-                <FileBox size={34} className="shrink-0 text-accent" aria-hidden />
+              <div className="flex min-h-10 items-center gap-3 text-left">
+                <FileBox size={30} className="shrink-0 text-accent" aria-hidden />
                 <div>
                   <p className="font-bold text-base-content break-words">{nombreCortable(file.name)}</p>
                   <p className="text-sm text-base-content/60">{formatearPeso(file.size)}</p>
                 </div>
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center gap-2">
-                <p className="hidden text-lg font-bold md:block">Arrastrá tu archivo .obj acá</p>
-                <p className="hidden text-base-content/60 md:block">o elegilo de tu computadora</p>
-                <span className="btn btn-neutral md:mt-3">
+              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+                <p className="hidden font-bold md:block">Arrastrá tu archivo .obj acá o</p>
+                <span className="btn btn-neutral">
                   <Upload size={16} aria-hidden /> Buscar archivo .obj
                 </span>
               </div>
             )}
           </div>
 
-          {file && !otroFormato && <LineaProgramaOrigen className="mt-2 text-center" />}
+          {file && !otroFormato && <LineaProgramaOrigen className="mt-1.5" />}
+
+          <div className="mt-1.5 text-[13px] leading-snug">
+            <p className="text-base-content/85">SketchUp Free (el del navegador) no exporta .obj: hace falta SketchUp Go o Pro.</p>
+            <EnlaceGuiaExportar />
+          </div>
 
           {file && avisosDelArchivo && (
             <div className="mt-3">
@@ -717,43 +808,26 @@ export default function UploadForm() {
             />
           )}
 
-          {/* Con los avisos del archivo o la pregunta a la vista, las reglas ya no hacen falta. */}
+          {/* Con los avisos del archivo o la pregunta a la vista, el cartel ya no hace falta. */}
           {!revisado && (
-            <div className="mt-4">
-              <ReglasParaSubir />
+            <div className="mt-2">
+              <SoloLoQueCortas />
             </div>
           )}
 
-          <div className="mt-3">
-            <EnlaceGuiaExportar />
-          </div>
-
-          {/* Escala de la MAQUETA (B1). Lo demás (unidad, programa de origen) se lee del archivo. */}
-          <div className="mt-6">
-            <h2 className="mb-3 text-xl font-bold">¿A qué escala querés la maqueta?</h2>
-            <div>
-              <SelectorEscalaMaqueta value={scale} onChange={setScale} />
-            </div>
-            <p className="text-sm text-base-content/60 mt-2.5 leading-relaxed">
-              1:{scale} = la maqueta es {scale} veces más chica que el edificio. La podés cambiar después.
-            </p>
-          </div>
-
-          <div className="mt-6">
-            <h2 className="mb-3 text-xl font-bold">¿Con qué la vas a hacer?</h2>
-            <SelectorPlaca value={placaMm} onChange={setPlacaMm} escala={scale} />
-            <p className="text-sm text-base-content/60 mt-2.5 leading-relaxed">
-              Lo que importa es el espesor: los encuentros se calculan con esa medida. Si usás otro material, elegí el que mida lo mismo. Si no sabés, dejá MDF de 3 mm.
-            </p>
-          </div>
-
-          {error && (
-            <div className="alert alert-error shadow-sm mt-6 rounded-xl">
-              <svg xmlns="http://www.w3.org/2000/svg" className="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-              <span>{error}</span>
+          {/* Con un modelo cargado, la escala y el material ya están en su tarjeta, arriba. */}
+          {!hasActiveProject && (
+            <div className="mt-2">
+              {conservado?.escala === scale && conservado.placaMm === placaMm && (
+                <p className="mb-1.5 text-sm font-medium" role="status">
+                  Dejamos lo que habías elegido: 1:{scale} y {nombrePlaca(placaMm)}.
+                </p>
+              )}
+              <EscalaYMaterial escala={scale} onEscala={setScale} placaMm={placaMm} onPlaca={setPlacaMm} />
             </div>
           )}
 
+          {!hasActiveProject && <DemoButton onElegir={(e) => void handleLoadDemo(e)} />}
         </div>
       </div>
       )}
@@ -764,10 +838,6 @@ export default function UploadForm() {
         openingProjectId={openingProjectId}
         disabled={isParsing}
       />
-
-      {!hasActiveProject && (
-        <DemoButton onEdificio={() => void handleLoadDemo(EDIFICIO)} onCasa={() => void handleLoadDemo(CASA)} />
-      )}
     </>
   );
 }
