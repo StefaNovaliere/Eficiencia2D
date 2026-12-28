@@ -1,7 +1,7 @@
 "use client";
 
 import { PLACA_POR_DEFECTO, parsePlaca, type PlacaMm } from "@/core/placa";
-import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode, useCallback } from "react";
 import type {
   Phase1Result,
   ClassificationOverride,
@@ -23,12 +23,19 @@ import type { CaraDeMuro } from "@/core/verificacion";
 import type { OperacionesProyecto } from "@/core/operaciones";
 import { parseCorrecciones, type CorreccionDeBorde } from "@/core/correcciones-borde";
 import { parseEdiciones, type EdicionDeBorde } from "@/core/ediciones-borde";
+import { baseDelNavegador } from "@/core/base-del-navegador";
+import { crearGuardado } from "@/core/guardado-del-proyecto";
 
+/** Lo pesado: la geometría. Va aparte (ver `guardado-del-proyecto.ts`). */
+interface ModeloGuardado {
+  previewObj: string;
+  phase1Result: Phase1Result;
+}
+
+/** Lo liviano: todo lo demás. */
 interface PersistedSession {
   fileName: string;
   fileId: string;
-  previewObj: string;
-  phase1Result: Phase1Result;
   scale: number;
   paper: string;
   minAreaM2: number;
@@ -55,7 +62,16 @@ interface PersistedSession {
   edicionesDeBorde?: EdicionDeBorde[];
 }
 
-const SESSION_KEY = "e2d_pending_session";
+/**
+ * Lo que la revisión sabe de su topología y tiene que seguir sabiendo si se sale
+ * (a Subir, a planchas) y se vuelve a entrar.
+ */
+export interface MemoriaDeLaRevision {
+  /** Estado que reflejan las etiquetas de pieza; `null` = todavía no se miró. */
+  firmaDeEtiquetas: string | null;
+  /** Fusiones que refleja la topología cuando se aplicaron otras; `null` = está al día. */
+  mergesDeLaTopologia: string | null;
+}
 
 /** Paginación del PDF de planchas de corte (sólo afecta el PDF descargado). */
 export type PdfPageMode = "one_per_sheet" | "single_page";
@@ -151,6 +167,14 @@ interface ProjectContextType {
   persistSession: () => Promise<void>;
   applyRestoredState: (restored: RestoredProjectState) => void;
   isLoadingSession: boolean;
+  /** El modelo no entró en este navegador: si recarga o cierra, se pierde. Texto: `textoSinGuardar`. */
+  sinGuardar: boolean;
+  /**
+   * Se recargó la página y el modelo no estaba guardado: hay que decirlo (`textoModeloPerdido`).
+   * Vuelve a `null` al cargar un modelo.
+   */
+  modeloPerdido: { nombre: string | null } | null;
+  memoriaDeLaRevision: React.MutableRefObject<MemoriaDeLaRevision>;
 }
 
 const ProjectContext = createContext<ProjectContextType | undefined>(undefined);
@@ -195,102 +219,123 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [projectFileName, setProjectFileName] = useState<string | null>(null);
   const [isLoadingSession, setIsLoadingSession] = useState(true);
 
+  const [sinGuardar, setSinGuardar] = useState(false);
+  const [modeloPerdido, setModeloPerdido] = useState<{ nombre: string | null } | null>(null);
+  const memoriaDeLaRevision = useRef<MemoriaDeLaRevision>({ firmaDeEtiquetas: null, mergesDeLaTopologia: null });
+  const [guardado] = useState(() =>
+    crearGuardado<PersistedSession, ModeloGuardado>(() => window.sessionStorage, baseDelNavegador),
+  );
+  /** Si mientras se recuperaba la sesión ya se eligió otro archivo, gana lo que hizo la persona. */
+  const yaEmpezoOtro = useRef(false);
+  yaEmpezoOtro.current = Boolean(file || fileId);
+
   // Restore session on mount
   useEffect(() => {
-    const raw = sessionStorage.getItem(SESSION_KEY);
-    if (!raw) {
-      setIsLoadingSession(false);
-      return;
-    }
+    let vigente = true;
+    void guardado
+      .leer()
+      .then((leido) => {
+        if (!vigente || leido.estado === "nada" || yaEmpezoOtro.current) return;
+        const parsed = leido.liviano;
 
-    try {
-      const parsed: PersistedSession = JSON.parse(raw);
-      
-      setProjectFileName(parsed.fileName ?? null);
-      setFileId(parsed.fileId);
-      setPreviewObj(parsed.previewObj);
-      setPhase1Result(parsed.phase1Result ?? null);
-      setScale(parsed.scale);
-      setPaper(parsed.paper);
-      // Una sesión de antes de que existiera el campo se cortaba en cartón: la conserva.
-      setPdfPageMode(parsed.pageMode ?? "one_per_sheet");
-      setCombineSheets(parsed.combineSheets ?? false);
-      setMinAreaM2(parsed.minAreaM2);
-      setSheetConfig(parsed.sheetConfig);
-      setSavedOverrides(parsed.overrides);
-      
-      const restoredDecisions = new Map<number, number>(parsed.wallWallDecisions ?? []);
-      setSavedWallWallDecisions(restoredDecisions);
-      
-      const restoredMerges = parsed.merges ?? [];
-      setSavedMerges(restoredMerges);
+        // Preferencias: no dependen de la geometría, valen también si hay que subir el archivo de nuevo.
+        setScale(parsed.scale);
+        setPaper(parsed.paper);
+        // Una sesión de antes de que existiera el campo se cortaba en cartón: la conserva.
+        setPdfPageMode(parsed.pageMode ?? "one_per_sheet");
+        setCombineSheets(parsed.combineSheets ?? false);
+        setSheetConfig(parsed.sheetConfig);
+        setVanosAbiertos(parsed.vanosAbiertos ?? false);
+        setPlacaMm(parsePlaca(parsed.placaMm) ?? PLACA_POR_DEFECTO);
+        setCortarEscaleras(parsed.cortarEscaleras ?? true);
 
-      setSavedSplits(parsed.splits ?? []);
-      setSavedMarks(parsed.marks ?? []);
-      setSavedUserCuts(parsed.userCuts ?? []);
-      setSavedNotes(parsed.notes ?? []);
-      setSavedMarkLines(parsed.markLines ?? []);
-      setSavedRibs(parsed.ribs ?? []);
-      setSavedColumns(parsed.columns ?? []);
-      setSavedFlex(parsed.flex ?? []);
-      setVanosAbiertos(parsed.vanosAbiertos ?? false);
-      setPlacaMm(parsePlaca(parsed.placaMm) ?? PLACA_POR_DEFECTO);
-      setCortarEscaleras(parsed.cortarEscaleras ?? true);
-      setCaras(parsed.caras ?? {});
-      setOperaciones(parsed.operaciones ?? {});
-      setCorreccionesDeBorde(parseCorrecciones(parsed.correccionesDeBorde));
-      setEdicionesDeBorde(parseEdiciones(parsed.edicionesDeBorde));
+        if (leido.estado === "sin-modelo") {
+          // Las correcciones van por número de grupo: sin su modelo, sobre otro archivo caerían en
+          // cualquier pieza. Quedan guardadas, sin aplicar.
+          setModeloPerdido({ nombre: parsed.fileName ?? null });
+          return;
+        }
 
-      if (!parsed.phase1Result) {
-        sessionStorage.removeItem(SESSION_KEY);
-      }
-    } catch {
-      sessionStorage.removeItem(SESSION_KEY);
-    }
-    
-    setIsLoadingSession(false);
-  }, []);
+        setProjectFileName(parsed.fileName ?? null);
+        setFileId(parsed.fileId);
+        setPreviewObj(leido.pesado.previewObj);
+        setPhase1Result(leido.pesado.phase1Result);
+        setMinAreaM2(parsed.minAreaM2);
+        setSavedOverrides(parsed.overrides);
+        setSavedWallWallDecisions(new Map<number, number>(parsed.wallWallDecisions ?? []));
+        setSavedMerges(parsed.merges ?? []);
+        setSavedSplits(parsed.splits ?? []);
+        setSavedMarks(parsed.marks ?? []);
+        setSavedUserCuts(parsed.userCuts ?? []);
+        setSavedNotes(parsed.notes ?? []);
+        setSavedMarkLines(parsed.markLines ?? []);
+        setSavedRibs(parsed.ribs ?? []);
+        setSavedColumns(parsed.columns ?? []);
+        setSavedFlex(parsed.flex ?? []);
+        setCaras(parsed.caras ?? {});
+        setOperaciones(parsed.operaciones ?? {});
+        setCorreccionesDeBorde(parseCorrecciones(parsed.correccionesDeBorde));
+        setEdicionesDeBorde(parseEdiciones(parsed.edicionesDeBorde));
+      })
+      .catch((err: unknown) => console.error("No se pudo recuperar la sesión", err))
+      .finally(() => {
+        if (vigente) setIsLoadingSession(false);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [guardado]);
+
+  useEffect(() => {
+    if (phase1Result) setModeloPerdido(null);
+  }, [phase1Result]);
+
+  // Mientras el modelo no esté guardado, el navegador pregunta antes de recargar o cerrar.
+  useEffect(() => {
+    if (!sinGuardar) return;
+    const preguntar = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", preguntar);
+    return () => window.removeEventListener("beforeunload", preguntar);
+  }, [sinGuardar]);
 
   const persistSession = useCallback(async () => {
-    if (!fileId || !phase1Result || !previewObj) return;
-    try {
-      const name = file?.name || projectFileName || phase1Result.stem || "model.obj";
-      setProjectFileName(name);
-      const persisted: PersistedSession = {
-        fileName: name,
-        fileId,
-        previewObj,
-        phase1Result,
-        scale,
-        paper,
-        minAreaM2,
-        sheetConfig,
-        pageMode: pdfPageMode,
-        combineSheets,
-        overrides: savedOverrides,
-        wallWallDecisions: Array.from(savedWallWallDecisions.entries()),
-        merges: savedMerges,
-        splits: savedSplits,
-        marks: savedMarks,
-        userCuts: savedUserCuts,
-        notes: savedNotes,
-        markLines: savedMarkLines,
-        ribs: savedRibs,
-        columns: savedColumns,
-        flex: savedFlex,
-        vanosAbiertos,
-        placaMm,
-        cortarEscaleras,
-        caras,
-        operaciones,
-        correccionesDeBorde,
-        edicionesDeBorde,
-      };
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(persisted));
-    } catch {
-      // Storage full
-    }
-  }, [file, fileId, previewObj, phase1Result, projectFileName, scale, paper, pdfPageMode, combineSheets, minAreaM2, sheetConfig, savedOverrides, savedWallWallDecisions, savedMerges, savedSplits, savedMarks, savedUserCuts, savedNotes, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, placaMm, cortarEscaleras, caras, operaciones, correccionesDeBorde, edicionesDeBorde]);
+    if (!fileId || !phase1Result) return;
+    const name = file?.name || projectFileName || phase1Result.stem || "model.obj";
+    setProjectFileName(name);
+    const persisted: PersistedSession = {
+      fileName: name,
+      fileId,
+      scale,
+      paper,
+      minAreaM2,
+      sheetConfig,
+      pageMode: pdfPageMode,
+      combineSheets,
+      overrides: savedOverrides,
+      wallWallDecisions: Array.from(savedWallWallDecisions.entries()),
+      merges: savedMerges,
+      splits: savedSplits,
+      marks: savedMarks,
+      userCuts: savedUserCuts,
+      notes: savedNotes,
+      markLines: savedMarkLines,
+      ribs: savedRibs,
+      columns: savedColumns,
+      flex: savedFlex,
+      vanosAbiertos,
+      placaMm,
+      cortarEscaleras,
+      caras,
+      operaciones,
+      correccionesDeBorde,
+      edicionesDeBorde,
+    };
+    const entro = await guardado.guardar(persisted, { previewObj: previewObj ?? "", phase1Result });
+    if (entro !== null) setSinGuardar(!entro);
+  }, [guardado, file, fileId, previewObj, phase1Result, projectFileName, scale, paper, pdfPageMode, combineSheets, minAreaM2, sheetConfig, savedOverrides, savedWallWallDecisions, savedMerges, savedSplits, savedMarks, savedUserCuts, savedNotes, savedFlex, savedMarkLines, savedRibs, savedColumns, vanosAbiertos, placaMm, cortarEscaleras, caras, operaciones, correccionesDeBorde, edicionesDeBorde]);
 
   /**
    * Cada cambio queda en la sesión del navegador, no sólo al pasar a planchas:
@@ -365,8 +410,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     setSavedFlex([]);
     setAssemblyGuideData(null);
     setSheetConfig({ ...DEFAULT_SHEET });
-    sessionStorage.removeItem(SESSION_KEY);
-  }, []);
+    memoriaDeLaRevision.current = { firmaDeEtiquetas: null, mergesDeLaTopologia: null };
+    setModeloPerdido(null);
+    setSinGuardar(false);
+    guardado.borrar();
+  }, [guardado]);
 
   return (
     <ProjectContext.Provider
@@ -408,7 +456,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         resetProject,
         persistSession,
         applyRestoredState,
-        isLoadingSession
+        isLoadingSession,
+        sinGuardar,
+        modeloPerdido,
+        memoriaDeLaRevision,
       }}
     >
       {children}

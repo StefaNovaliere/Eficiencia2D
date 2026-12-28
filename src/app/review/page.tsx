@@ -8,6 +8,7 @@ import { decisionesPorPar } from "@/core/decisiones-por-par";
 import { Suspense, useEffect, useCallback, useState, useRef, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useProjectContext } from "@/context/ProjectContext";
+import { textoModeloPerdido, textoSinGuardar } from "@/core/guardado-del-proyecto";
 import { useAuth } from "@/context/AuthContext";
 import ReviewScreen from "@/components/ReviewScreen";
 import type { ClassificationOverride } from "@/core/pipeline";
@@ -113,7 +114,9 @@ function ReviewPageContent() {
     correccionesDeBorde,
     edicionesDeBorde,
     isLoadingSession,
-    resetProject,
+    sinGuardar,
+    modeloPerdido,
+    memoriaDeLaRevision,
   } = useProjectContext();
 
   const [isGenerating, setIsGenerating] = useState(false);
@@ -174,17 +177,17 @@ function ReviewPageContent() {
 
   useEffect(() => {
     // Sin saber cuánto mide el edificio no se sigue: se contesta en Subir.
-    if (!isLoadingSession && (!phase1Result || faltaElTamano(phase1Result))) {
+    // Si el modelo se perdió al recargar, se dice acá antes de volver a Subir.
+    if (!isLoadingSession && !modeloPerdido && (!phase1Result || faltaElTamano(phase1Result))) {
       router.replace("/home");
     }
-  }, [isLoadingSession, phase1Result, router]);
+  }, [isLoadingSession, phase1Result, modeloPerdido, router]);
 
-  // Categorías que reflejan las etiquetas que tenemos ahora mismo. `null` hasta
-  // la primera pasada, donde la topología recién cargada ya está al día.
-  const labeledSignature = useRef<string | null>(null);
   // Descarta respuestas viejas: si el usuario sigue recategorizando mientras
   // vuelve un refresco, gana el último pedido.
   const labelRefreshSeq = useRef(0);
+  // Al salir también: al volver a entrar se piden de nuevo si hace falta.
+  useEffect(() => () => void (labelRefreshSeq.current += 1), []);
 
   /**
    * Mientras el instructivo está abierto no se pide `/recompute`
@@ -192,15 +195,16 @@ function ReviewPageContent() {
    * trae las piezas recortadas y sus etiquetas. La topología de la revisión —
    * que el instructivo no usa para dibujar — se pone al día al cerrarlo.
    *
-   * `mergesDeLaTopologia`: las fusiones que refleja `phase1Result` cuando el
-   * instructivo aplicó otras; `null` = está al día.
+   * Lo que quedó atrasado se anota en `memoriaDeLaRevision`, que es del proyecto:
+   * si se sale con el instructivo abierto y se vuelve, se pone al día igual.
+   *
+   * `null` hasta que la pantalla dice en qué modo abrió.
    */
-  const [instructivoAbierto, setInstructivoAbierto] = useState(false);
+  const [instructivoAbierto, setInstructivoAbierto] = useState<boolean | null>(null);
   /** Etiquetas de la última verificación y el estado al que corresponden. */
   const etiquetasVerificadas = useRef<{ firma: string; panelIdByGroup: Record<number, string> } | null>(
     null,
   );
-  const mergesDeLaTopologia = useRef<string | null>(null);
 
   // Toda edición geométrica (eje, área, fusión, división) re-deriva la
   // topología en el backend, que es la fuente de verdad. El front sólo arma el
@@ -239,10 +243,13 @@ function ReviewPageContent() {
         next,
       );
       setIsRecomputing(true);
+      const memoria = memoriaDeLaRevision.current;
       try {
         const updated = await recomputeTopology(payload, token);
+        // Mientras tanto se cerró este proyecto (salió a Subir y cargó otro): no le corresponde.
+        if (memoria !== memoriaDeLaRevision.current) return;
         // La topología vuelve con las etiquetas ya numeradas para estos overrides.
-        labeledSignature.current = topologySignature({
+        memoriaDeLaRevision.current.firmaDeEtiquetas = topologySignature({
           overrides: payload.overrides ?? {},
           scaleDenom: payload.scale_denom ?? scale,
           wallWallDecisions: payload.wall_wall_decisions ?? {},
@@ -251,7 +258,7 @@ function ReviewPageContent() {
           cortarEscaleras: payload.cortar_escaleras !== false,
         });
         labelRefreshSeq.current += 1; // invalida cualquier refresco en vuelo
-        mergesDeLaTopologia.current = null; // la topología ya refleja estas fusiones
+        memoriaDeLaRevision.current.mergesDeLaTopologia = null; // la topología ya refleja estas fusiones
         setPhase1Result(updated);
         saveGeometryState({
           axis: payload.axis,
@@ -290,7 +297,7 @@ function ReviewPageContent() {
     // acá: este pedido (16 a 43 s en un modelo grande) corría después de cada
     // botón y competía con la verificación. Se hace al cerrar. Si además hay
     // fusiones pendientes, el recálculo completo ya trae las etiquetas.
-    if (instructivoAbierto || mergesDeLaTopologia.current !== null) return;
+    if (instructivoAbierto || memoriaDeLaRevision.current.mergesDeLaTopologia !== null) return;
 
     const signature = topologySignature({
       overrides: overridesToRecord(savedOverrides),
@@ -304,10 +311,10 @@ function ReviewPageContent() {
       !needsTopologyRefresh({
         placementsFieles: phase1Result.placementsFieles,
         currentSignature: signature,
-        lastRequestedSignature: labeledSignature.current,
+        lastRequestedSignature: memoriaDeLaRevision.current.firmaDeEtiquetas,
       })
     ) {
-      labeledSignature.current = signature;
+      memoriaDeLaRevision.current.firmaDeEtiquetas = signature;
       return;
     }
 
@@ -316,7 +323,7 @@ function ReviewPageContent() {
     // 40 s que tarda en un modelo grande. Se aplican sólo las etiquetas.
     const verificadas = etiquetasVerificadas.current;
     if (verificadas && verificadas.firma === signature) {
-      labeledSignature.current = signature;
+      memoriaDeLaRevision.current.firmaDeEtiquetas = signature;
       labelRefreshSeq.current += 1; // invalida cualquier refresco en vuelo
       setPhase1Result({ ...phase1Result, panelIdByGroup: verificadas.panelIdByGroup });
       return;
@@ -324,6 +331,7 @@ function ReviewPageContent() {
 
     const timer = setTimeout(() => {
       const seq = ++labelRefreshSeq.current;
+      const memoria = memoriaDeLaRevision.current;
       const payload = buildRecomputePayload({
         fileId,
         originalFilename: resolveOriginalFilename(projectFileName, phase1Result.stem),
@@ -345,8 +353,8 @@ function ReviewPageContent() {
 
       void recomputeTopology(payload, token)
         .then((updated) => {
-          if (seq !== labelRefreshSeq.current) return; // quedó vieja
-          labeledSignature.current = signature;
+          if (seq !== labelRefreshSeq.current || memoria !== memoriaDeLaRevision.current) return; // quedó vieja
+          memoriaDeLaRevision.current.firmaDeEtiquetas = signature;
           // Se aplican sólo los campos que dependen de la escala y las
           // categorías. Reemplazar la topología entera reconstruiría la escena
           // 3D (las caras son las mismas) sin ninguna necesidad.
@@ -447,11 +455,11 @@ function ReviewPageContent() {
   const handleMergesDeInstructivo = useCallback(
     (next: number[][]) => {
       const nuevas = JSON.stringify(next);
-      if (mergesDeLaTopologia.current === null) {
-        mergesDeLaTopologia.current = JSON.stringify(savedMerges);
+      if (memoriaDeLaRevision.current.mergesDeLaTopologia === null) {
+        memoriaDeLaRevision.current.mergesDeLaTopologia = JSON.stringify(savedMerges);
       }
       // Volver a las fusiones que la topología ya tiene (Deshacer) la deja al día.
-      if (mergesDeLaTopologia.current === nuevas) mergesDeLaTopologia.current = null;
+      if (memoriaDeLaRevision.current.mergesDeLaTopologia === nuevas) memoriaDeLaRevision.current.mergesDeLaTopologia = null;
       setSavedMerges(next);
       saveGeometryState({ merges: next });
     },
@@ -459,7 +467,7 @@ function ReviewPageContent() {
   );
 
   useEffect(() => {
-    if (instructivoAbierto || mergesDeLaTopologia.current === null) return;
+    if (instructivoAbierto !== false || memoriaDeLaRevision.current.mergesDeLaTopologia === null) return;
     void runRecompute({ merges: savedMerges });
     // Sólo al cerrar el instructivo: `runRecompute` cambia con cada edición.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -630,7 +638,9 @@ function ReviewPageContent() {
         if (hasPendingChanges()) {
           await flushPatch();
         }
-        resetProject();
+        // El proyecto queda cargado: Subir muestra "Tu modelo ya está cargado" y desde ahí
+        // «Continuar» vuelve a esta revisión, no a unas planchas de antes de los cambios.
+        setNestingData(null);
         router.replace("/home");
       } catch (err) {
         console.error(err);
@@ -648,7 +658,7 @@ function ReviewPageContent() {
       hasPendingChanges,
       queuePatch,
       flushPatch,
-      resetProject,
+      setNestingData,
       router,
       setSavedOverrides,
       setSavedWallWallDecisions,
@@ -803,6 +813,7 @@ function ReviewPageContent() {
         return ultimo.guia;
       }
       const pedido = ++pedidoInstructivo.current;
+      const memoria = memoriaDeLaRevision.current;
       try {
         // Uno igual ya en camino (dos efectos que piden lo mismo al montar):
         // se espera ése en vez de mandar otro. En el modelo grande, el primer
@@ -818,7 +829,7 @@ function ReviewPageContent() {
         }
         const datos = await promesa;
         // Llegó tarde: ya se pidió otro estado y este reporte no le corresponde.
-        if (pedido !== pedidoInstructivo.current) throw new PedidoSuperado();
+        if (pedido !== pedidoInstructivo.current || memoria !== memoriaDeLaRevision.current) throw new PedidoSuperado();
         setInstructivoData(datos);
         // La guía sale del SET DE CORTE: las mismas piezas que el DXF, con
         // los nombres de la plancha. La topología numera distinto (cuenta
@@ -895,47 +906,103 @@ function ReviewPageContent() {
   );
 
   if (isLoadingSession) return null;
-  if (!phase1Result) return null;
+  if (!phase1Result) {
+    return modeloPerdido ? (
+      <ModeloPerdido texto={textoModeloPerdido(modeloPerdido.nombre, Boolean(token))} onSubir={() => router.replace("/home")} />
+    ) : null;
+  }
 
   return (
-    <ReviewScreen
-      phase1={phase1Result}
-      merges={savedMerges}
-      onConfirm={handleReviewConfirm}
-      onCancel={handleReviewCancel}
-      onRotateAxis={handleRotateAxis}
-      preguntarEje={preguntaDelEje.preguntar}
-      proyecto={fileId}
-      onEjeConfirmado={preguntaDelEje.confirmar}
-      onAddMerge={handleAddMerge}
-      onMergesDeInstructivo={handleMergesDeInstructivo}
-      onInstructivoAbierto={setInstructivoAbierto}
-      onRemoveMerge={handleRemoveMerge}
-      onReplaceMerges={handleReplaceMerges}
-      onAddSplit={handleAddSplit}
-      minAreaM2={minAreaM2}
-      onMinAreaChange={handleMinAreaChange}
-      pinTools={pinTools}
-      onPinToolsChange={handlePinToolsChange}
-      initialOverrides={savedOverrides}
-      initialWallWallDecisions={savedWallWallDecisions}
-      initialMarks={savedMarks}
-      initialUserCuts={savedUserCuts}
-      initialNotes={savedNotes}
-      isRecomputing={isRecomputing}
-      isGenerating={isGenerating}
-      isSavingOnExit={isSavingOnExit}
-      onPrintScaleChange={(nextScale) => {
-        setScale(nextScale);
-        if (token && fileId) queuePatch({ scale_denom: nextScale });
-      }}
-      onEditingStateChange={handleEditingStateChange}
-      onRequestAssemblyPreview={handleRequestAssemblyPreview}
-      arregloIA={arregloIA}
-      onRequestEfectos={handleRequestEfectos}
-      openAssemblyInstructivo={openAssemblyInstructivo}
-      nudoInicial={nudoInicial}
-    />
+    <ConAvisoSinGuardar texto={sinGuardar ? textoSinGuardar(Boolean(token)) : null}>
+      <ReviewScreen
+        phase1={phase1Result}
+        merges={savedMerges}
+        onConfirm={handleReviewConfirm}
+        onCancel={handleReviewCancel}
+        onRotateAxis={handleRotateAxis}
+        preguntarEje={preguntaDelEje.preguntar}
+        proyecto={fileId}
+        onEjeConfirmado={preguntaDelEje.confirmar}
+        onAddMerge={handleAddMerge}
+        onMergesDeInstructivo={handleMergesDeInstructivo}
+        onInstructivoAbierto={setInstructivoAbierto}
+        onRemoveMerge={handleRemoveMerge}
+        onReplaceMerges={handleReplaceMerges}
+        onAddSplit={handleAddSplit}
+        minAreaM2={minAreaM2}
+        onMinAreaChange={handleMinAreaChange}
+        pinTools={pinTools}
+        onPinToolsChange={handlePinToolsChange}
+        initialOverrides={savedOverrides}
+        initialWallWallDecisions={savedWallWallDecisions}
+        initialMarks={savedMarks}
+        initialUserCuts={savedUserCuts}
+        initialNotes={savedNotes}
+        isRecomputing={isRecomputing}
+        isGenerating={isGenerating}
+        isSavingOnExit={isSavingOnExit}
+        onPrintScaleChange={(nextScale) => {
+          setScale(nextScale);
+          if (token && fileId) queuePatch({ scale_denom: nextScale });
+        }}
+        onEditingStateChange={handleEditingStateChange}
+        onRequestAssemblyPreview={handleRequestAssemblyPreview}
+        arregloIA={arregloIA}
+        onRequestEfectos={handleRequestEfectos}
+        openAssemblyInstructivo={openAssemblyInstructivo}
+        nudoInicial={nudoInicial}
+      />
+    </ConAvisoSinGuardar>
+  );
+}
+
+/** Se recargó la página y el modelo no estaba guardado: en vez de mandar a Subir sin decir nada. */
+function ModeloPerdido({ texto, onSubir }: { texto: string; onSubir: () => void }) {
+  return (
+    <main className="grid min-h-[80vh] place-items-center px-6" data-testid="modelo-perdido">
+      <div className="max-w-md text-center" role="alert">
+        <h1 className="text-2xl font-bold">Hay que volver a cargar el modelo</h1>
+        <p className="mt-3 text-base">{texto}</p>
+        <button type="button" className="btn btn-primary mt-6 min-h-11" onClick={onSubir}>
+          Ir a cargar el modelo
+        </button>
+      </div>
+    </main>
+  );
+}
+
+/**
+ * Franja debajo del encabezado. No tapa nada: la pantalla de abajo empieza en
+ * `--flow-top-h`, y acá se la corre lo que mide la franja. Los dos contenedores están
+ * siempre, para que la revisión no se vuelva a montar cuando el aviso aparece o se va.
+ */
+function ConAvisoSinGuardar({ texto, children }: { texto: string | null; children: React.ReactNode }) {
+  const [visto, setVisto] = useState(false);
+  const mostrar = texto !== null && !visto;
+  return (
+    <div className="contents [--cabecera-h:var(--flow-top-h)]">
+      {mostrar && (
+        <div
+          role="alert"
+          data-testid="sin-guardar"
+          className="fixed inset-x-0 top-[var(--cabecera-h)] z-50 flex h-[5.5rem] items-center justify-between gap-3 border-b-2 border-warning bg-base-100 px-4 text-sm font-medium leading-snug text-base-content print:hidden sm:h-16 md:px-7"
+        >
+          <span>{texto}</span>
+          <button type="button" className="btn btn-outline min-h-11 shrink-0" onClick={() => setVisto(true)}>
+            Entendido
+          </button>
+        </div>
+      )}
+      <div
+        className={`contents ${
+          mostrar
+            ? "[--flow-top-h:calc(var(--cabecera-h)+5.5rem)] sm:[--flow-top-h:calc(var(--cabecera-h)+4rem)]"
+            : ""
+        }`}
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 
