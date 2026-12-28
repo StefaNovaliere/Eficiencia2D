@@ -26,13 +26,17 @@ export function avisoReclasificar(n: number, plantilla: string): string {
   return `${quien} ${plantilla.replaceAll("{n}", plural)}. Ctrl+Z lo deshace.`;
 }
 
+/** Lo elegido en Modelo son partes del modelo; sólo son «piezas» si todas tienen su código (`conCodigo`). */
+const partesOPiezas = (n: number, conCodigo: number) =>
+  `${n} ${conCodigo === n ? (n === 1 ? "pieza" : "piezas") : n === 1 ? "parte del modelo" : "partes del modelo"}`;
+
 /** Al sacar o recuperar lo elegido en Modelo: qué pasó y cómo se vuelve atrás. */
-export const avisoSacadas = (n: number) =>
+export const avisoSacadas = (n: number, conCodigo = 0) =>
   n === 1
-    ? "1 pieza salió de la maqueta: no se corta. La podés recuperar cuando quieras."
-    : `${n} piezas salieron de la maqueta: no se cortan. Las podés recuperar cuando quieras.`;
-export const avisoRecuperadas = (n: number) =>
-  n === 1 ? "1 pieza vuelve a cortarse." : `${n} piezas vuelven a cortarse.`;
+    ? `${partesOPiezas(n, conCodigo)} salió de la maqueta: no se corta. La podés recuperar cuando quieras.`
+    : `${partesOPiezas(n, conCodigo)} salieron de la maqueta: no se cortan. Las podés recuperar cuando quieras.`;
+export const avisoRecuperadas = (n: number, conCodigo = 0) =>
+  `${partesOPiezas(n, conCodigo)} ${n === 1 ? "vuelve" : "vuelven"} a cortarse.`;
 
 /** Resultado de la selección por área. */
 export function avisoSeleccionArea(n: number, descartadasAfuera = 0): string {
