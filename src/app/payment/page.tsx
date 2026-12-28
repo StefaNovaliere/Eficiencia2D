@@ -105,11 +105,8 @@ function falloDe(e: unknown): FalloAlGenerar {
   return {
     mensaje: e instanceof Error && e.message ? e.message : "El servidor no pudo generar los archivos.",
     piezas: x?.piezas ?? [],
-    queHacer:
-      x?.queHacer ??
-      (contorno
-        ? `Probá con otra escala${x.piezas.length > 0 ? ", o sacá esas piezas con «Editar planchas»," : ""} y volvé a generar.`
-        : null),
+    // Sólo lo que el servidor comprobó para este archivo: acá no se propone nada por cuenta propia.
+    queHacer: x?.queHacer ?? null,
     seRepite: contorno,
   };
 }
