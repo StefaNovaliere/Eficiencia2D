@@ -142,12 +142,12 @@ describe("«Probar con un ejemplo», desde la portada", () => {
   });
 });
 
-describe("Cartel «Es mejor subir sólo lo que vas a cortar con láser»", () => {
+describe("Cartel «Subí sólo lo que vas a cortar con láser»", () => {
   it("dice lo que pidió el dueño, con los ocho dibujitos y sin decir qué está bien o mal", () => {
     render(<Pantalla />);
-    const cartel = screen.getByRole("region", { name: "Es mejor subir sólo lo que vas a cortar con láser" });
+    const cartel = screen.getByRole("region", { name: "Subí sólo lo que vas a cortar con láser" });
     expect(cartel).toHaveTextContent(
-      "Todo lo que esté en el archivo se convierte en piezas. Con un archivo limpio sale mejor, pero no es obligatorio: si algo lo vas a hacer con otro material, o no va en la maqueta, conviene sacarlo antes de exportar.",
+      "Todo lo que esté en el archivo se convierte en piezas. Si algo lo vas a hacer con otro material, o no va en la maqueta, sacalo antes de exportar.",
     );
     const lista = within(cartel).getByRole("list", { name: "Fijate si querés cortar:" });
     const items = within(lista).getAllByRole("listitem");
@@ -167,7 +167,7 @@ describe("Cartel «Es mejor subir sólo lo que vas a cortar con láser»", () =>
     expect(document.body.textContent).not.toMatch(/borrá lo que no es el edificio/);
     const unaVez = () => {
       for (const r of REGLAS_COMUNES) expect(cuantas(r)).toBe(1);
-      expect(cuantas("Es mejor subir sólo lo que vas a cortar con láser")).toBe(1);
+      expect(cuantas("Subí sólo lo que vas a cortar con láser")).toBe(1);
     };
     unaVez();
     fireEvent.click(screen.getByRole("button", { name: /¿Cómo exporto mi modelo a \.obj\?/ }));
