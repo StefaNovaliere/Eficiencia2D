@@ -141,6 +141,42 @@ describe("El menú de herramientas del modo Modelo", () => {
     }
   });
 
+  it("con el dedo, tocar afuera cierra el menú sin elegir lo de atrás; con mouse queda abierto", () => {
+    for (const dedo of [true, false]) {
+      tactil(dedo);
+      montar();
+      abrir("Capas");
+      const telon = document.querySelector("[data-telon-del-menu]");
+      expect(telon !== null).toBe(dedo);
+      if (telon) {
+        // Sigue hasta que el toque termina: si se fuera al apoyar el dedo, el clic caería en el dibujo.
+        fireEvent.pointerDown(telon);
+        expect(screen.queryByRole("button", { name: /Pisos/ })).not.toBeNull();
+        fireEvent.click(telon);
+        expect(screen.queryByRole("button", { name: /Pisos/ })).toBeNull();
+        abrir("Capas");
+      }
+      fireEvent.pointerDown(document.body);
+      expect(screen.queryByRole("button", { name: /Pisos/ }) === null).toBe(dedo);
+      cleanup();
+    }
+  });
+
+  it("celular acostado: los mismos grupos que parado, con el rótulo corto", () => {
+    const [ancho, alto] = [window.innerWidth, window.innerHeight];
+    const rotulos = (w: number, h: number) => {
+      Object.assign(window, { innerWidth: w, innerHeight: h });
+      montar();
+      const xs = ["Capas", "Cámara", "Visualización", "Herramientas", "Configuración"].map((n) => screen.getByRole("button", { name: n }).textContent);
+      cleanup();
+      return xs;
+    };
+    const parado = rotulos(390, 844);
+    expect(rotulos(844, 390)).toEqual(parado);
+    expect(parado).toEqual(["Capas", "Cámara", "Vista", "Herram.", "Ajustes"]);
+    Object.assign(window, { innerWidth: ancho, innerHeight: alto });
+  });
+
   it("«Capas» queda abierto también con el dedo: ahí se prenden y apagan varias", () => {
     tactil(true);
     montar();

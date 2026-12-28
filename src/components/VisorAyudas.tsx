@@ -121,7 +121,7 @@ export default function VisorAyudas({ onVerTodo, fueraDeVista, activos, oculto =
           <span className="leading-snug">{ayuda}</span>
           <button
             type="button"
-            className="btn btn-ghost btn-xs rounded-full shrink-0"
+            className="btn btn-ghost btn-xs rounded-full shrink-0 pointer-coarse:min-h-11 pointer-coarse:px-3"
             onClick={cerrarAyuda}
             aria-label="Cerrar la ayuda"
           >

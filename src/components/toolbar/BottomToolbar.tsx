@@ -51,6 +51,7 @@ import type { Phase1Result } from "@/core/pipeline";
 import ConfigButtom from "./ConfigButtom";
 import Tecla from "./Tecla";
 import { useEsTactil } from "./ToolHint";
+import { useViewportKind } from "@/hooks/useViewportKind";
 import { TEXTO_GIRAR_EDIFICIO } from "@/core/avisos-herramientas";
 
 // ─── Public props ─────────────────────────────────────────────────────────────
@@ -161,7 +162,9 @@ function saveVisible(v: Record<GroupId, boolean>) {
 const TAB = "inline-flex shrink-0 items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors select-none";
 const TAB_ON     = "bg-primary/15 text-primary";
 // V9: en el celular los grupos van ícono + rótulo corto, apilados, para que entren los cuatro.
-const TAB_CELULAR = "max-sm:relative max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:h-10 max-sm:px-1";
+// Acostado el ancho de la pantalla engaña: el panel se lleva un tercio. Ahí también van así.
+const TAB_APRETADA = "relative flex-col! justify-center gap-0.5! h-10! px-1! pointer-coarse:h-11!";
+const TAB_CELULAR = "pointer-coarse:h-11 max-sm:relative max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:h-10 max-sm:px-1";
 const ROTULO_CORTO: Record<GroupId, string> = {
   visibility: "Capas",
   nav: "Cámara",
@@ -173,7 +176,7 @@ const TAB_ACTIVE = "text-primary/80 ring-1 ring-primary/35 hover:bg-primary/8";
 const TAB_OFF    = "text-base-content/65 hover:bg-base-200/70 hover:text-base-content";
 
 // Ribbon item button (inside flyout)
-const RIB = "inline-flex shrink-0 items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap";
+const RIB = "inline-flex shrink-0 items-center gap-1.5 h-8 pointer-coarse:h-11 px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap";
 const RIB_ON  = "bg-primary/15 text-primary ring-1 ring-primary/25";
 const RIB_OFF = "text-base-content/70 hover:bg-base-200/70 hover:text-base-content";
 
@@ -473,7 +476,9 @@ function ConfigPanel({
   minAreaM2, onMinAreaChange, minAreaOptions, formatMinAreaOption,
   isRecomputing, isGenerating,
   pinTools, onPinToolsChange,
+  apretada,
 }: {
+  apretada: boolean;
   minAreaM2: number;
   onMinAreaChange: (v: number) => void;
   minAreaOptions: number[];
@@ -493,6 +498,7 @@ function ConfigPanel({
       isGenerating={isGenerating}
       pinTools={pinTools}
       onPinToolsChange={onPinToolsChange}
+      apretada={apretada}
     />
   );
 }
@@ -653,6 +659,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
   const [openGroups, setOpenGroups] = useState<Set<GroupId>>(new Set());
   const [visible,    setVisible]    = useState<Record<GroupId, boolean>>(loadVisible);
   const tactil = useEsTactil();
+  const { compact: apretada } = useViewportKind();
   const rootRef = useRef<HTMLDivElement>(null);
   const ribbonRef = useRef<HTMLDivElement>(null);
   const [masALaDerecha, setMasALaDerecha] = useState(false);
@@ -756,6 +763,20 @@ export default function BottomToolbar(props: BottomToolbarProps) {
     setOpenGroups(new Set());
   };
 
+  /** Con el dedo, tocar afuera cierra el menú (con mouse queda abierto: se trabaja con él a la vista). */
+  const seCierraAfuera = tactil && anyOpen;
+  useEffect(() => {
+    if (!seCierraAfuera) return;
+    const alTocar = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      // El telón se cierra con su propio toque: si se fuera antes, el dedo elegiría la pieza de atrás.
+      if (rootRef.current?.contains(t) || t?.closest?.("[data-telon-del-menu]")) return;
+      setOpenGroups(new Set());
+    };
+    window.addEventListener("pointerdown", alTocar, true);
+    return () => window.removeEventListener("pointerdown", alTocar, true);
+  }, [seCierraAfuera]);
+
   // Re-medir cuando cambia lo que hay en la fila o el ancho de la pantalla.
   useEffect(() => {
     medirDesliza();
@@ -769,6 +790,15 @@ export default function BottomToolbar(props: BottomToolbarProps) {
 
   return (
     <>
+    {seCierraAfuera && (
+      <div
+        data-telon-del-menu
+        data-viewer-chrome
+        aria-hidden
+        className="absolute inset-0 z-[39]"
+        onClick={() => setOpenGroups(new Set())}
+      />
+    )}
     <div
       ref={rootRef}
       data-viewer-chrome
@@ -783,7 +813,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           onClick={onUndo}
           disabled={!canUndo}
           title="Deshacer (Ctrl Z)"
-          className={`${TAB} px-2 max-sm:px-1 ${canUndo ? TAB_OFF : "opacity-30 cursor-not-allowed"}`}
+          className={`${TAB} justify-center px-2 max-sm:px-1 pointer-coarse:h-11 pointer-coarse:min-w-9 ${canUndo ? TAB_OFF : "opacity-30 cursor-not-allowed"}`}
         >
           <ArrowLeft size={14} />
         </button>
@@ -792,7 +822,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           onClick={onRedo}
           disabled={!canRedo}
           title="Rehacer (Ctrl Y)"
-          className={`${TAB} px-2 max-sm:px-1 ${canRedo ? TAB_OFF : "opacity-30 cursor-not-allowed"}`}
+          className={`${TAB} justify-center px-2 max-sm:px-1 pointer-coarse:h-11 pointer-coarse:min-w-9 ${canRedo ? TAB_OFF : "opacity-30 cursor-not-allowed"}`}
         >
           <ArrowRight size={14} />
         </button>
@@ -823,21 +853,23 @@ export default function BottomToolbar(props: BottomToolbarProps) {
                 onClick={() => toggle(g.id)}
                 aria-label={g.label}
                 title={g.label}
-                className={`${TAB} ${TAB_CELULAR} ${isOpen ? TAB_ON : isActive ? TAB_ACTIVE : TAB_OFF}`}
+                className={`${TAB} ${apretada ? TAB_APRETADA : TAB_CELULAR} ${isOpen ? TAB_ON : isActive ? TAB_ACTIVE : TAB_OFF}`}
               >
                 <Icon size={14} />
-                <span className="hidden sm:inline">
-                  {g.id === "tools" ? toolLabel : g.label}
-                </span>
+                {!apretada && (
+                  <span className="hidden sm:inline">
+                    {g.id === "tools" ? toolLabel : g.label}
+                  </span>
+                )}
                 {/* V9: en el celular, rótulo corto debajo del ícono (antes sólo
                     íconos y "Herramientas" quedaba fuera de la pantalla). */}
-                <span className="sm:hidden text-[9px] leading-none">{ROTULO_CORTO[g.id]}</span>
+                <span className={`text-[10px] leading-none ${apretada ? "" : "sm:hidden"}`}>{ROTULO_CORTO[g.id]}</span>
                 {badge !== undefined && (
                   <span className="ml-0.5 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-primary text-primary-content text-[9px] font-bold tabular-nums max-sm:absolute max-sm:top-0 max-sm:right-0">
                     {badge}
                   </span>
                 )}
-                <ChevronDown size={11} className={`hidden sm:inline opacity-40 transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`} />
+                {!apretada && <ChevronDown size={11} className={`hidden sm:inline opacity-40 transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`} />}
                 {/* Separator after each visible group */}
                 {i < GROUP_DEFS.length - 1 && <span className="hidden sm:inline" />}
               </button>
@@ -856,6 +888,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           isGenerating={isGenerating}
           pinTools={pinTools}
           onPinToolsChange={onPinToolsChange}
+          apretada={apretada}
         />
 
         {/* Toolbar collapse chevron — always visible at far right */}

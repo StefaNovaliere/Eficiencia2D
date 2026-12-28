@@ -13,6 +13,8 @@ export interface ConfigButtomProps {
   isGenerating: boolean;
   pinTools: boolean;
   onPinToolsChange: (pin: boolean) => void;
+  /** Pantalla chica: ícono con el rótulo corto debajo, para que entre toda la barra. */
+  apretada?: boolean;
 }
 
 export default function ConfigButtom({
@@ -24,6 +26,7 @@ export default function ConfigButtom({
   isGenerating,
   pinTools,
   onPinToolsChange,
+  apretada = false,
 }: ConfigButtomProps) {
   const [configOpen, setConfigOpen] = useState(false);
   const [colorsOpen, setColorsOpen] = useState(false);
@@ -50,7 +53,7 @@ export default function ConfigButtom({
       <button
         type="button"
         data-tour="toolbar-config"
-        className={`inline-flex shrink-0 items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors select-none max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:h-10 max-sm:px-1 ${
+        className={`inline-flex shrink-0 items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors select-none max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:h-10 max-sm:px-1 pointer-coarse:h-11 ${apretada ? "flex-col! justify-center gap-0.5! h-10! px-1! pointer-coarse:h-11!" : ""} ${
           configOpen
             ? "bg-primary/15 text-primary"
             : "text-base-content/65 hover:bg-base-200/70 hover:text-base-content"
@@ -61,13 +64,15 @@ export default function ConfigButtom({
         onClick={() => setConfigOpen((v) => !v)}
       >
         <Settings2 size={14} />
-        <span className="hidden sm:inline">Configuraciones</span>
+        {!apretada && <span className="hidden sm:inline">Configuraciones</span>}
         {/* V9: rótulo corto en el celular, para que entre toda la barra. */}
-        <span className="sm:hidden text-[9px] leading-none">Ajustes</span>
-        <ChevronDown
-          size={11}
-          className={`hidden sm:inline opacity-40 transition-transform duration-150 ${configOpen ? "rotate-180" : ""}`}
-        />
+        <span className={`text-[10px] leading-none ${apretada ? "" : "sm:hidden"}`}>Ajustes</span>
+        {!apretada && (
+          <ChevronDown
+            size={11}
+            className={`hidden sm:inline opacity-40 transition-transform duration-150 ${configOpen ? "rotate-180" : ""}`}
+          />
+        )}
       </button>
 
       {configOpen && (
