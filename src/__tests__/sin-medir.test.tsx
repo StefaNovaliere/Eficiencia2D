@@ -33,7 +33,8 @@ describe("§6.18 sin_medir", () => {
     expect(explicacionVeredicto(v)).toMatch(/no pudimos medir/);
 
     render(<VerificacionPanel verificacion={v} />);
-    const bloque = screen.getByLabelText("No se pudo revisar");
+    // C1: un renglón de «Primero, esto», una sola vez.
+    const bloque = screen.getByTestId("lo-importante");
     expect(bloque.textContent).toContain(texto);
     expect(screen.queryByText("Todas las uniones encajan.")).toBeNull();
   });

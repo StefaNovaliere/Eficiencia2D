@@ -74,7 +74,9 @@ describe("el mismo aviso repetido se cuenta una vez (27/12)", () => {
   it("todas las pantallas dan la misma cuenta", () => {
     const v = reporte();
     // 1 lugar + 2 avisos distintos + 1 faltante (el otro es el pedazo que falta, ya contado).
-    expect(veredictoUnico(v)).toMatchObject({ nivel: "mirar", frase: "Arma, pero hay 4 cosas para mirar antes de cortar", paraMirar: 4 });
+    expect(veredictoUnico(v)).toMatchObject({ nivel: "mirar", frase: "Arma. Antes de cortar, mirá esto:", paraMirar: 4, menores: 1 });
+    // Tres renglones: el pedazo de pared, la otra parte que falta y las caras abiertas. Las pisadas son lo menor.
+    expect(loImportante(v).map((f) => f.tipo)).toEqual(["parte", "pedazo", "modelo"]);
     expect(pendientesParaGenerar(v, [], 2).avisosDelModelo).toBe(2);
     expect(paraRevisarEnTexto(v)).toHaveLength(4);
     const txt = listaDeCorrecciones(v, "casa.obj");
