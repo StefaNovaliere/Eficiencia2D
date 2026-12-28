@@ -13,6 +13,9 @@ export type HerramientaActiva =
   | "rib"
   | "angle";
 
+/** Para cuando el archivo se leyó con la vertical equivocada. */
+export const TEXTO_GIRAR_EDIFICIO = "Girar el edificio: está acostado o de punta";
+
 export const TEXTO_NO_SE_DIVIDE =
   "Dividir: elegí una pieza que hayas formado con Unir (las paredes del modelo no se dividen acá).";
 
@@ -22,6 +25,14 @@ export function avisoReclasificar(n: number, plantilla: string): string {
   const quien = n === 1 ? "1 pieza" : `${n} piezas`;
   return `${quien} ${plantilla.replaceAll("{n}", plural)}. Ctrl+Z lo deshace.`;
 }
+
+/** Al sacar o recuperar lo elegido en Modelo: qué pasó y cómo se vuelve atrás. */
+export const avisoSacadas = (n: number) =>
+  n === 1
+    ? "1 pieza salió de la maqueta: no se corta. La podés recuperar cuando quieras."
+    : `${n} piezas salieron de la maqueta: no se cortan. Las podés recuperar cuando quieras.`;
+export const avisoRecuperadas = (n: number) =>
+  n === 1 ? "1 pieza vuelve a cortarse." : `${n} piezas vuelven a cortarse.`;
 
 /** Resultado de la selección por área. */
 export function avisoSeleccionArea(n: number, descartadasAfuera = 0): string {

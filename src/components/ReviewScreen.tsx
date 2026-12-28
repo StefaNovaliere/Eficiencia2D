@@ -20,16 +20,15 @@ import GroupList from "./GroupList";
 import MeasureList from "./MeasureList";
 import InspectorSection from "./InspectorSection";
 import EncuentrosAMano from "./EncuentrosAMano";
-import ReviewTour from "./tour/ReviewTour";
+import AccionesDeSeleccion from "./AccionesDeSeleccion";
+import VeredictoEnModelo, { type EstadoDelVeredicto } from "./VeredictoEnModelo";
 import MeasureScaleSelect from "./MeasureScaleSelect";
 import CameraNavigationSelect from "./CameraNavigationSelect";
 import VisibilityFilters from "./VisibilityFilters";
 import type { FaceCategory, GeometryGroup } from "@/core/group-classifier";
-import {
-  collectSimilarGroups,
-  findGroupsWithSameArea,
-  getEffectiveCategory,
-} from "@/core/discard-by-area";
+import { getEffectiveCategory } from "@/core/discard-by-area";
+import { piezasParecidas } from "@/core/parecidas";
+import { veredictoUnico } from "@/core/revision-resumen";
 import type { Phase1Result, ClassificationOverride } from "@/core/pipeline";
 import type { WallWallJoint } from "@/core/assembly-adjuster";
 import type { Face3D } from "@/core/types";
@@ -54,7 +53,6 @@ import {
   ScanSearch,
   ArrowRight,
   X,
-  Copy,
   SquareSplitHorizontal,
   ArrowLeft as ArrowBackIcon,
   MousePointer2,
@@ -105,7 +103,7 @@ import { flexParaVisor, piezasConCurvado } from "@/core/flex-aplicar";
 import { contarAberturas, mensajeMarcarAberturas } from "@/core/aberturas-grupo";
 import { colocarColumna } from "@/core/columna-colocar";
 import ColumnaEditor from "@/components/ColumnaEditor";
-import { TEXTO_NO_SE_DIVIDE, avisoReclasificar, avisoSeleccionArea, instruccionHerramienta } from "@/core/avisos-herramientas";
+import { TEXTO_NO_SE_DIVIDE, avisoReclasificar, avisoRecuperadas, avisoSacadas, avisoSeleccionArea, instruccionHerramienta } from "@/core/avisos-herramientas";
 import type {
   CutDragState,
   UserCut,
@@ -417,8 +415,7 @@ type InspectorSectionId =
   | "curvado"
   | "refuerzos"
   | "uniones"
-  | "cortes"
-  | "similares";
+  | "cortes";
 
 /** Color/etiqueta del header del inspector según la categoría del componente. */
 const SELECTION_DOT: Record<string, string> = {
@@ -494,6 +491,7 @@ export default function ReviewScreen({
     setCorreccionesDeBorde,
     edicionesDeBorde,
     setEdicionesDeBorde,
+    savedSplits,
     scale,
   } = useProjectContext();
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<number>>(
@@ -660,15 +658,6 @@ export default function ReviewScreen({
     setInstructivoOpen(assemblyWindowOpen);
     return () => setInstructivoOpen(false);
   }, [assemblyWindowOpen, setInstructivoOpen]);
-  const [bulkSimilarModal, setBulkSimilarModal] = useState<{
-    reference: GeometryGroup;
-    matches: GeometryGroup[];
-    mode: "discard" | "promote";
-    promoteTarget?: "wall" | "floor";
-  } | null>(null);
-  const [bulkSimilarChecked, setBulkSimilarChecked] = useState<Set<number>>(
-    () => new Set(),
-  );
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -682,7 +671,7 @@ export default function ReviewScreen({
   const [avisoAtajo, setAvisoAtajo] = useState<string | null>(null);
   useEffect(() => {
     if (!avisoAtajo) return;
-    const t = setTimeout(() => setAvisoAtajo(null), 3500);
+    const t = setTimeout(() => setAvisoAtajo(null), 6000);
     return () => clearTimeout(t);
   }, [avisoAtajo]);
   const [dragRect, setDragRect] = useState<{
@@ -1020,8 +1009,6 @@ export default function ReviewScreen({
   // / intención que dispara la palette, mapeándola a los modos existentes.
   const uiToolNonce = useUIStore((s) => s.toolNonce);
   const uiIntent = useUIStore((s) => s.intent);
-  // Tour guiado: nonce que lo relanza desde el Command Palette.
-  const [tourNonce, setTourNonce] = useState(0);
 
   useEffect(() => {
     useUIStore.getState().setSelectionCount(selectedGroupIds.size);
@@ -1278,71 +1265,52 @@ export default function ReviewScreen({
     return map;
   }, [userCuts]);
 
-  const sameAreaMatches = useMemo(() => {
+  /** «Elegir todas las parecidas»: sólo entre lo que se ve, para no elegir algo sin que se note. */
+  const parecidas = useMemo(() => {
     if (!selectedGroup) return [];
-    if (getEffectiveCategory(selectedGroup, overrides) === "discard") return [];
-    return findGroupsWithSameArea(phase1.groups, selectedGroup, overrides);
-  }, [selectedGroup, phase1.groups, overrides]);
+    const candidatas = displayGroups.filter(
+      (g) => g.id >= 0 && !hiddenGroupIds.has(g.id) && visibleCategories.has(getEffectiveCategory(g, overrides)),
+    );
+    return piezasParecidas(phase1.faces, candidatas, selectedGroup, overrides);
+  }, [selectedGroup, displayGroups, phase1.faces, hiddenGroupIds, visibleCategories, overrides]);
 
-  const sameAreaDiscardMatches = useMemo(() => {
-    if (!selectedGroup) return [];
-    if (getEffectiveCategory(selectedGroup, overrides) !== "discard") return [];
-    return findGroupsWithSameArea(phase1.groups, selectedGroup, overrides);
-  }, [selectedGroup, phase1.groups, overrides]);
+  const elegirParecidas = useCallback(() => {
+    if (parecidas.length === 0) return;
+    setSelectedGroupIds((prev) => new Set([...prev, ...parecidas.map((g) => g.id)]));
+    // Lo que se puede hacer con ellas está en el panel: que se vea.
+    setHideSidebar(false);
+  }, [parecidas]);
 
-  const openBulkSimilarModal = useCallback(
-    (mode: "discard" | "promote", promoteTarget?: "wall" | "floor") => {
-      if (!selectedGroup) return;
-      const similar = collectSimilarGroups(
-        phase1.groups,
-        selectedGroup,
-        overrides,
-      );
-      setBulkSimilarChecked(new Set(similar.map((g) => g.id)));
-      setBulkSimilarModal({
-        reference: selectedGroup,
-        matches: similar.slice(1),
-        mode,
-        promoteTarget,
-      });
-    },
-    [selectedGroup, phase1.groups, overrides],
-  );
-
-  const confirmBulkSimilar = useCallback(() => {
-    if (!bulkSimilarModal) return;
-    const ids = Array.from(bulkSimilarChecked);
-    const target: FaceCategory =
-      bulkSimilarModal.mode === "discard"
-        ? "discard"
-        : (bulkSimilarModal.promoteTarget ?? "wall");
-
-    pushHistory();
-    setOverrides((prev) => {
-      const next = new Map(prev);
-      for (const gid of ids) {
-        applyCategoryOverride(next, gid, target);
-      }
-      return next;
-    });
-
-    if (ids.length > 1) {
-      const label =
-        bulkSimilarModal.mode === "discard"
-          ? `Se descartaron ${ids.length} capas del mismo tamaño`
-          : `Se marcaron ${ids.length} capas como ${
-              target === "wall" ? "pared" : "piso"
-            }`;
-      setBulkActionNotice(label);
-      window.setTimeout(() => setBulkActionNotice(null), 4000);
+  /** De lo elegido, qué se corta hoy, qué sacó la persona y qué ya venía descartado del modelo. */
+  const elegidas = useMemo(() => {
+    const seCortan: number[] = [];
+    const sacadas: number[] = [];
+    const descartadas: number[] = [];
+    for (const g of displayGroups) {
+      if (!selectedGroupIds.has(g.id)) continue;
+      if (getEffectiveCategory(g, overrides) !== "discard") seCortan.push(g.id);
+      else (g.category === "discard" ? descartadas : sacadas).push(g.id);
     }
-    setBulkSimilarModal(null);
-  }, [
-    bulkSimilarModal,
-    bulkSimilarChecked,
-    applyCategoryOverride,
-    pushHistory,
-  ]);
+    return { seCortan, sacadas, descartadas };
+  }, [displayGroups, selectedGroupIds, overrides]);
+
+  /** Cambia la clase de varias piezas de una vez (un solo paso de deshacer); `null` = como venían. */
+  const cambiarClaseDe = useCallback(
+    (ids: number[], clase: FaceCategory | null, aviso: string) => {
+      if (ids.length === 0) return;
+      pushHistory();
+      setOverrides((prev) => {
+        const next = new Map(prev);
+        for (const id of ids) {
+          if (clase === null) next.delete(id);
+          else applyCategoryOverride(next, id, clase);
+        }
+        return next;
+      });
+      setAvisoAtajo(aviso);
+    },
+    [applyCategoryOverride, pushHistory, setOverrides],
+  );
 
   // Re-seed wall-wall decisions whenever the effective topology changes (axis
   // rotation, min-area, or merge changes recompute joints and their indices).
@@ -1369,11 +1337,15 @@ export default function ReviewScreen({
 
   const handleRotateAxis = useCallback(() => {
     if (isRecomputing || isGenerating) return;
+    // Girado, las piezas son otras: lo que se sacó o cambió a mano no vale. Que se sepa.
+    if (overrides.size > 0) {
+      setAvisoAtajo("Giramos el edificio. Las piezas que habías sacado o cambiado a mano volvieron a como venían.");
+    }
     setOverrides(new Map());
     setSelectedGroupIds(new Set());
     setHiddenGroupIds(new Set());
     onRotateAxis();
-  }, [onRotateAxis, isRecomputing, isGenerating]);
+  }, [onRotateAxis, isRecomputing, isGenerating, overrides.size, setOverrides]);
 
   const handleMinAreaChangeWithReset = useCallback(
     (newArea: number) => {
@@ -1671,6 +1643,15 @@ export default function ReviewScreen({
       case "redo":
         handleRedo();
         break;
+      case "rotate":
+        setModo("modelo");
+        if (isRecomputing || isGenerating) setAvisoAtajo("Esperá a que termine el cálculo para girar el edificio.");
+        else handleRotateAxis();
+        break;
+      case "similares":
+        if (parecidas.length > 0) elegirParecidas();
+        else setAvisoAtajo("No hay otras piezas parecidas a la que elegiste.");
+        break;
       case "cat.floor":
         if (first != null) {
           handleChangeCategory(first, "floor");
@@ -1732,9 +1713,6 @@ export default function ReviewScreen({
         setSidebarTab("seleccion");
         setInspectorSection("refuerzos");
         handleAddColumn();
-        break;
-      case "tour":
-        setTourNonce((n) => n + 1);
         break;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1828,6 +1806,12 @@ export default function ReviewScreen({
   );
 
   /**
+   * D3: hasta que llega el primer reporte no se pasa a planchas: se salteaba el veredicto. Si no
+   * se pudo calcular, o al volver con la revisión ya hecha, el botón queda prendido.
+   */
+  const faltaLaRevision = Boolean(onRequestAssemblyPreview) && !preguntarEje && !instructivoData && !assemblyError;
+
+  /**
    * Pasar a planchas. Si la última verificación dice que no arma, se avisa
    * antes (§7.3): el freno del backend (`bloquear_si_no_arma`) llega recién al
    * generar, y para entonces ya se eligieron planchas.
@@ -1838,12 +1822,17 @@ export default function ReviewScreen({
       setInsistirEje(true);
       return;
     }
+    // El buscador también tiene «Continuar»: no es un atajo para saltear la revisión.
+    if (faltaLaRevision) {
+      setAvisoAtajo("Esperá a que termine la revisión.");
+      return;
+    }
     if (veredictoActual === "no_arma") {
       setAvisoNoArma(true);
       return;
     }
     handleConfirmRef.current();
-  }, [veredictoActual, preguntarEje]);
+  }, [veredictoActual, preguntarEje, faltaLaRevision]);
   const handleConfirmRef = useRef<() => void>(() => {});
 
   const handleConfirm = useCallback(() => {
@@ -1918,12 +1907,13 @@ export default function ReviewScreen({
           },
         }
       : {}),
-    canNext: !isGenerating && !isSavingOnExit,
+    canNext: !isGenerating && !isSavingOnExit && !faltaLaRevision,
     nextBusy: isGenerating,
-    hint:
-      overrides.size > 0
-        ? `${overrides.size} clasificación${overrides.size !== 1 ? "es" : ""} modificada${overrides.size !== 1 ? "s" : ""}`
-        : undefined,
+    hint: !faltaLaRevision
+      ? undefined
+      : assemblyLoading || modo === "armado"
+        ? "Esperá a que termine la revisión"
+        : "Antes, mirá la revisión en «Armado»",
   });
 
   // Stats (per effective category).
@@ -1987,8 +1977,6 @@ export default function ReviewScreen({
     if (selectedGroupIds.size >= 2) return true;
     if (selectedMergeCluster && displayMergeMembers.length >= 2) return true;
     if (cutsForSelectedGroup.length > 0) return true;
-    if (sameAreaMatches.length > 0) return true;
-    if (sameAreaDiscardMatches.length > 0) return true;
     if (showFacadeActions) return true;
     return false;
   }, [
@@ -1996,8 +1984,6 @@ export default function ReviewScreen({
     selectedMergeCluster,
     displayMergeMembers.length,
     cutsForSelectedGroup.length,
-    sameAreaMatches.length,
-    sameAreaDiscardMatches.length,
     showFacadeActions,
   ]);
 
@@ -2027,9 +2013,6 @@ export default function ReviewScreen({
     selectedGroupIds.size >= 2;
   const showCortesSection =
     selectedGroupIds.size === 1 && cutsForSelectedGroup.length > 0;
-  const showSimilaresSection =
-    selectedGroupIds.size === 1 &&
-    (sameAreaMatches.length > 0 || sameAreaDiscardMatches.length > 0);
 
   // Badges del acordeón.
   const notasBadge =
@@ -2042,8 +2025,6 @@ export default function ReviewScreen({
       : displayMergeMembers.length >= 2
         ? displayMergeMembers.length
         : undefined;
-  const similaresBadge =
-    sameAreaMatches.length + sameAreaDiscardMatches.length || undefined;
 
   // Auto-abrir la sección más relevante al cambiar la selección (calma por defecto).
   useEffect(() => {
@@ -2104,6 +2085,25 @@ export default function ReviewScreen({
     return { overrides: overrideList, wallWallDecisions, marks: [...markGroupIds], userCuts };
   }, [overrides, wallWallDecisions, markGroupIds, userCuts]);
 
+  /**
+   * El estado del que salió el último reporte. Si en Modelo se cambió algo después, el veredicto
+   * que hay es de antes y no se repite como si valiera (C7).
+   */
+  const firma = useMemo(
+    () =>
+      JSON.stringify([
+        [...overrides], [...wallWallDecisions], [...markGroupIds], userCuts, merges, savedSplits, minAreaM2,
+        phase1.appliedAxis, savedFlex, savedMarkLines, savedRibs, savedColumns, scale, placaMm, vanosAbiertos,
+        cortarEscaleras, caras, operaciones, correccionesDeBorde, edicionesDeBorde,
+      ]),
+    [overrides, wallWallDecisions, markGroupIds, userCuts, merges, savedSplits, minAreaM2, phase1.appliedAxis,
+      savedFlex, savedMarkLines, savedRibs, savedColumns, scale, placaMm, vanosAbiertos, cortarEscaleras, caras,
+      operaciones, correccionesDeBorde, edicionesDeBorde],
+  );
+  const firmaRef = useRef(firma);
+  firmaRef.current = firma;
+  const [firmaDelReporte, setFirmaDelReporte] = useState<string | null>(null);
+
   // Sólo la última carga pedida escribe el resultado: una respuesta que llega
   // tarde (una acción que venció, y después se deshizo) no pisa a la siguiente.
   const cargaInstructivoSeq = useRef(0);
@@ -2116,6 +2116,7 @@ export default function ReviewScreen({
       return;
     }
     const seq = ++cargaInstructivoSeq.current;
+    const firmaPedida = firmaRef.current;
     setAssemblyLoading(true);
     setAssemblyError(null);
     try {
@@ -2123,6 +2124,7 @@ export default function ReviewScreen({
       const data = await onRequestAssemblyPreview({ ...estadoParaInstructivo(), esperaReporte });
       if (seq !== cargaInstructivoSeq.current) return;
       setAssemblyData(data);
+      setFirmaDelReporte(firmaPedida);
       setAssemblyGuideData(data);
     } catch (err: unknown) {
       if (seq !== cargaInstructivoSeq.current) return;
@@ -2705,14 +2707,31 @@ export default function ReviewScreen({
     setSavedMarkLines,
   ]);
 
+  const verificacionActual = instructivoData?.verificacion ?? null;
+  const estadoDelVeredicto: EstadoDelVeredicto = assemblyLoading
+    ? "calculando"
+    : assemblyError
+      ? "error"
+      : !verificacionActual
+        ? "sin_revisar"
+        : firmaDelReporte !== firma
+          ? "cambio"
+          : "listo";
+  const veredictoDelModelo = useMemo(
+    () => (verificacionActual ? veredictoUnico(verificacionActual) : null),
+    [verificacionActual],
+  );
+  /** Con el panel cerrado (así arranca en celular), las solapas van en la franja de arriba del dibujo. */
+  const solapasArriba = compact || hideSidebar;
+
   // El panel del componente: al costado o, en un celular en vertical, como hoja inferior.
   const inspector = (
               <aside data-tour="inspector" className="relative w-full h-full flex flex-col border-t md:border-t-0 md:border-r border-base-300/40 e2d-cyber-panel">
-          <div className="px-4 pt-4 pb-3 border-b border-base-300/30 shrink-0 bg-base-100/80 text-primary font-semibold tracking-widest">
-            {onRequestAssemblyPreview && (
-              <SelectorModo modo={modo} onCambiar={setModo} className="font-normal tracking-normal" />
-            )}
-          </div>
+          {onRequestAssemblyPreview && !solapasArriba && (
+            <div className="px-4 pt-4 pb-3 border-b border-base-300/30 shrink-0 bg-base-100/80">
+              <SelectorModo modo={modo} onCambiar={setModo} />
+            </div>
+          )}
 
           {bulkActionNotice && (
             <div className="px-4 py-2 border-b border-base-300/30 bg-success/5">
@@ -2770,9 +2789,19 @@ export default function ReviewScreen({
                   </div>
                 ) : (
                   <p className="text-sm font-semibold text-base-content">
-                    {selectedGroupIds.size} componentes seleccionados
+                    {selectedGroupIds.size} piezas elegidas
                   </p>
                 )}
+                <AccionesDeSeleccion
+                  parecidas={parecidas.length}
+                  seCortan={elegidas.seCortan.length}
+                  sacadas={elegidas.sacadas.length}
+                  descartadas={elegidas.descartadas.length}
+                  onElegirParecidas={elegirParecidas}
+                  onSacar={() => cambiarClaseDe(elegidas.seCortan, "discard", avisoSacadas(elegidas.seCortan.length))}
+                  onRecuperar={() => cambiarClaseDe(elegidas.sacadas, null, avisoRecuperadas(elegidas.sacadas.length))}
+                  onCortarComo={(como) => cambiarClaseDe(elegidas.descartadas, como, avisoRecuperadas(elegidas.descartadas.length))}
+                />
                 {/*
                   B16: este panel se abre con un toque (a veces sin querer) y su
                   vocabulario asusta. Una línea dice para qué es, que no hace falta
@@ -3323,68 +3352,6 @@ export default function ReviewScreen({
               </InspectorSection>
             )}
 
-            {/* Similares: piezas del mismo tamaño */}
-            {showSimilaresSection && (
-              <InspectorSection
-                icon={<Copy size={14} />}
-                title="Piezas iguales"
-                badge={similaresBadge}
-                open={inspectorSection === "similares"}
-                onToggle={() => toggleInspector("similares")}
-              >
-            {selectedGroupIds.size === 1 && sameAreaMatches.length > 0 && (
-              <div className="px-4 py-2 bg-base-100/60">
-                <p className="text-[11px] text-base-content/45 mb-2">
-                  {sameAreaMatches.length} capa
-                  {sameAreaMatches.length !== 1 ? "s" : ""} más con{" "}
-                  <span className="font-mono font-semibold text-base-content/70">
-                    {selectedGroup?.totalArea.toFixed(2)} m²
-                  </span>{" "}
-                  · misma orientación y tipo
-                </p>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm w-full rounded-xl gap-2 border-base-300 text-base-content/70"
-                  onClick={() => openBulkSimilarModal("discard")}
-                >
-                  <Copy size={14} />
-                  Descartar del mismo tamaño…
-                </button>
-              </div>
-            )}
-
-            {selectedGroupIds.size === 1 &&
-              sameAreaDiscardMatches.length > 0 && (
-                <div className="px-4 py-2 border-b border-base-300/30 bg-info/5">
-                  <p className="text-[11px] text-base-content/45 mb-2 leading-relaxed">
-                    {sameAreaDiscardMatches.length} descarte
-                    {sameAreaDiscardMatches.length !== 1 ? "s" : ""} más iguales
-                    ({selectedGroup?.totalArea.toFixed(2)} m² ·{" "}
-                    {selectedGroup?.orientation}). Marcá todas como pared o piso
-                    para incluirlas en los planos (p. ej. ventanas).
-                  </p>
-                  <div className="flex flex-col gap-1.5">
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm w-full rounded-xl gap-2 border-info/40 text-base-content/80"
-                      onClick={() => openBulkSimilarModal("promote", "wall")}
-                    >
-                      <Copy size={14} />
-                      Marcar iguales como Pared…
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm w-full rounded-xl gap-2 border-info/40 text-base-content/80"
-                      onClick={() => openBulkSimilarModal("promote", "floor")}
-                    >
-                      <Copy size={14} />
-                      Marcar iguales como Piso…
-                    </button>
-                  </div>
-                </div>
-              )}
-              </InspectorSection>
-            )}
           </div>
           {/* /Inspector */}
 
@@ -3448,7 +3415,25 @@ export default function ReviewScreen({
           </>
         )}
         <Panel className="relative overflow-hidden flex-1">
-          <div className="w-full h-full relative overflow-hidden e2d-canvas-clean" data-tour="viewer-3d" ref={viewerAreaRef}>
+          <div className="flex h-full w-full flex-col">
+          {/* Queda en su lugar (sin verse) también en Armado: así el dibujo no cambia de tamaño al ir y volver. */}
+          {onRequestAssemblyPreview && (solapasArriba || !preguntarEje) && (
+            <div
+              className={`flex shrink-0 flex-wrap items-center gap-x-3 border-b border-base-300 bg-base-100 px-3 py-1 ${
+                modo === "modelo" ? "" : "invisible"
+              }`}
+            >
+              {solapasArriba && <SelectorModo modo={modo} onCambiar={setModo} className="my-1" />}
+              {!preguntarEje && (
+                <VeredictoEnModelo
+                  estado={estadoDelVeredicto}
+                  veredicto={veredictoDelModelo}
+                  onVerEnArmado={() => setModo("armado")}
+                />
+              )}
+            </div>
+          )}
+          <div className="min-h-0 flex-1 w-full relative overflow-hidden e2d-canvas-clean" data-tour="viewer-3d" ref={viewerAreaRef}>
         {/* Un solo visor dibujando a la vez (§7): en Armado el del modelo queda
             montado pero quieto, y oculto para que sus rótulos no asomen. */}
         <div className="contents" style={{ visibility: modo === "modelo" ? "visible" : "hidden" }}>
@@ -3884,13 +3869,6 @@ export default function ReviewScreen({
           />
         )}
 
-        {/* En celular el panel arranca cerrado: sin esto no se ve cómo volver a Armado. */}
-        {compact && hideSidebar && onRequestAssemblyPreview && (
-          <div data-viewer-chrome className="absolute left-4 top-[4.75rem] z-20 pointer-events-auto rounded-xl bg-base-100/95">
-            <SelectorModo modo={modo} onCambiar={setModo} />
-          </div>
-        )}
-
         {/* ── Sidebar toggle tab — left edge of viewer, always on top ── */}
         <button
           type="button"
@@ -3907,6 +3885,9 @@ export default function ReviewScreen({
             <ChevronLeft size={compact ? 16 : 12} />
           )}
         </button>
+        {/* Celular en vertical: se sugiere girarlo, sin tapar las solapas de arriba (H3) ni la pregunta por la vertical. */}
+        {modo === "modelo" && promptRotate && !recorriendo && !preguntarEje && <RotateDevicePrompt />}
+          </div>
           </div>
         </Panel>
       </PanelGroup>
@@ -3919,13 +3900,6 @@ export default function ReviewScreen({
           {inspector}
         </HojaInferior>
       )}
-
-      {/* Celular en vertical: el visor no da para trabajar así. Sugerimos girar
-          (la barra de flujo queda debajo, accesible para volver). */}
-      {promptRotate && !recorriendo && <RotateDevicePrompt />}
-
-      {/* Tour guiado: invitación en primera visita + relanzable desde la palette */}
-      <ReviewTour launchNonce={tourNonce} />
 
       {avisoAtajo && (
         <div
@@ -4025,127 +3999,6 @@ export default function ReviewScreen({
         </dialog>
       )}
 
-      {bulkSimilarModal && (
-        <dialog className="modal modal-open">
-          <div className="modal-box max-w-md rounded-2xl">
-            <h3 className="font-semibold text-base">
-              {bulkSimilarModal.mode === "discard"
-                ? "Descartar componentes del mismo tamaño"
-                : "Reclasificar componentes del mismo tamaño"}
-            </h3>
-            <p className="text-xs text-base-content/55 mt-2 leading-relaxed">
-              Estos componentes tienen{" "}
-              <span className="font-mono font-semibold">
-                {bulkSimilarModal.reference.totalArea.toFixed(2)} m²
-              </span>
-              , la misma orientación y tipo. Desmarcá las que no quieras
-              incluir.
-            </p>
-            {bulkSimilarModal.mode === "promote" && (
-              <div className="mt-3 flex gap-2">
-                <button
-                  type="button"
-                  className={`btn btn-sm flex-1 rounded-xl ${
-                    bulkSimilarModal.promoteTarget === "wall"
-                      ? "btn-primary"
-                      : "btn-outline"
-                  }`}
-                  onClick={() =>
-                    setBulkSimilarModal(
-                      (m) => m && { ...m, promoteTarget: "wall" },
-                    )
-                  }
-                >
-                  Pared
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm flex-1 rounded-xl ${
-                    bulkSimilarModal.promoteTarget === "floor"
-                      ? "btn-primary"
-                      : "btn-outline"
-                  }`}
-                  onClick={() =>
-                    setBulkSimilarModal(
-                      (m) => m && { ...m, promoteTarget: "floor" },
-                    )
-                  }
-                >
-                  Piso
-                </button>
-              </div>
-            )}
-            <div className="mt-4 max-h-56 overflow-y-auto space-y-1.5 custom-scrollbar">
-              {[bulkSimilarModal.reference, ...bulkSimilarModal.matches].map(
-                (g) => {
-                  const eff = getEffectiveCategory(g, overrides);
-                  return (
-                    <label
-                      key={g.id}
-                      className="flex items-start gap-2.5 p-2.5 rounded-xl border border-base-300/40 bg-base-200/30 cursor-pointer hover:bg-base-200/60 transition-colors"
-                    >
-                      <input
-                        type="checkbox"
-                        className="checkbox checkbox-xs checkbox-primary rounded mt-0.5"
-                        checked={bulkSimilarChecked.has(g.id)}
-                        onChange={(e) => {
-                          setBulkSimilarChecked((prev) => {
-                            const next = new Set(prev);
-                            if (e.target.checked) next.add(g.id);
-                            else next.delete(g.id);
-                            return next;
-                          });
-                        }}
-                      />
-                      <div className="min-w-0">
-                        <span className="text-sm font-medium truncate block">
-                          {nombreVisible(g)}
-                        </span>
-                        <span className="text-[11px] text-base-content/45">
-                          {g.totalArea.toFixed(2)} m² ·{" "}
-                          {eff === "wall"
-                            ? "Pared"
-                            : eff === "floor"
-                              ? "Piso"
-                              : "Descartar"}
-                        </span>
-                      </div>
-                    </label>
-                  );
-                },
-              )}
-            </div>
-            <div className="modal-action mt-4">
-              <button
-                type="button"
-                className="btn btn-ghost rounded-xl"
-                onClick={() => setBulkSimilarModal(null)}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary rounded-xl"
-                disabled={bulkSimilarChecked.size === 0}
-                onClick={confirmBulkSimilar}
-              >
-                {bulkSimilarModal.mode === "discard"
-                  ? `Descartar ${bulkSimilarChecked.size} capa${bulkSimilarChecked.size !== 1 ? "s" : ""}`
-                  : `Marcar ${bulkSimilarChecked.size} como ${
-                      bulkSimilarModal.promoteTarget === "floor"
-                        ? "piso"
-                        : "pared"
-                    }`}
-              </button>
-            </div>
-          </div>
-          <form method="dialog" className="modal-backdrop">
-            <button type="button" onClick={() => setBulkSimilarModal(null)}>
-              cerrar
-            </button>
-          </form>
-        </dialog>
-      )}
     </div>
   );
 }

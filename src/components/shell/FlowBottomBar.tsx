@@ -2,13 +2,14 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowDown, ArrowLeft, ArrowRight, Search } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight } from "lucide-react";
 import { useUIStore } from "@/stores/uiStore";
 import CameraNavigationSelect from "@/components/CameraNavigationSelect";
 import EsperaProceso, { TextoEsperaEnLinea } from "@/components/EsperaProceso";
 import { FRASES_PLANCHAS, SEGUNDOS_DEMORA_LARGA } from "@/core/espera";
 import { useProjectContext } from "@/context/ProjectContext";
 import { FLOW_BAR_SLOT_ID } from "./flowBarSlot";
+import OpcionesDeLaVista, { BotonBuscar } from "./OpcionesDeLaVista";
 
 /** Alto de la barra; se publica como CSS var para que el contenido lo compense. */
 const BAR_H = "clamp(3.5rem, 12dvh, 4.5rem)";
@@ -17,10 +18,10 @@ const BAR_H = "clamp(3.5rem, 12dvh, 4.5rem)";
  * Barra de navegación del flujo.
  *
  * - Atrás / Continuar: en todo el flujo (review, nesting, payment).
- * - Navegación de cámara, buscador e instructivo: sólo en /review, donde el
- *   modelo es editable y están las herramientas.
- * - Visible también en el modo Armado de la revisión: es la misma pantalla
- *   (ENTREGA_FRONT §7), y desde ahí se pasa a planchas.
+ * - Navegación de cámara y buscador: sólo en /review. En modo Modelo, sueltos; en Armado,
+ *   detrás de «Más opciones».
+ * - Cada grupo mide lo que ocupa: nada se encima. Las cuentas para que entre todo a 1024 px
+ *   (con la invitación al recorrido y los dos botones de seguir) son los cortes `xl` de acá.
  * - No se puede esconder: tapaba «Generar y descargar» (27/12). Un solo botón brilla, el
  *   de seguir; si está apagado, al lado dice qué falta.
  */
@@ -29,10 +30,9 @@ export default function FlowBottomBar() {
   const isEditablePreview = pathname.startsWith("/review");
 
   const nav = useUIStore((s) => s.flowNav);
-  const openPalette = useUIStore((s) => s.openPalette);
+  /** Modo Armado de la revisión: lo publica la pantalla. */
+  const enArmado = useUIStore((s) => s.instructivoOpen) && isEditablePreview;
   const pista = nav.canNext === false && !nav.nextBusy && !nav.backBusy ? nav.hint : undefined;
-  const isMac =
-    typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
   const { phase1Result } = useProjectContext();
   const superficies = phase1Result ? phase1Result.preSplitFaceCount || phase1Result.faces.length : null;
@@ -50,14 +50,14 @@ export default function FlowBottomBar() {
   }, []);
 
   return (
-    <div className="fixed bottom-0 inset-x-0 z-50 h-[var(--flow-bar-h,4.5rem)] border-t border-base-300 bg-base-100 flex items-center justify-between gap-3 px-3 sm:px-6">
-      <div className="flex flex-1 items-center gap-3 justify-start min-w-0">
+    <div className="fixed bottom-0 inset-x-0 z-50 h-[var(--flow-bar-h,4.5rem)] border-t border-base-300 bg-base-100 flex items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
+      <div className={`flex flex-1 items-center gap-2 justify-start sm:gap-3 ${isEditablePreview ? "" : "min-w-0"}`}>
         {nav.onBack && (
           <button
             type="button"
             onClick={nav.onBack}
             disabled={nav.nextBusy || nav.backBusy}
-            className="btn btn-outline h-[2.875rem] gap-1.5"
+            className="btn btn-outline h-[2.875rem] shrink-0 gap-1.5 whitespace-nowrap"
           >
             {nav.backBusy ? (
               <>
@@ -89,33 +89,22 @@ export default function FlowBottomBar() {
             ))}
           </div>
         )}
-        {isEditablePreview && (
-          <CameraNavigationSelect variant="toolbar-bottom" className="hidden lg:flex" />
+        {enArmado && <OpcionesDeLaVista />}
+        {isEditablePreview && !enArmado && (
+          // Con menos de 1280 px, sólo el ícono (el nombre queda al pasar el mouse).
+          <CameraNavigationSelect
+            variant="toolbar-bottom"
+            className="hidden shrink-0 lg:flex max-xl:[&_button[aria-haspopup]>span]:hidden"
+          />
         )}
       </div>
 
       <div className="flex items-center gap-2 min-w-0">
-        {isEditablePreview && (
-          <button
-            type="button"
-            onClick={openPalette}
-            data-tour="command-search"
-            className="inline-flex h-[2.875rem] items-center gap-2 rounded-lg border border-base-300 px-3 sm:px-3.5 text-sm text-base-content/60 hover:text-base-content transition-colors"
-            aria-label="Buscar herramienta o acción"
-          >
-            <Search size={16} />
-            <span className="hidden lg:inline">Buscar herramienta o acción…</span>
-            {/* En celular sólo la lupa: deja lugar a los avisos de la barra sin tapar "Continuar". */}
-            {/* En pantallas táctiles no hay Ctrl: el atajo no se muestra. */}
-            <kbd className="kbd kbd-xs ml-0.5 pointer-coarse:hidden" data-testid="atajo-buscar">
-              {isMac ? "⌘" : "Ctrl"} K
-            </kbd>
-          </button>
-        )}
+        {isEditablePreview && !enArmado && <BotonBuscar />}
         <div id={FLOW_BAR_SLOT_ID} className="flex items-center min-w-0" />
       </div>
 
-      <div className="flex flex-1 justify-end items-center gap-3 lg:gap-5">
+      <div className="flex flex-1 justify-end items-center gap-2 sm:gap-3 min-[1440px]:gap-5">
         {nav.onSecondary && nav.secondaryLabel && (
           // En celular no entra: esa acción está también en la pantalla.
           <button
@@ -123,7 +112,7 @@ export default function FlowBottomBar() {
             onClick={nav.onSecondary}
             disabled={nav.nextBusy || nav.backBusy}
             data-tour="flow-secondary"
-            className="btn btn-outline h-[2.875rem] hidden md:inline-flex"
+            className="btn btn-outline h-[2.875rem] hidden shrink-0 whitespace-nowrap md:inline-flex"
           >
             {nav.secondaryLabel}
           </button>
@@ -140,7 +129,7 @@ export default function FlowBottomBar() {
             data-tour="flow-next"
             aria-describedby={pista ? "falta-para-seguir" : undefined}
             disabled={nav.canNext === false || nav.nextBusy}
-            className="e2d-btn-neon inline-flex"
+            className="e2d-btn-neon inline-flex shrink-0 whitespace-nowrap"
           >
             {nav.nextBusy ? (
               <TextoEsperaEnLinea texto={nav.busyLabel ?? esperaPorOmision.boton} />
@@ -148,7 +137,7 @@ export default function FlowBottomBar() {
               <>
                 <span>
                   {nav.nextLabel ?? "Continuar"}
-                  {nav.nextLabelResto && <span className="max-sm:hidden"> {nav.nextLabelResto}</span>}
+                  {nav.nextLabelResto && <span className="max-xl:hidden"> {nav.nextLabelResto}</span>}
                 </span>
                 {nav.nextIcon === "bajar" ? <ArrowDown size={18} /> : <ArrowRight size={18} />}
               </>
