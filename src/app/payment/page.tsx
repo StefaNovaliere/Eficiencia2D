@@ -1,5 +1,7 @@
 "use client";
 
+import { recordarRanurasQueFallan } from "@/core/ranuras-que-fallan";
+import { ErrorDelServidor } from "@/services/api-errors";
 import AvisoPlaca from "@/components/AvisoPlaca";
 import { faltaElTamano } from "@/core/medidas-modelo";
 import { decisionesPorPar } from "@/core/decisiones-por-par";
@@ -174,6 +176,8 @@ function PaymentPageContent() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generandoDesde, setGenerandoDesde] = useState(0);
   const [error, setError] = useState("");
+  /** No se pudo generar por el contorno de una pieza: con el mismo trabajo va a fallar igual, así que no se ofrece bajarlo. */
+  const [fallo, setFallo] = useState<ErrorDelServidor | null>(null);
   const [download, setDownload] = useState<{ url: string; name: string } | null>(null);
   /** §7.7: los archivos del .zip (`generated_files`), para listarlos en la descarga. */
   const [archivosZip, setArchivosZip] = useState<string[]>([]);
@@ -250,6 +254,7 @@ function PaymentPageContent() {
     setIsGenerating(true);
     setGenerandoDesde(Date.now());
     setError("");
+    setFallo(null);
     setBloqueo(null);
 
     const stem =
@@ -306,6 +311,7 @@ function PaymentPageContent() {
       const guideJson = await extractAssemblyGuideFromZip(backendRes.zip_base64);
       setAssemblyGuideData(guideJson);
 
+      recordarRanurasQueFallan(fileId, null);
       triggerDownload(
         base64ToBlob(backendRes.zip_base64),
         backendRes.zip_filename ?? `${stem}_planos.zip`,
@@ -324,6 +330,10 @@ function PaymentPageContent() {
         return;
       }
       console.error(backendErr);
+      const contorno = backendErr instanceof ErrorDelServidor && backendErr.code === "contorno_abierto" ? backendErr : null;
+      setFallo(contorno);
+      // Se tocan en Planchas: allá se marcan.
+      recordarRanurasQueFallan(fileId, contorno?.elementos ?? null);
       setError(
         backendErr instanceof Error
           ? backendErr.message
@@ -442,6 +452,7 @@ function PaymentPageContent() {
                 nextLabel: vista === "lista" ? "Descargar de nuevo" : "Descargar .zip",
                 nextIcon: "bajar" as const,
                 onNext: vista === "lista" ? bajarDeNuevo : () => void proceedToGeneration(),
+                canNext: !fallo,
                 secondaryLabel: "Descargar probeta",
                 onSecondary: () => useUIStore.getState().emitIntent(INTENCION_PROBETA),
               }),
@@ -456,7 +467,7 @@ function PaymentPageContent() {
       <main className="flex min-h-screen flex-col pb-[var(--flow-bar-h,4.5rem)] pt-[var(--flow-top-h)] lg:flex-row">
         <Tapete className="lg:flex-1">
           <h1 className="mx-5 mt-4 text-3xl font-bold leading-[1.1] md:mx-10 md:mt-8 md:text-[2.5rem]">
-            Tus planchas están listas
+            {fallo ? "No se generaron los archivos" : "Tus planchas están listas"}
           </h1>
           <p className="mx-5 mt-2 md:mx-10 md:text-lg">
             {textoMaterial(espesorMm(nestingData?.verificacion))} · escala 1:{scale}
@@ -476,7 +487,15 @@ function PaymentPageContent() {
         <aside className="flex w-full flex-col gap-5 bg-base-100 px-5 py-7 md:px-9 lg:w-[45%] lg:max-w-[42rem]">
           {error && (
             <div className="alert alert-error" role="alert">
-              <span>{error}</span>
+              <div>
+                <p>{error}</p>
+                {fallo?.queHacer && <p className="mt-2">{fallo.queHacer}</p>}
+                {fallo && nestingData && (
+                  <button type="button" className="btn mt-3" onClick={() => router.push("/nesting")}>
+                    Volver a planchas
+                  </button>
+                )}
+              </div>
             </div>
           )}
           {download && (
@@ -491,7 +510,7 @@ function PaymentPageContent() {
               </p>
             </div>
           )}
-          {contenido(download?.name)}
+          {!fallo && contenido(download?.name)}
           <ProbetaCard token={token} destacada enBarra placaMm={placaMm} />
           {download && (
             <div className="flex flex-wrap gap-3">

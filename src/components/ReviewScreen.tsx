@@ -22,12 +22,12 @@ import InspectorSection from "./InspectorSection";
 import EncuentrosAMano from "./EncuentrosAMano";
 import ReviewTour from "./tour/ReviewTour";
 import MeasureScaleSelect from "./MeasureScaleSelect";
+import AccionesDeSeleccion from "./AccionesDeSeleccion";
 import CameraNavigationSelect from "./CameraNavigationSelect";
+import { piezasParecidas } from "@/core/parecidas";
 import VisibilityFilters from "./VisibilityFilters";
 import type { FaceCategory, GeometryGroup } from "@/core/group-classifier";
 import {
-  collectSimilarGroups,
-  findGroupsWithSameArea,
   getEffectiveCategory,
 } from "@/core/discard-by-area";
 import type { Phase1Result, ClassificationOverride } from "@/core/pipeline";
@@ -54,7 +54,6 @@ import {
   ScanSearch,
   ArrowRight,
   X,
-  Copy,
   SquareSplitHorizontal,
   ArrowLeft as ArrowBackIcon,
   MousePointer2,
@@ -105,7 +104,7 @@ import { flexParaVisor, piezasConCurvado } from "@/core/flex-aplicar";
 import { contarAberturas, mensajeMarcarAberturas } from "@/core/aberturas-grupo";
 import { colocarColumna } from "@/core/columna-colocar";
 import ColumnaEditor from "@/components/ColumnaEditor";
-import { TEXTO_NO_SE_DIVIDE, avisoReclasificar, avisoSeleccionArea, instruccionHerramienta } from "@/core/avisos-herramientas";
+import { TEXTO_NO_SE_DIVIDE, avisoReclasificar, avisoRecuperadas, avisoSacadas, avisoSeleccionArea, instruccionHerramienta } from "@/core/avisos-herramientas";
 import type {
   CutDragState,
   UserCut,
@@ -417,8 +416,7 @@ type InspectorSectionId =
   | "curvado"
   | "refuerzos"
   | "uniones"
-  | "cortes"
-  | "similares";
+  | "cortes";
 
 /** Color/etiqueta del header del inspector según la categoría del componente. */
 const SELECTION_DOT: Record<string, string> = {
@@ -519,6 +517,7 @@ export default function ReviewScreen({
   const [showCenterAxes, setShowCenterAxes] = useState(true);
   const [isSolid, setIsSolid] = useState(false);
   const [hideSidebar, setHideSidebar] = useState(false);
+  const [bulkActionNotice, setBulkActionNotice] = useState<string | null>(null);
   const [hideToolbar, setHideToolbar] = useState(false);
 
   /**
@@ -605,7 +604,6 @@ export default function ReviewScreen({
   const [hiddenGroupIds, setHiddenGroupIds] = useState<Set<number>>(
     () => new Set(),
   );
-  const [bulkActionNotice, setBulkActionNotice] = useState<string | null>(null);
   // Comando de cámara (encuadrar / reset) hacia el visor.
   const [cameraCommand, setCameraCommand] = useState<CameraCommand | null>(null);
   const triggerCamera = useCallback((kind: CameraCommand["kind"]) => {
@@ -660,15 +658,6 @@ export default function ReviewScreen({
     setInstructivoOpen(assemblyWindowOpen);
     return () => setInstructivoOpen(false);
   }, [assemblyWindowOpen, setInstructivoOpen]);
-  const [bulkSimilarModal, setBulkSimilarModal] = useState<{
-    reference: GeometryGroup;
-    matches: GeometryGroup[];
-    mode: "discard" | "promote";
-    promoteTarget?: "wall" | "floor";
-  } | null>(null);
-  const [bulkSimilarChecked, setBulkSimilarChecked] = useState<Set<number>>(
-    () => new Set(),
-  );
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -1278,71 +1267,45 @@ export default function ReviewScreen({
     return map;
   }, [userCuts]);
 
-  const sameAreaMatches = useMemo(() => {
+  /** «Elegir las N de la misma medida»: sólo entre lo que se ve, para no elegir algo sin que se note. */
+  const parecidas = useMemo(() => {
     if (!selectedGroup) return [];
-    if (getEffectiveCategory(selectedGroup, overrides) === "discard") return [];
-    return findGroupsWithSameArea(phase1.groups, selectedGroup, overrides);
-  }, [selectedGroup, phase1.groups, overrides]);
+    const candidatas = displayGroups.filter(
+      (g) => g.id >= 0 && !hiddenGroupIds.has(g.id) && visibleCategories.has(getEffectiveCategory(g, overrides)),
+    );
+    return piezasParecidas(phase1.faces, candidatas, selectedGroup, overrides);
+  }, [selectedGroup, displayGroups, phase1.faces, hiddenGroupIds, visibleCategories, overrides]);
 
-  const sameAreaDiscardMatches = useMemo(() => {
-    if (!selectedGroup) return [];
-    if (getEffectiveCategory(selectedGroup, overrides) !== "discard") return [];
-    return findGroupsWithSameArea(phase1.groups, selectedGroup, overrides);
-  }, [selectedGroup, phase1.groups, overrides]);
-
-  const openBulkSimilarModal = useCallback(
-    (mode: "discard" | "promote", promoteTarget?: "wall" | "floor") => {
-      if (!selectedGroup) return;
-      const similar = collectSimilarGroups(
-        phase1.groups,
-        selectedGroup,
-        overrides,
-      );
-      setBulkSimilarChecked(new Set(similar.map((g) => g.id)));
-      setBulkSimilarModal({
-        reference: selectedGroup,
-        matches: similar.slice(1),
-        mode,
-        promoteTarget,
-      });
-    },
-    [selectedGroup, phase1.groups, overrides],
-  );
-
-  const confirmBulkSimilar = useCallback(() => {
-    if (!bulkSimilarModal) return;
-    const ids = Array.from(bulkSimilarChecked);
-    const target: FaceCategory =
-      bulkSimilarModal.mode === "discard"
-        ? "discard"
-        : (bulkSimilarModal.promoteTarget ?? "wall");
-
-    pushHistory();
-    setOverrides((prev) => {
-      const next = new Map(prev);
-      for (const gid of ids) {
-        applyCategoryOverride(next, gid, target);
-      }
-      return next;
-    });
-
-    if (ids.length > 1) {
-      const label =
-        bulkSimilarModal.mode === "discard"
-          ? `Se descartaron ${ids.length} capas del mismo tamaño`
-          : `Se marcaron ${ids.length} capas como ${
-              target === "wall" ? "pared" : "piso"
-            }`;
-      setBulkActionNotice(label);
-      window.setTimeout(() => setBulkActionNotice(null), 4000);
+  /** De lo elegido, qué se corta hoy, qué sacó la persona y qué ya venía descartado del modelo. */
+  const elegidas = useMemo(() => {
+    const seCortan: number[] = [];
+    const sacadas: number[] = [];
+    const descartadas: number[] = [];
+    for (const g of displayGroups) {
+      if (!selectedGroupIds.has(g.id)) continue;
+      if (getEffectiveCategory(g, overrides) !== "discard") seCortan.push(g.id);
+      else (g.category === "discard" ? descartadas : sacadas).push(g.id);
     }
-    setBulkSimilarModal(null);
-  }, [
-    bulkSimilarModal,
-    bulkSimilarChecked,
-    applyCategoryOverride,
-    pushHistory,
-  ]);
+    return { seCortan, sacadas, descartadas };
+  }, [displayGroups, selectedGroupIds, overrides]);
+
+  /** Cambia la clase de varias piezas de una vez (un solo paso de deshacer); `null` = como venían. */
+  const cambiarClaseDe = useCallback(
+    (ids: number[], clase: FaceCategory | null, aviso: string) => {
+      if (ids.length === 0) return;
+      pushHistory();
+      setOverrides((prev) => {
+        const next = new Map(prev);
+        for (const id of ids) {
+          if (clase === null) next.delete(id);
+          else applyCategoryOverride(next, id, clase);
+        }
+        return next;
+      });
+      setAvisoAtajo(aviso);
+    },
+    [applyCategoryOverride, pushHistory, setOverrides],
+  );
 
   // Re-seed wall-wall decisions whenever the effective topology changes (axis
   // rotation, min-area, or merge changes recompute joints and their indices).
@@ -1833,9 +1796,16 @@ export default function ReviewScreen({
    * generar, y para entonces ya se eligieron planchas.
    */
   const veredictoActual = instructivoData?.verificacion?.veredicto;
+  /** Hasta que llega el primer reporte no se pasa a planchas: se salteaba el veredicto. Si no se pudo calcular, sí. */
+  const faltaLaRevision = Boolean(onRequestAssemblyPreview) && !preguntarEje && !instructivoData && !assemblyError;
   const pedirConfirmar = useCallback(() => {
     if (preguntarEje) {
       setInsistirEje(true);
+      return;
+    }
+    // El buscador también tiene «Continuar»: no es un atajo para saltear la revisión.
+    if (faltaLaRevision) {
+      setAvisoAtajo("Esperá a que termine la revisión.");
       return;
     }
     if (veredictoActual === "no_arma") {
@@ -1843,7 +1813,7 @@ export default function ReviewScreen({
       return;
     }
     handleConfirmRef.current();
-  }, [veredictoActual, preguntarEje]);
+  }, [veredictoActual, preguntarEje, faltaLaRevision]);
   const handleConfirmRef = useRef<() => void>(() => {});
 
   const handleConfirm = useCallback(() => {
@@ -1918,10 +1888,11 @@ export default function ReviewScreen({
           },
         }
       : {}),
-    canNext: !isGenerating && !isSavingOnExit,
+    canNext: !isGenerating && !isSavingOnExit && !faltaLaRevision,
     nextBusy: isGenerating,
-    hint:
-      overrides.size > 0
+    hint: faltaLaRevision
+      ? "Esperá a que termine la revisión"
+      : overrides.size > 0
         ? `${overrides.size} clasificación${overrides.size !== 1 ? "es" : ""} modificada${overrides.size !== 1 ? "s" : ""}`
         : undefined,
   });
@@ -1987,8 +1958,6 @@ export default function ReviewScreen({
     if (selectedGroupIds.size >= 2) return true;
     if (selectedMergeCluster && displayMergeMembers.length >= 2) return true;
     if (cutsForSelectedGroup.length > 0) return true;
-    if (sameAreaMatches.length > 0) return true;
-    if (sameAreaDiscardMatches.length > 0) return true;
     if (showFacadeActions) return true;
     return false;
   }, [
@@ -1996,8 +1965,6 @@ export default function ReviewScreen({
     selectedMergeCluster,
     displayMergeMembers.length,
     cutsForSelectedGroup.length,
-    sameAreaMatches.length,
-    sameAreaDiscardMatches.length,
     showFacadeActions,
   ]);
 
@@ -2027,9 +1994,6 @@ export default function ReviewScreen({
     selectedGroupIds.size >= 2;
   const showCortesSection =
     selectedGroupIds.size === 1 && cutsForSelectedGroup.length > 0;
-  const showSimilaresSection =
-    selectedGroupIds.size === 1 &&
-    (sameAreaMatches.length > 0 || sameAreaDiscardMatches.length > 0);
 
   // Badges del acordeón.
   const notasBadge =
@@ -2042,8 +2006,6 @@ export default function ReviewScreen({
       : displayMergeMembers.length >= 2
         ? displayMergeMembers.length
         : undefined;
-  const similaresBadge =
-    sameAreaMatches.length + sameAreaDiscardMatches.length || undefined;
 
   // Auto-abrir la sección más relevante al cambiar la selección (calma por defecto).
   useEffect(() => {
@@ -2770,9 +2732,19 @@ export default function ReviewScreen({
                   </div>
                 ) : (
                   <p className="text-sm font-semibold text-base-content">
-                    {selectedGroupIds.size} componentes seleccionados
+                    {selectedGroupIds.size} piezas elegidas
                   </p>
                 )}
+                <AccionesDeSeleccion
+                  mismaMedida={parecidas.length > 0 ? parecidas.length + 1 : 0}
+                  seCortan={elegidas.seCortan.length}
+                  sacadas={elegidas.sacadas.length}
+                  descartadas={elegidas.descartadas.length}
+                  onElegirParecidas={() => setSelectedGroupIds((prev) => new Set([...prev, ...parecidas.map((g) => g.id)]))}
+                  onSacar={() => cambiarClaseDe(elegidas.seCortan, "discard", avisoSacadas(elegidas.seCortan.length))}
+                  onRecuperar={() => cambiarClaseDe(elegidas.sacadas, null, avisoRecuperadas(elegidas.sacadas.length))}
+                  onCortarComo={(como) => cambiarClaseDe(elegidas.descartadas, como, avisoRecuperadas(elegidas.descartadas.length))}
+                />
                 {/*
                   B16: este panel se abre con un toque (a veces sin querer) y su
                   vocabulario asusta. Una línea dice para qué es, que no hace falta
@@ -3323,68 +3295,6 @@ export default function ReviewScreen({
               </InspectorSection>
             )}
 
-            {/* Similares: piezas del mismo tamaño */}
-            {showSimilaresSection && (
-              <InspectorSection
-                icon={<Copy size={14} />}
-                title="Piezas iguales"
-                badge={similaresBadge}
-                open={inspectorSection === "similares"}
-                onToggle={() => toggleInspector("similares")}
-              >
-            {selectedGroupIds.size === 1 && sameAreaMatches.length > 0 && (
-              <div className="px-4 py-2 bg-base-100/60">
-                <p className="text-[11px] text-base-content/45 mb-2">
-                  {sameAreaMatches.length} capa
-                  {sameAreaMatches.length !== 1 ? "s" : ""} más con{" "}
-                  <span className="font-mono font-semibold text-base-content/70">
-                    {selectedGroup?.totalArea.toFixed(2)} m²
-                  </span>{" "}
-                  · misma orientación y tipo
-                </p>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm w-full rounded-xl gap-2 border-base-300 text-base-content/70"
-                  onClick={() => openBulkSimilarModal("discard")}
-                >
-                  <Copy size={14} />
-                  Descartar del mismo tamaño…
-                </button>
-              </div>
-            )}
-
-            {selectedGroupIds.size === 1 &&
-              sameAreaDiscardMatches.length > 0 && (
-                <div className="px-4 py-2 border-b border-base-300/30 bg-info/5">
-                  <p className="text-[11px] text-base-content/45 mb-2 leading-relaxed">
-                    {sameAreaDiscardMatches.length} descarte
-                    {sameAreaDiscardMatches.length !== 1 ? "s" : ""} más iguales
-                    ({selectedGroup?.totalArea.toFixed(2)} m² ·{" "}
-                    {selectedGroup?.orientation}). Marcá todas como pared o piso
-                    para incluirlas en los planos (p. ej. ventanas).
-                  </p>
-                  <div className="flex flex-col gap-1.5">
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm w-full rounded-xl gap-2 border-info/40 text-base-content/80"
-                      onClick={() => openBulkSimilarModal("promote", "wall")}
-                    >
-                      <Copy size={14} />
-                      Marcar iguales como Pared…
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm w-full rounded-xl gap-2 border-info/40 text-base-content/80"
-                      onClick={() => openBulkSimilarModal("promote", "floor")}
-                    >
-                      <Copy size={14} />
-                      Marcar iguales como Piso…
-                    </button>
-                  </div>
-                </div>
-              )}
-              </InspectorSection>
-            )}
           </div>
           {/* /Inspector */}
 
@@ -4025,127 +3935,6 @@ export default function ReviewScreen({
         </dialog>
       )}
 
-      {bulkSimilarModal && (
-        <dialog className="modal modal-open">
-          <div className="modal-box max-w-md rounded-2xl">
-            <h3 className="font-semibold text-base">
-              {bulkSimilarModal.mode === "discard"
-                ? "Descartar componentes del mismo tamaño"
-                : "Reclasificar componentes del mismo tamaño"}
-            </h3>
-            <p className="text-xs text-base-content/55 mt-2 leading-relaxed">
-              Estos componentes tienen{" "}
-              <span className="font-mono font-semibold">
-                {bulkSimilarModal.reference.totalArea.toFixed(2)} m²
-              </span>
-              , la misma orientación y tipo. Desmarcá las que no quieras
-              incluir.
-            </p>
-            {bulkSimilarModal.mode === "promote" && (
-              <div className="mt-3 flex gap-2">
-                <button
-                  type="button"
-                  className={`btn btn-sm flex-1 rounded-xl ${
-                    bulkSimilarModal.promoteTarget === "wall"
-                      ? "btn-primary"
-                      : "btn-outline"
-                  }`}
-                  onClick={() =>
-                    setBulkSimilarModal(
-                      (m) => m && { ...m, promoteTarget: "wall" },
-                    )
-                  }
-                >
-                  Pared
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm flex-1 rounded-xl ${
-                    bulkSimilarModal.promoteTarget === "floor"
-                      ? "btn-primary"
-                      : "btn-outline"
-                  }`}
-                  onClick={() =>
-                    setBulkSimilarModal(
-                      (m) => m && { ...m, promoteTarget: "floor" },
-                    )
-                  }
-                >
-                  Piso
-                </button>
-              </div>
-            )}
-            <div className="mt-4 max-h-56 overflow-y-auto space-y-1.5 custom-scrollbar">
-              {[bulkSimilarModal.reference, ...bulkSimilarModal.matches].map(
-                (g) => {
-                  const eff = getEffectiveCategory(g, overrides);
-                  return (
-                    <label
-                      key={g.id}
-                      className="flex items-start gap-2.5 p-2.5 rounded-xl border border-base-300/40 bg-base-200/30 cursor-pointer hover:bg-base-200/60 transition-colors"
-                    >
-                      <input
-                        type="checkbox"
-                        className="checkbox checkbox-xs checkbox-primary rounded mt-0.5"
-                        checked={bulkSimilarChecked.has(g.id)}
-                        onChange={(e) => {
-                          setBulkSimilarChecked((prev) => {
-                            const next = new Set(prev);
-                            if (e.target.checked) next.add(g.id);
-                            else next.delete(g.id);
-                            return next;
-                          });
-                        }}
-                      />
-                      <div className="min-w-0">
-                        <span className="text-sm font-medium truncate block">
-                          {nombreVisible(g)}
-                        </span>
-                        <span className="text-[11px] text-base-content/45">
-                          {g.totalArea.toFixed(2)} m² ·{" "}
-                          {eff === "wall"
-                            ? "Pared"
-                            : eff === "floor"
-                              ? "Piso"
-                              : "Descartar"}
-                        </span>
-                      </div>
-                    </label>
-                  );
-                },
-              )}
-            </div>
-            <div className="modal-action mt-4">
-              <button
-                type="button"
-                className="btn btn-ghost rounded-xl"
-                onClick={() => setBulkSimilarModal(null)}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary rounded-xl"
-                disabled={bulkSimilarChecked.size === 0}
-                onClick={confirmBulkSimilar}
-              >
-                {bulkSimilarModal.mode === "discard"
-                  ? `Descartar ${bulkSimilarChecked.size} capa${bulkSimilarChecked.size !== 1 ? "s" : ""}`
-                  : `Marcar ${bulkSimilarChecked.size} como ${
-                      bulkSimilarModal.promoteTarget === "floor"
-                        ? "piso"
-                        : "pared"
-                    }`}
-              </button>
-            </div>
-          </div>
-          <form method="dialog" className="modal-backdrop">
-            <button type="button" onClick={() => setBulkSimilarModal(null)}>
-              cerrar
-            </button>
-          </form>
-        </dialog>
-      )}
     </div>
   );
 }

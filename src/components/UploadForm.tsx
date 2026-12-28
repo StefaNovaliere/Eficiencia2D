@@ -22,7 +22,8 @@ import EsperaProceso from "./EsperaProceso";
 import { formatearPeso } from "@/core/espera";
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
 import { useCameraNavigation } from "@/context/CameraNavigationContext";
-import { AvisoOtroFormato, EnlaceGuiaExportar, LineaProgramaOrigen, ReglasParaSubir } from "./PreguntaProgramaOrigen";
+import SoloLoQueCortas from "./SoloLoQueCortas";
+import { AvisoOtroFormato, EnlaceGuiaExportar, LineaProgramaOrigen } from "./PreguntaProgramaOrigen";
 import {
   BYTES_DEL_ENCABEZADO,
   EXTENSIONES_ACEPTADAS,
@@ -720,7 +721,7 @@ export default function UploadForm() {
           {/* Con los avisos del archivo o la pregunta a la vista, las reglas ya no hacen falta. */}
           {!revisado && (
             <div className="mt-4">
-              <ReglasParaSubir />
+              <SoloLoQueCortas />
             </div>
           )}
 

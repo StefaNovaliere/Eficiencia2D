@@ -113,7 +113,8 @@ beforeEach(() => {
   cleanup();
   localStorage.clear();
   push.mockReset();
-  uploadModelFile.mockReset();
+  // Elegir un .obj lo sube solo; acá no importa lo que conteste, sino lo que se lee del archivo.
+  uploadModelFile.mockReset().mockRejectedValue(new Error("sin servidor"));
 });
 
 // ── Estrategias (funciones puras) ───────────────────────────────────────────
@@ -148,7 +149,7 @@ describe("Estrategias: misma interfaz para todos los programas", () => {
     expect(PROGRAMAS.rhino.opcionesACuidar.join(" ")).toContain("As OBJ objects");
     expect(PROGRAMAS.revit.exportaObj).toEqual({ desde: "2022" });
     expect(PROGRAMAS.archicad.opcionesACuidar).toContain("Unidad de dibujo: 1 metro.");
-    expect(REGLAS_COMUNES).toHaveLength(3);
+    expect(REGLAS_COMUNES).toHaveLength(2); // 28/12: la del terreno pasó al cartel `SoloLoQueCortas`.
   });
 
   it("SketchUp Free no exporta .obj, y es el único con límites", () => {
@@ -266,14 +267,14 @@ describe("Estrategias: misma interfaz para todos los programas", () => {
 // ── Pantalla de subir ───────────────────────────────────────────────────────
 
 describe("Subir: no se pregunta de qué programa viene", () => {
-  it("la pantalla tiene el archivo y la escala; ni pregunta de programa ni bloque de unidad", () => {
+  it("la pantalla tiene el archivo y la escala; ni pregunta de programa ni bloque de unidad", async () => {
     render(<Harness />);
     expect(screen.queryByText("¿De qué programa viene tu modelo?")).not.toBeInTheDocument();
     expect(screen.queryByText("¿En qué unidad dibujaste el modelo?")).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Programa de origen" })).not.toBeInTheDocument();
     expect(screen.getByText("¿A qué escala querés la maqueta?")).toBeInTheDocument();
     expect(screen.queryByTestId("guia-exportar")).not.toBeInTheDocument();
-    elegirArchivo("casa.obj");
+    await act(async () => void elegirArchivo("casa.obj"));
     expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
   });
 
@@ -355,12 +356,10 @@ describe("Subir: no se pregunta de qué programa viene", () => {
 });
 
 describe("Subir: guía de exportación (enlace)", () => {
-  it("el enlace abre el selector con los pasos y las reglas comunes; elegir es sólo para leer", () => {
+  it("el enlace abre el selector con los pasos; elegir es sólo para leer", () => {
     render(<Harness />);
     expect(screen.queryByTestId("guia-abierta")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /¿Cómo exporto mi modelo a \.obj\?/ }));
-    const guia = screen.getByTestId("guia-abierta");
-    expect(guia).toHaveTextContent("borrá lo que no es el edificio");
     const selector = within(screen.getByRole("group", { name: "Programa para ver cómo exportar" }));
     fireEvent.click(selector.getByRole("button", { name: "Blender" }));
     expect(screen.getByTestId("guia-exportar")).toHaveTextContent("Archivo → Exportar → Wavefront (.obj).");
@@ -409,12 +408,12 @@ describe("Subir: otro formato", () => {
     expect(uploadModelFile).not.toHaveBeenCalled();
   });
 
-  it("arrastrar otro formato también avisa; después un .obj lo borra", () => {
+  it("arrastrar otro formato también avisa; después un .obj lo borra", async () => {
     render(<Harness />);
     const zona = screen.getByText(/Arrastrá tu archivo/).closest("div.border-dashed")!;
     fireEvent.drop(zona, { dataTransfer: { files: [new File([""], "casa.blend")] } });
     expect(screen.getByTestId("aviso-otro-formato")).toHaveTextContent("archivo de trabajo de Blender");
-    elegirArchivo("casa.obj");
+    await act(async () => void elegirArchivo("casa.obj"));
     expect(screen.queryByTestId("aviso-otro-formato")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
   });

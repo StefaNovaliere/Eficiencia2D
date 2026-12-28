@@ -12,6 +12,7 @@ import type { SheetConfig } from "@/core/types";
 import { useProjectStateAutosave } from "@/hooks/useProjectStateAutosave";
 import { conOperacion, conOperaciones, sinIgnoradas, type Operacion, type OperacionesProyecto } from "@/core/operaciones";
 import { overridesConPiezas, piezasEliminadas, type CambioDePiezas } from "@/core/eliminar-planchas";
+import { leerRanurasQueFallan, type RanuraQueFalla } from "@/core/ranuras-que-fallan";
 import type { ErrorEnPlancha } from "@/core/verificacion";
 import type { ClassificationOverride } from "@/core/pipeline";
 import {
@@ -273,6 +274,8 @@ export default function NestingPage() {
   // (`overrides`) más las decisiones por línea, en un solo recálculo. Lo que cada
   // pieza tenía antes y su nombre se recuerdan para poder recuperarla.
   const previos = useRef(new Map<number, ClassificationOverride>());
+  const [ranurasQueFallan, setRanurasQueFallan] = useState<RanuraQueFalla[]>([]);
+  useEffect(() => setRanurasQueFallan(leerRanurasQueFallan(fileId)), [fileId]);
   const [nombresEliminadas, setNombresEliminadas] = useState<ReadonlyMap<number, string>>(new Map());
   const handleCambiarPiezas = useCallback((cambio: CambioDePiezas) => {
     for (const p of cambio.eliminar ?? []) {
@@ -367,6 +370,7 @@ export default function NestingPage() {
       onAbrirInstructivo={handleAbrirInstructivo}
       onAbrirNudo={(grupos) => router.push(`/review?assembly=1&nudo=${grupos.join(",")}`)}
       confirmando={confirmando}
+      ranurasQueFallan={ranurasQueFallan}
     />
   );
 }

@@ -95,3 +95,11 @@ function textoHerramienta(
         : `${tocá} tres puntos (el del medio es el vértice) para medir un ángulo. Esc para salir.`;
   }
 }
+
+/** Lo elegido en Modelo son partes del modelo: no siempre una pieza cada una. */
+const partes = (n: number) => (n === 1 ? "1 parte del modelo" : `${n} partes del modelo`);
+export const avisoSacadas = (n: number) =>
+  n === 1
+    ? `${partes(n)} salió de la maqueta: no se corta. La podés recuperar cuando quieras.`
+    : `${partes(n)} salieron de la maqueta: no se cortan. Las podés recuperar cuando quieras.`;
+export const avisoRecuperadas = (n: number) => `${partes(n)} ${n === 1 ? "vuelve" : "vuelven"} a cortarse.`;

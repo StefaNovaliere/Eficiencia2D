@@ -1,6 +1,7 @@
 "use client";
 
 import AvisoPlaca from "@/components/AvisoPlaca";
+import { ranurasPorResolver, type RanuraQueFalla } from "@/core/ranuras-que-fallan";
 import { PLACA_POR_DEFECTO, parsePlaca, type PlacaMm } from "@/core/placa";
 import { useCallback, useMemo, useEffect, useRef, useState } from "react";
 import { HelpCircle, PanelRightClose, PanelRightOpen, Trash2 } from "lucide-react";
@@ -153,9 +154,13 @@ export interface NestingPreviewProps {
   onAbrirInstructivo?: () => void;
   /** True mientras se guarda y se pasa a la descarga. */
   confirmando?: boolean;
+  /** Las ranuras por las que no se pudo generar la última vez: se marcan acá. */
+  ranurasQueFallan?: RanuraQueFalla[];
 }
 
 const PAPER_OPTIONS = ["A4", "A3", "A2", "A1"];
+
+const SIN_RANURAS: RanuraQueFalla[] = [];
 
 /** Saca de un texto los identificadores internos de elementos ("abertura@-2833,577" → "abertura"). */
 export function sinIds(texto: string): string {
@@ -564,6 +569,7 @@ export default function NestingPreview({
   onAbrirInstructivo,
   onAbrirNudo,
   confirmando = false,
+  ranurasQueFallan = SIN_RANURAS,
 }: NestingPreviewProps) {
   const { theme } = useTheme();
   const canvasColors = useMemo(() => getNestingCanvasColors(theme), [theme]);
@@ -602,6 +608,10 @@ export default function NestingPreview({
   const todasLasPlanchas = useMemo(
     () => resultadosDePlanchas(nesting).flatMap((r) => r.sheets),
     [nesting],
+  );
+  const porResolver = useMemo(
+    () => (onOperacion ? ranurasPorResolver(todasLasPlanchas, ranurasQueFallan) : []),
+    [onOperacion, todasLasPlanchas, ranurasQueFallan],
   );
   // La selección sobrevive a un recálculo (los elementos tienen id estable):
   // así se ve cómo quedaron. Lo que ya no existe se descarta.
@@ -877,8 +887,16 @@ export default function NestingPreview({
 
   // §6.12: los errores del instructivo, por pieza.
   const errores = useMemo(() => erroresEnPlancha(nesting.verificacion ?? null), [nesting.verificacion]);
-  const listaDeErrores = useMemo(() => [...errores.values()].flat(), [errores]);
-  const encuentros = useMemo(() => erroresPorEncuentro(listaDeErrores), [listaDeErrores]);
+  // Sólo los que se ven en el dibujo: de los que no se pudieron ubicar en ninguna de sus piezas
+  // no hay nada que mirar en la plancha, y ya están en la revisión.
+  const encuentros = useMemo(
+    () => erroresPorEncuentro([...errores.values()].flat()).filter((enc) => enc.lados.some((l) => l.tramos.length > 0)),
+    [errores],
+  );
+  const listaDeErrores = useMemo(() => encuentros.flatMap((enc) => enc.lados), [encuentros]);
+  const enMagenta = new Set(listaDeErrores.filter((e) => e.tramos.length > 0).map((e) => e.pieza)).size;
+  /** «Con problema» sólo si alguno impide armar. */
+  const deLosEncuentros = listaDeErrores.some((e) => e.estado === "no_arma") ? "con problema" : "para mirar";
   const ignoradas = nesting.operacionesIgnoradas ?? [];
   // Los textos nunca muestran identificadores internos ("abertura@-2833,577").
   const textoDeIgnorada = (x: (typeof ignoradas)[number]): string => {
@@ -1107,6 +1125,13 @@ export default function NestingPreview({
   );
   const encuadreKey = `${displayScale}|${pageMode}|${plancha.widthM}|${plancha.heightM}|${combineSheets}`;
   const coloresVisor = canvasColors;
+  /** Las deja elegidas y a la vista, con su «No sale» en la ficha: sacarlas lo decide la persona. */
+  const elegirLasQueFallan = () => {
+    setEditando(true);
+    elegirBorde(null);
+    setSeleccion(porResolver);
+    setEnfoque((e) => ({ grupos: [...new Set(porResolver.flatMap((r) => (r.groupId == null ? [] : [r.groupId])))], seq: (e?.seq ?? 0) + 1 }));
+  };
   const salirDeEdicion = () => {
     setEditando(false);
     limpiarSeleccion();
@@ -1672,6 +1697,18 @@ export default function NestingPreview({
         </div>
       )}
 
+      {porResolver.length > 0 && !isRecomputing && (
+        <div role="alert" data-testid="ranuras-que-fallan" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b-2 border-error px-3 py-1.5 text-sm leading-snug">
+          <span className="min-w-[16rem] flex-1">
+            <b className="font-semibold">No se pudieron generar los archivos</b> por {porResolver.length === 1 ? "una ranura" : `${porResolver.length} ranuras`} de{" "}
+            {listaDeNombres([...new Set(porResolver.map((r) => r.panelId))])}. {porResolver.length === 1 ? "Elegila" : "Elegilas"}, tocá «No sale» y volvé a generar.
+          </span>
+          <button type="button" className="btn btn-primary btn-sm h-10 min-h-10" onClick={elegirLasQueFallan}>
+            {porResolver.length === 1 ? "Elegir esa ranura" : `Elegir esas ${porResolver.length} ranuras`}
+          </button>
+        </div>
+      )}
+
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* El dibujo, protagonista. */}
         <div className="relative h-[calc(100dvh-var(--flow-top-h)-var(--flow-bar-h,4.5rem)-3.5rem)] min-h-[16rem] shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink e2d-canvas-clean" data-tour="planchas-visor" data-testid="lienzo-planchas">
@@ -1959,9 +1996,9 @@ export default function NestingPreview({
               {listaDeErrores.length > 0 && (
                 <details className="text-xs" open>
                   <summary className="cursor-pointer font-semibold text-base-content/70">
-                    {encuentros.length === 1 ? "1 encuentro con problema" : `${encuentros.length} encuentros con problema`}{" "}
+                    {encuentros.length === 1 ? "1 encuentro" : `${encuentros.length} encuentros`} {deLosEncuentros}{" "}
                     <span className="font-normal text-base-content/60">
-                      ({new Set(listaDeErrores.map((e) => e.pieza)).size} piezas en magenta)
+                      ({enMagenta === 1 ? "1 pieza" : `${enMagenta} piezas`} en magenta)
                     </span>
                   </summary>
                   <ul className="mt-1.5 max-h-64 space-y-1.5 overflow-y-auto">

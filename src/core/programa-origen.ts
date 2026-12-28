@@ -54,6 +54,8 @@ export interface ProgramaDeOrigen {
   /** Nombre a la vista ("SketchUp Pro o Go"). */
   nombre: string;
   exportaObj: ExportaObj;
+  /** Cómo dejar afuera lo que no se corta con láser. null si no exporta .obj. */
+  dejarAfuera: string | null;
   /** Pasos cortos, en orden. Vacío si no exporta .obj. */
   pasosParaExportar: string[];
   opcionesACuidar: string[];
@@ -72,10 +74,12 @@ export interface ProgramaDeOrigen {
   avisoDeFormato(extension: string): AvisoDeFormato;
 }
 
-/** Las tres reglas que valen para todos los programas (una línea cada una). */
+/**
+ * Lo que hay que cuidar al exportar, en una línea cada una. Se muestran en UN solo lugar, el
+ * cartel `SoloLoQueCortas`, que además dice qué sacar del archivo.
+ */
 export const REGLAS_COMUNES: readonly string[] = [
-  "Exportá el .obj desde el programa donde hiciste el modelo, no desde una página que convierte archivos.",
-  "Antes de exportar, borrá lo que no es el edificio: terreno, árboles, autos.",
+  "Exportá desde tu programa, no desde una página que convierte archivos.",
   "En SketchUp, al exportar, destildá «Export Two-Sided Faces».",
 ];
 
@@ -109,8 +113,12 @@ function textoGenerico(extension: string): string {
   return TEXTO_POR_FORMATO[extension] ?? TEXTO_OTRO_FORMATO;
 }
 
-type DatosDePrograma = Omit<ProgramaDeOrigen, "avisoDeFormato"> &
-  Partial<Pick<ProgramaDeOrigen, "avisoDeFormato">>;
+/** Vale para cualquier programa: sin nombres de menú que nadie comprobó. */
+const DEJAR_AFUERA_EN_GENERAL =
+  "Guardá una copia del archivo, borrá ahí lo que no vas a cortar con láser y exportá esa copia.";
+
+type DatosDePrograma = Omit<ProgramaDeOrigen, "avisoDeFormato" | "dejarAfuera"> &
+  Partial<Pick<ProgramaDeOrigen, "avisoDeFormato" | "dejarAfuera">>;
 
 /**
  * Arma una estrategia con el comportamiento por defecto de `avisoDeFormato`
@@ -120,6 +128,7 @@ type DatosDePrograma = Omit<ProgramaDeOrigen, "avisoDeFormato"> &
 export function definirPrograma(datos: DatosDePrograma): ProgramaDeOrigen {
   const programa: ProgramaDeOrigen = {
     ...datos,
+    dejarAfuera: datos.dejarAfuera ?? (datos.exportaObj === "no" ? null : DEJAR_AFUERA_EN_GENERAL),
     avisoDeFormato:
       datos.avisoDeFormato ??
       ((ext: string): AvisoDeFormato => {
@@ -202,6 +211,7 @@ export const RHINO = definirPrograma({
   id: "rhino",
   nombre: "Rhino",
   exportaObj: "si",
+  dejarAfuera: "Seleccioná sólo lo que vas a cortar con láser: con «Exportar selección», lo demás queda afuera.",
   pasosParaExportar: ["Archivo → Exportar selección (o Guardar como) → OBJ."],
   opcionesACuidar: [
     "“Export Rhino object names”: elegí “As OBJ objects”.",

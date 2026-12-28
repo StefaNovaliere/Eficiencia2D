@@ -151,6 +151,7 @@ export default function FlowBottomBar() {
             type="button"
             onClick={nav.onNext}
             data-tour="flow-next"
+            title={nav.canNext === false ? nav.hint : undefined}
             disabled={nav.canNext === false || nav.nextBusy}
             className="e2d-btn-neon inline-flex"
           >

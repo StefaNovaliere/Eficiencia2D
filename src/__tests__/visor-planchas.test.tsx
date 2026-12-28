@@ -8,6 +8,7 @@ import type { NestingPreviewData } from "@/core/pipeline";
 import type { NestingPanel, NestingResult } from "@/core/sheet-nester";
 import type { ElementoPieza } from "@/core/operaciones";
 import { conOperaciones } from "@/core/operaciones";
+import { parseVerificacion } from "@/core/verificacion";
 import {
   agruparCambios,
   alternarEnSeleccion,
@@ -441,5 +442,54 @@ describe("la pantalla muestra la plancha como sale en el DXF y en el PDF (27/12)
       expect(t.a.y).toBeLessThanOrEqual(cAbajo.maxY + 1e-9);
       expect(t.a.y).toBeGreaterThanOrEqual(cAbajo.minY - 1e-9);
     });
+  });
+});
+
+describe("Planchas después de la tercera pasada (28/12)", () => {
+  const lado = (pieza: string, grupo: number, ubicado: boolean) => ({
+    pieza, grupo, tramos: ubicado ? [{ a: { x: 0, y: 0 }, b: { x: 0.1, y: 0 } }] : [], tipo_de_tramo: ubicado ? "borde" : null, falta_mm: -0.5,
+    texto: ubicado ? "Este borde se mete 0,5 mm." : "No pudimos ubicar con precisión qué parte de esta pieza toca a la otra: mirá esta unión en el 3D.",
+  });
+  const union = (id: number, estado: string, ubicados: [boolean, boolean]) => ({
+    id, pieza_a: "A20", pieza_b: "A21", grupo_a: 20, grupo_b: 21, tipo: "choque", estado, terminacion: false, medida_mm: 0.5, nudo: 0,
+    en_plancha: [lado("A20", 20, ubicados[0]), lado("A21", 21, ubicados[1])],
+  });
+  const con = (uniones: object[]): NestingPreviewData => {
+    const r = resultado([pieza("A20", 20, 3), pieza("A21", 21, 2)]);
+    const verificacion = parseVerificacion({
+      version: 2, escala: 100, espesor_placa_mm: 3, veredicto: "revisar", resumen: {}, nudos: [], problemas: [], terminaciones: [], huecos: [],
+      inventado: [], faltantes: [], avisos_del_modelo: [], uniones,
+      piezas: { A20: { grupo: 20, categoria: "wall" }, A21: { grupo: 21, categoria: "wall" } },
+    });
+    return { wallNesting: r, floorNesting: { ...r, sheets: [] }, config: r.config, verificacion };
+  };
+
+  it("no lista encuentros «en magenta» que no están pintados en ningún lado", () => {
+    renderPreview(con([union(0, "revisar", [false, false])]));
+    expect(document.body.textContent).not.toMatch(/en magenta|encuentros? con problema|No pudimos ubicar/);
+  });
+
+  it("cuenta las piezas que de verdad están en magenta, y no dice «con problema» si nada impide armar", () => {
+    renderPreview(con([union(0, "revisar", [true, false]), union(1, "revisar", [false, false])]));
+    expect(document.body.textContent).toContain("1 encuentro para mirar (1 pieza en magenta)");
+    cleanup();
+    renderPreview(con([union(0, "no_arma", [true, true])]));
+    expect(document.body.textContent).toContain("1 encuentro con problema (2 piezas en magenta)");
+  });
+
+  it("las ranuras por las que no se pudo generar quedan dichas y se eligen de un toque; sacarlas lo decide la persona", () => {
+    const h = renderPreview(con([]), { ranurasQueFallan: [{ pieza: "A20", elemento: "abertura@1,0" }, { pieza: "A21", elemento: "abertura@0,0" }] });
+    const franja = screen.getByTestId("ranuras-que-fallan");
+    expect(franja.textContent).toContain("No se pudieron generar los archivos por 2 ranuras de A20 y A21.");
+    fireEvent.click(within(franja).getByRole("button", { name: "Elegir esas 2 ranuras" }));
+    expect(h.onOperacion).not.toHaveBeenCalled();
+    expect(h.onOperaciones).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: /^No sale/ }));
+    expect(h.onOperaciones.mock.calls[0][0].map((o: { elemento: string }) => o.elemento).sort()).toEqual(["abertura@0,0", "abertura@1,0"]);
+  });
+
+  it("si ya no salen, o a esta escala no están, la franja se va", () => {
+    renderPreview(con([]), { ranurasQueFallan: [{ pieza: "A20", elemento: "ranura@9,9" }] });
+    expect(screen.queryByTestId("ranuras-que-fallan")).toBeNull();
   });
 });
