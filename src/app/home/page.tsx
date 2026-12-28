@@ -19,7 +19,11 @@ export default function AppHomePage() {
           Te decimos si la maqueta arma antes de que cortes, y te damos los archivos listos para cortar.
         </p>
         <div className="hidden flex-1 items-center justify-center px-10 pb-6 lg:flex">
-          <img src="/images/maqueta.svg" alt="" width={550} height={525} className="h-auto max-h-[56dvh] w-full max-w-[500px]" />
+          <figure className="flex w-full max-w-[500px] flex-col items-start">
+            {/* Con una cota adentro, parecía la casa de quien mira. */}
+            <figcaption className="rounded border border-base-content/60 px-2 py-0.5 text-sm font-bold">Ejemplo</figcaption>
+            <img src="/images/maqueta.svg" alt="" width={550} height={525} className="h-auto max-h-[56dvh] w-full" />
+          </figure>
         </div>
       </Tapete>
 
