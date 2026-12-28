@@ -245,6 +245,12 @@ export interface VerificacionPanelProps {
   pregunta?: ReactNode;
   /** Cuántas piezas tiene esa pregunta sin contestar: se avisa junto al veredicto. */
   piezasEnDuda?: number;
+  /** Se tocó el enlace a la pregunta: el 3D muestra sus piezas. */
+  onIrALaPregunta?: () => void;
+  /** «Tu edificio», que envuelve la escala y el material: va debajo del veredicto. */
+  edificio?: (escalaYMaterial: ReactNode) => ReactNode;
+  /** Se está girando el edificio: el reporte que hay es de antes. */
+  girando?: boolean;
   /** Volver a cortar lo que la persona sacó. */
   onRecuperar?: (grupos: number[]) => void;
   /** Está llegando otro reporte por algo que no es un botón de acá. */
@@ -555,6 +561,9 @@ export default function VerificacionPanel({
   alLado,
   pregunta = null,
   piezasEnDuda = 0,
+  onIrALaPregunta,
+  edificio,
+  girando = false,
   onRecuperar,
   ocupado = false,
   datosDePieza,
@@ -1046,11 +1055,61 @@ export default function VerificacionPanel({
   /** Lo que falta o sobra respecto del modelo ya está en «Primero, esto»: acá sería otra cuenta de lo mismo. */
   const difiereDelModelo = conFila("piso", "pared", "parte", "pedazo", "inventado");
   const sinComparar = sinMedirPartes.has("faltantes") || sinMedirPartes.has("inventado");
+  const escalaYMaterial = (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      {/* B8: la escala de la maqueta, visible y cambiable desde la revisión. */}
+      <label className="flex items-center gap-1 text-xs text-base-content/75">
+        Escala
+        {onCambiarEscala ? (
+          <select
+            className="select select-bordered select-sm h-10 min-h-10 max-sm:text-sm bg-base-100 text-xs"
+            aria-label="Escala de la maqueta"
+            value={verificacion.escala}
+            disabled={aplicando}
+            onChange={(e) => onCambiarEscala(Number(e.target.value))}
+          >
+            {[...new Set([...PRINT_SCALE_OPTIONS, verificacion.escala])]
+              .sort((a, b) => a - b)
+              .map((d) => (
+                <option key={d} value={d}>
+                  {formatPrintScaleRatio(d)}
+                </option>
+              ))}
+          </select>
+        ) : (
+          <b className="font-semibold text-base-content/75">{formatPrintScaleRatio(verificacion.escala)}</b>
+        )}
+      </label>
+      {onCambiarPlaca && (
+        <label className="flex items-center gap-1 text-xs text-base-content/75">
+          Placa
+          <select
+            className="select select-bordered select-sm h-10 min-h-10 max-sm:text-sm bg-base-100 text-xs"
+            aria-label="Espesor de la placa"
+            value={verificacion.espesorPlacaMm || PLACA_POR_DEFECTO}
+            disabled={aplicando}
+            onChange={(e) => {
+              const mm = parsePlaca(Number(e.target.value));
+              if (mm) onCambiarPlaca(mm);
+            }}
+          >
+            {PLACAS_MM.map((mm) => (
+              <option key={mm} value={mm}>
+                {nombrePlaca(mm)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </div>
+  );
 
   return (
-    <div ref={raiz} className={`border-b border-base-300/30 ${NIVEL_FONDO[nivel]}`}>
+    <div ref={raiz} className={`border-b border-base-300/30 ${girando ? "" : NIVEL_FONDO[nivel]}`}>
       <div data-tour="armado-veredicto" className="flex items-start gap-2 px-3 pt-2.5 pb-2">
-        {nivel === "arma" ? (
+        {girando ? (
+          <span className="loading loading-spinner loading-xs mt-0.5 shrink-0" />
+        ) : nivel === "arma" ? (
           <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
         ) : nivel === "mirar" ? (
           <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
@@ -1058,9 +1117,14 @@ export default function VerificacionPanel({
           <XCircle className="w-4 h-4 text-error shrink-0 mt-0.5" />
         )}
         <div className="min-w-0 flex-1">
-          <p className={`text-base font-semibold leading-snug ${NIVEL_TEXTO[nivel]}`} data-veredicto={nivel}>
-            {unico.frase}
-          </p>
+          {girando ? (
+            // El reporte que se tiene es del edificio en la otra posición: no se afirma nada.
+            <p className="text-base font-semibold leading-snug text-base-content/75">Volviendo a calcular si arma…</p>
+          ) : (
+            <p className={`text-base font-semibold leading-snug ${NIVEL_TEXTO[nivel]}`} data-veredicto={nivel}>
+              {unico.frase}
+            </p>
+          )}
           {/* Cuando no hay renglones, la frase misma cuenta los menores. */}
           {unico.nivel !== "arma" && unico.menores > 0 && (filas.length > 0 || unico.nivel === "no_arma") && !soloNoArma && (
             <p className="text-xs text-base-content/75">Además hay {textoMenores(unico.menores)}, más abajo.</p>
@@ -1071,11 +1135,12 @@ export default function VerificacionPanel({
               <button
                 type="button"
                 className="link font-semibold"
-                onClick={() =>
+                onClick={() => {
+                  onIrALaPregunta?.();
                   raiz.current
                     ?.querySelector<HTMLElement>('[data-testid="pregunta-cortar"]')
-                    ?.scrollIntoView?.({ block: "center", behavior: "smooth" })
-                }
+                    ?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+                }}
               >
                 ¿Las cortamos? ({piezasEnDuda === 1 ? "1 pieza" : `${piezasEnDuda} piezas`})
               </button>
@@ -1087,6 +1152,7 @@ export default function VerificacionPanel({
               Recalculando la verificación… puede tardar unos segundos.
             </p>
           )}
+          {!soloNoArma && (edificio ? edificio(escalaYMaterial) : escalaYMaterial)}
           {/* De dónde sale el "no arma", si no es de uniones (ésas ya están en la frase). */}
           {unico.nivel === "no_arma" && verificacion.resumen.unionesNoArma === 0 && (
             <p className="text-[11px] text-base-content/70">{explicacionVeredicto(verificacion)}</p>
@@ -1109,68 +1175,22 @@ export default function VerificacionPanel({
             </ul>
           )}
           {avisoEscala && <p className="mt-0.5 text-xs text-info">{avisoEscala}</p>}
-        {!soloNoArma && (
+        {!soloNoArma && hayCorrecciones(verificacion) && (
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            {/* B8: la escala de la maqueta, visible y cambiable desde la revisión. */}
-            <label className="flex items-center gap-1 text-xs text-base-content/75">
-              Escala
-              {onCambiarEscala ? (
-                <select
-                  className="select select-bordered select-sm h-10 min-h-10 max-sm:text-sm bg-base-100 text-xs"
-                  aria-label="Escala de la maqueta"
-                  value={verificacion.escala}
-                  disabled={aplicando}
-                  onChange={(e) => onCambiarEscala(Number(e.target.value))}
-                >
-                  {[...new Set([...PRINT_SCALE_OPTIONS, verificacion.escala])]
-                    .sort((a, b) => a - b)
-                    .map((d) => (
-                      <option key={d} value={d}>
-                        {formatPrintScaleRatio(d)}
-                      </option>
-                    ))}
-                </select>
-              ) : (
-                <b className="font-semibold text-base-content/75">{formatPrintScaleRatio(verificacion.escala)}</b>
-              )}
-            </label>
-            {onCambiarPlaca && (
-              <label className="flex items-center gap-1 text-xs text-base-content/75">
-                Placa
-                <select
-                  className="select select-bordered select-sm h-10 min-h-10 max-sm:text-sm bg-base-100 text-xs"
-                  aria-label="Espesor de la placa"
-                  value={verificacion.espesorPlacaMm || PLACA_POR_DEFECTO}
-                  disabled={aplicando}
-                  onChange={(e) => {
-                    const mm = parsePlaca(Number(e.target.value));
-                    if (mm) onCambiarPlaca(mm);
-                  }}
-                >
-                  {PLACAS_MM.map((mm) => (
-                    <option key={mm} value={mm}>
-                      {nombrePlaca(mm)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {hayCorrecciones(verificacion) && (
-              <button
-                type="button"
-                className="btn btn-outline btn-sm min-h-10 gap-1.5 text-xs font-medium"
-                title="Un archivo de texto con lo que hay que corregir en el programa de 3D: objeto, problema, medida y lugar"
-                onClick={() =>
-                  descargarTexto(
-                    `correcciones_${(archivo || "modelo").replace(/\.[^.]+$/, "")}.txt`,
-                    listaDeCorrecciones(verificacion, archivo),
-                  )
-                }
-              >
-                <Download className="w-3.5 h-3.5" />
-                Descargar lista de correcciones
-              </button>
-            )}
+            <button
+              type="button"
+              className="btn btn-outline btn-sm min-h-10 gap-1.5 text-xs font-medium"
+              title="Un archivo de texto con lo que hay que corregir en el programa de 3D: objeto, problema, medida y lugar"
+              onClick={() =>
+                descargarTexto(
+                  `correcciones_${(archivo || "modelo").replace(/\.[^.]+$/, "")}.txt`,
+                  listaDeCorrecciones(verificacion, archivo),
+                )
+              }
+            >
+              <Download className="w-3.5 h-3.5" />
+              Descargar lista de correcciones
+            </button>
           </div>
         )}
         </div>

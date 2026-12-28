@@ -3981,6 +3981,9 @@ export default function ReviewScreen({
           grupoSeleccionado={selectedGroupIds.size === 1 ? [...selectedGroupIds][0] : null}
           onSeleccionarGrupo={(g) => setSelectedGroupIds(g == null ? new Set() : new Set([g]))}
           nudoInicial={nudoInicial}
+          onCambiarMedida={handleBack}
+          onGirar={handleRotateAxis}
+          recalculando={Boolean(isRecomputing || isGenerating || isSavingOnExit)}
         />
       )}
 

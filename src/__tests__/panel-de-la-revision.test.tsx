@@ -318,7 +318,7 @@ describe("la pantalla entera", () => {
     poner({ huecos: [], cerrar_huecos: null });
     rerender(<AssemblyWindow {...p} />);
     expect(aside.scrollTop).toBe(0);
-    expect(screen.getByText("quedan 2 huecos menos.", { exact: false })).toBeTruthy();
+    expect(screen.getByTestId("que-cambio").textContent).toContain("2 huecos menos.");
     aside.scrollTop = 700;
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Deshacer" })));
     poner();
@@ -356,11 +356,49 @@ describe("la pantalla entera", () => {
     poner();
     render(<AssemblyWindow {...props({ onSacarPiezas: vi.fn() })} />);
     const visor = screen.getByTestId("visor");
+    // Al abrir se ve el edificio entero: la pregunta no enfoca nada hasta que se la toca.
+    expect(visor.dataset.foco).toBe("");
+    fireEvent.click(screen.getByText("¿Las cortamos?"));
     await waitFor(() => expect(visor.dataset.foco).toBe("A5,A6"));
     fireEvent.pointerEnter(screen.getByLabelText("A6").closest("label")!);
     expect(visor.dataset.foco).toBe("A6");
     fireEvent.pointerLeave(screen.getByLabelText("A6").closest("label")!);
     expect(visor.dataset.foco).toBe("A5,A6");
+  });
+
+  it("al abrir con una pregunta pendiente no hay nada enfocado; el enlace la enfoca y contestar vuelve al edificio entero", () => {
+    poner();
+    const p = props({ onSacarPiezas: vi.fn(), proyecto: "casa" });
+    const { rerender } = render(<AssemblyWindow {...p} />);
+    const visor = screen.getByTestId("visor");
+    const enlace = () => screen.getByRole("button", { name: "¿Las cortamos? (2 piezas)" });
+    expect(visor.dataset.foco).toBe("");
+    expect(visor.dataset.titulo).toBe("");
+    // Tampoco con otro reporte.
+    poner();
+    rerender(<AssemblyWindow {...p} />);
+    expect(visor.dataset.foco).toBe("");
+    fireEvent.click(enlace());
+    expect(visor.dataset.foco).toBe("A5,A6");
+    // Con un código desmarcado, sólo la que queda.
+    fireEvent.click(screen.getByLabelText("A6"));
+    expect(visor.dataset.foco).toBe("A5");
+    // La pregunta manda sobre lo que estaba elegido, porque es lo último que se tocó.
+    fireEvent.click(screen.getByText("tocar A2 en el 3D"));
+    expect(visor.dataset.foco).toBe("A2");
+    fireEvent.click(enlace());
+    expect(visor.dataset.foco).toBe("A5");
+    fireEvent.click(screen.getByRole("button", { name: "Cortarlas" }));
+    expect(visor.dataset.foco).toBe("");
+  });
+
+  it("sacarlas también devuelve el 3D al edificio entero", () => {
+    poner();
+    render(<AssemblyWindow {...props({ onSacarPiezas: vi.fn(), proyecto: "casa" })} />);
+    fireEvent.click(screen.getByText("¿Las cortamos?"));
+    expect(screen.getByTestId("visor").dataset.foco).toBe("A5,A6");
+    fireEvent.click(screen.getByRole("button", { name: "Sacarlas" }));
+    expect(screen.getByTestId("visor").dataset.foco).toBe("");
   });
 
   it("«Ver» de una ventana tapada elige su pared; el hueco se rotula en milímetros también en el 3D", () => {
@@ -372,7 +410,9 @@ describe("la pantalla entera", () => {
     fireEvent.click(ver("huecos"));
     expect(screen.getByTestId("visor").dataset.titulo).toBe("A4 · B1: hueco de 0,59 mm en la maqueta (5,9 cm del edificio)");
     // Una sola vez: ya no se repite en el cartel de las aberturas.
-    expect(screen.getAllByText(/sale cerrada sin que lo pidieras/)).toHaveLength(1);
+    expect(within(document.querySelector("aside")!).getAllByText(/sale cerrada sin que lo pidieras/)).toHaveLength(1);
+    // Y en la hoja que se imprime, donde antes no figuraba.
+    expect(document.querySelector(".hoja-impresion")!.textContent).toMatch(/sale cerrada sin que lo pidieras/);
   });
 
   it("sacar una pieza no se cuenta como un lugar resuelto (B3)", async () => {
