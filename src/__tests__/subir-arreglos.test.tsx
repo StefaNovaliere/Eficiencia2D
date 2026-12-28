@@ -15,11 +15,13 @@ vi.mock("@/context/SettingsContext", () => ({ useSettings: () => ({ settings: nu
 vi.mock("@/components/SavedProjectsPicker", () => ({ default: () => null }));
 
 const uploadModelFile = vi.fn();
+const uploadDemoObj = vi.fn();
 const elegirUnidad = vi.fn();
 const confirmarUnidad = vi.fn();
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
   uploadModelFile: (...a: unknown[]) => uploadModelFile(...a),
+  uploadDemoObj: (...a: unknown[]) => uploadDemoObj(...a),
   elegirUnidad: (...a: unknown[]) => elegirUnidad(...a),
   confirmarUnidad: (...a: unknown[]) => confirmarUnidad(...a),
 }));
@@ -60,7 +62,7 @@ function Pantalla({ cargado, escala = 100, placa = 3, extra }: { cargado?: objec
   const [projectFileName, setProjectFileName] = useState<string | null>(cargado ? "casa.obj" : null);
   ctx = {
     file, setFile, scale, setScale, placaMm, setPlacaMm, phase1Result, setPhase1Result, fileId, setFileId,
-    projectFileName, setProjectFileName, setPreviewObj: vi.fn(), ...extra, nestingData: null, isLoadingSession: false,
+    projectFileName, setProjectFileName, setPreviewObj: vi.fn(), nestingData: null, isLoadingSession: false, ...extra,
     applyRestoredState: vi.fn(),
     resetProject: () => {
       resets += 1;
@@ -90,6 +92,54 @@ beforeEach(() => {
   usePago.setState({ activo: false });
 });
 afterEach(cleanup);
+
+describe("«Probar con un ejemplo», desde la portada", () => {
+  const entrar = (url: string) => window.history.replaceState(null, "", url);
+  beforeEach(() => {
+    uploadDemoObj.mockReset().mockResolvedValue({ file_id: "d1", topology: modelo(), preview_obj: "" });
+    confirmarUnidad.mockResolvedValue(ELEGIDA);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: async () => "v 0 0 0" }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    entrar("/");
+  });
+
+  it("abre sola la casa chica, una vez, y pasa a la revisión", async () => {
+    entrar("/home?ejemplo=casa");
+    const { rerender, unmount } = render(<Pantalla />);
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/review"));
+    rerender(<Pantalla />);
+    expect(uploadDemoObj).toHaveBeenCalledTimes(1);
+    expect(uploadDemoObj.mock.calls[0][1]).toBe("casa_moderna.obj");
+    // Al volver o al recargar no se abre de nuevo.
+    expect(window.location.search).toBe("");
+    unmount();
+    render(<Pantalla />);
+    await act(async () => {});
+    expect(uploadDemoObj).toHaveBeenCalledTimes(1);
+  });
+
+  it("espera a saber si había un proyecto, y nunca lo pisa", async () => {
+    entrar("/home?ejemplo=casa");
+    const { rerender } = render(<Pantalla extra={{ isLoadingSession: true }} />);
+    await act(async () => {});
+    expect(uploadDemoObj).not.toHaveBeenCalled();
+    rerender(<Pantalla />);
+    await vi.waitFor(() => expect(uploadDemoObj).toHaveBeenCalledTimes(1));
+    cleanup();
+    for (const p of [{ cargado: modelo(ELEGIDA) }, { extra: { modeloPerdido: { nombre: "casa.obj" } } }]) {
+      entrar("/home?ejemplo=casa");
+      render(<Pantalla {...p} />);
+      await act(async () => {});
+      cleanup();
+    }
+    entrar("/home");
+    render(<Pantalla />);
+    await act(async () => {});
+    expect(uploadDemoObj).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("Cartel «Subí sólo lo que vas a cortar con láser»", () => {
   it("dice lo que pidió el dueño, con los ocho dibujitos y sin decir qué está bien o mal", () => {

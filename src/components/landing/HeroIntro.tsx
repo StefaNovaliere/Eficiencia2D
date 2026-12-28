@@ -12,8 +12,8 @@ import { irAlRecorrido } from "./landingScroll";
 export const CTA_PRINCIPAL = "Subir mi modelo";
 export const CTA_HREF = "/home";
 export const CTA_EJEMPLO = "Probar con un ejemplo";
-/** Los ejemplos se eligen en Subir. */
-export const EJEMPLO_HREF = "/home";
+/** Subir la abre sola: es la casa chica, la que ya se cortó. */
+export const EJEMPLO_HREF = "/home?ejemplo=casa";
 
 /** Baja a las etapas del recorrido. */
 export function EnlaceRecorrido({ className = "", flecha = false }: { className?: string; flecha?: boolean }) {

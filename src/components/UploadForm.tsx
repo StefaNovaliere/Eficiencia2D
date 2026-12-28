@@ -14,7 +14,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, FileBox, RotateCcw, Trash2, Upload } from "lucide-react";
 import { confirmarUnidad, elegirUnidad, RevisarArchivoError, uploadModelFile, uploadDemoObj, recomputeTopology, resolveOriginalFilename, overridesToRecord, type SplitOperation } from "@/services/api";
 import DemoButton from "./DemoButton";
-import { EJEMPLOS, type Ejemplo } from "@/core/ejemplos";
+import { CASA, EJEMPLOS, type Ejemplo } from "@/core/ejemplos";
 import SavedProjectsPicker from "./SavedProjectsPicker";
 import { useAuth } from "@/context/AuthContext";
 import { useProjectContext } from "@/context/ProjectContext";
@@ -435,6 +435,21 @@ export default function UploadForm() {
       setEspera(null);
     }
   };
+
+  // «Probar con un ejemplo», desde la portada (`/home?ejemplo=casa`): se abre solo, una vez, y nunca
+  // encima de un proyecto, de un archivo ya elegido o de un modelo que hay que volver a cargar.
+  // La dirección se lee acá, sin `useSearchParams`, que obligaría a envolver la página en un Suspense.
+  const ejemploMirado = useRef(false);
+  useEffect(() => {
+    if (isLoadingSession || ejemploMirado.current) return;
+    ejemploMirado.current = true;
+    if (new URLSearchParams(window.location.search).get("ejemplo") !== "casa") return;
+    // Al recargar o al volver atrás no se abre de nuevo.
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    if (!phase1Result && !fileId && !file && !modeloPerdido) void handleLoadDemo(CASA);
+    // Sólo al entrar, cuando ya se sabe si había un proyecto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoadingSession]);
 
   const handleSubmit = async (seguirIgual = false) => {
     if (!file) return;

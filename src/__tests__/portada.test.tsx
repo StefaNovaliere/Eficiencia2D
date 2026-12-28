@@ -59,7 +59,7 @@ describe("Portada: la primera pantalla", () => {
   it("tiene el botón de subir y el de probar con un ejemplo", () => {
     render(<HeroIntroCargando />);
     expect(screen.getByRole("link", { name: "Subir mi modelo" })).toHaveAttribute("href", "/home");
-    expect(screen.getByRole("link", { name: "Probar con un ejemplo" })).toHaveAttribute("href", "/home");
+    expect(screen.getByRole("link", { name: "Probar con un ejemplo" })).toHaveAttribute("href", "/home?ejemplo=casa");
   });
 });
 
