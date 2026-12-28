@@ -28,8 +28,8 @@ export default function AppHomePage() {
         <ProbetaCard key={placaMm} compacta placaMm={placaMm} />
         <p className="mt-8 text-sm text-base-content/60">
           {cobra
-            ? "No necesitás cuenta para revisar tu modelo. Hace falta para descargar los archivos de corte y para guardar tus proyectos."
-            : "No necesitás cuenta para generar tus planos. Creá una sólo si querés guardar tus proyectos y seguir desde otro dispositivo."}
+            ? "Hace falta una cuenta para descargar los archivos de corte y para guardar tus proyectos."
+            : "Creá una cuenta si querés guardar tus proyectos y seguir desde otro dispositivo."}
         </p>
       </section>
     </main>

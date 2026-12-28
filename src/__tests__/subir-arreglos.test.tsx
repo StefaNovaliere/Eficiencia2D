@@ -29,6 +29,7 @@ let ctx: Ctx;
 vi.mock("@/context/ProjectContext", () => ({ useProjectContext: () => ctx }));
 
 import UploadForm from "@/components/UploadForm";
+import AppHomePage from "@/app/home/page";
 import FlowBottomBar from "@/components/shell/FlowBottomBar";
 import { CameraNavigationProvider } from "@/context/CameraNavigationContext";
 import { PROGRAMAS, REGLAS_COMUNES } from "@/core/programa-origen";
@@ -50,7 +51,7 @@ const modelo = (unidad: object = UNIDAD, k = 1) => ({
 const ELEGIDA = { ...UNIDAD, elegida: true };
 
 let resets = 0;
-function Pantalla({ cargado, escala = 100, placa = 3 }: { cargado?: object; escala?: number; placa?: number }) {
+function Pantalla({ cargado, escala = 100, placa = 3, extra }: { cargado?: object; escala?: number; placa?: number; extra?: object }) {
   const [file, setFile] = useState<File | null>(null);
   const [scale, setScale] = useState(escala);
   const [placaMm, setPlacaMm] = useState(placa);
@@ -59,7 +60,7 @@ function Pantalla({ cargado, escala = 100, placa = 3 }: { cargado?: object; esca
   const [projectFileName, setProjectFileName] = useState<string | null>(cargado ? "casa.obj" : null);
   ctx = {
     file, setFile, scale, setScale, placaMm, setPlacaMm, phase1Result, setPhase1Result, fileId, setFileId,
-    projectFileName, setProjectFileName, setPreviewObj: vi.fn(), nestingData: null, isLoadingSession: false,
+    projectFileName, setProjectFileName, setPreviewObj: vi.fn(), ...extra, nestingData: null, isLoadingSession: false,
     applyRestoredState: vi.fn(),
     resetProject: () => {
       resets += 1;
@@ -317,5 +318,46 @@ describe("Barra de abajo", () => {
       expect(screen.queryByRole("button", { name: /(Ocultar|Mostrar) barra/ })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Generar y descargar" })).toBeInTheDocument();
     }
+  });
+});
+
+describe("Costuras con la revisión", () => {
+  it("«Cambiar la medida» desde la revisión abre la pregunta sola, una vez", () => {
+    sessionStorage.setItem("e2d-abrir-tamano", "1");
+    const { unmount } = render(<Pantalla cargado={modelo(ELEGIDA)} />);
+    expect(screen.getByTestId("tamano-del-edificio")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dejarlo como está" }));
+    expect(screen.queryByTestId("tamano-del-edificio")).toBeNull();
+    unmount();
+    render(<Pantalla cargado={modelo(ELEGIDA)} />);
+    expect(screen.queryByTestId("tamano-del-edificio")).toBeNull();
+  });
+
+  it("si el modelo se perdió al recargar, lo dice arriba de todo", () => {
+    render(<Pantalla extra={{ modeloPerdido: { nombre: "casa.obj" } }} />);
+    const aviso = screen.getByRole("alert");
+    expect(aviso).toHaveTextContent(/«casa\.obj» no había quedado guardado/);
+    expect(antes(aviso, document.getElementById("file-input")!)).toBe(true);
+    cleanup();
+    // Con otro modelo ya cargado no tiene sentido.
+    render(<Pantalla cargado={modelo(ELEGIDA)} extra={{ modeloPerdido: { nombre: "casa.obj" } }} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("si no se pudo guardar, se avisa dentro de la tarjeta del modelo cargado", () => {
+    render(<Pantalla cargado={modelo(ELEGIDA)} extra={{ sinGuardar: true }} />);
+    expect(within(screen.getByTestId("proyecto-cargado")).getByRole("alert")).toHaveTextContent(/no se pudo guardar en el navegador/);
+  });
+
+  it("lo de la cuenta no se repite abajo", () => {
+    render(<Pantalla />);
+    const pagina = () => { cleanup(); render(<CameraNavigationProvider><AppHomePage /></CameraNavigationProvider>); };
+    pagina();
+    expect(cuantas("No necesitás cuenta")).toBe(1);
+    expect(document.body.textContent).toContain("Creá una cuenta si querés guardar tus proyectos y seguir desde otro dispositivo.");
+    usePago.setState({ activo: true });
+    pagina();
+    expect(cuantas("No necesitás cuenta")).toBe(1);
+    expect(document.body.textContent).toContain("Hace falta una cuenta para descargar los archivos de corte y para guardar tus proyectos.");
   });
 });
