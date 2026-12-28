@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import type { PdfPageMode } from "@/context/ProjectContext";
 import type { NestingPreviewData } from "@/core/pipeline";
+import { comoSeUne, textoComoSeUne } from "@/core/como-se-une";
 import {
   archivosDeCorte,
   espesorMm,
@@ -46,6 +47,7 @@ export default function ContenidoDescarga({
   const espesor = espesorMm(nesting?.verificacion);
   const laser = esLaser(pageMode);
   const { corte, referencias, hayAcetato } = archivosDeCorte(stem, archivos, nesting, combineSheets, laser ? "dxf" : "pdf");
+  const union = comoSeUne(nesting);
   const planchas = nesting
     ? textoPlanchas(planchasPorTipo(nesting, combineSheets), nesting.config)
     : null;
@@ -74,6 +76,11 @@ export default function ContenidoDescarga({
           </p>
         )}
       </div>
+      {union && (
+        <p className={caja} data-testid="como-se-une">
+          <b>Cómo se une:</b> {textoComoSeUne(union)}
+        </p>
+      )}
       {children}
       <div className={caja}>
         <p className="text-lg font-bold">Qué trae la descarga</p>

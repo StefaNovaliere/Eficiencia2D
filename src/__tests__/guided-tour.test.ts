@@ -165,3 +165,8 @@ describe("unionRects", () => {
     expect(pos.top).toBeGreaterThanOrEqual(box.top + box.height);
   });
 });
+
+it("el recorrido de Planchas no promete bajar el instructivo", () => {
+  const paso = pasosDelRecorrido("planchas", true).find((p) => p.id === "descargar")!;
+  expect(paso.body).toContain("El instructivo no se baja");
+});

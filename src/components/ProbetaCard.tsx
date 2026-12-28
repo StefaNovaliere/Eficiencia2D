@@ -22,6 +22,7 @@ export default function ProbetaCard({
   compacta = false,
   enPlanchas = false,
   placaMm = PLACA_POR_DEFECTO,
+  conRanuras = null,
 }: {
   token?: string | null;
   /** A8: en la descarga, más visible y recomendada antes del primer corte. */
@@ -34,8 +35,13 @@ export default function ProbetaCard({
   enPlanchas?: boolean;
   /** §7.11: la probeta se corta en la misma placa que la maqueta. */
   placaMm?: PlacaMm;
+  /** C1: `false`, la maqueta se pega y la probeta no hace falta: no se insiste. `null`: no se sabe. */
+  conRanuras?: boolean | null;
 }) {
+  const sinRanuras = conRanuras === false;
   const [probeta, setProbeta] = useState<ProbetaResponse | null>(null);
+  /** C3: «de nuevo» es sólo si se bajó: las instrucciones también traen la probeta. */
+  const [bajada, setBajada] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
   const [leyendo, setLeyendo] = useState(false);
@@ -63,6 +69,7 @@ export default function ProbetaCard({
       a.href = url;
       a.download = p.zipFilename;
       a.click();
+      setBajada(true);
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     });
 
@@ -83,7 +90,7 @@ export default function ProbetaCard({
           ? "text-left"
           : compacta
             ? "mt-4 border-t border-base-300 pt-4 text-left"
-            : `rounded-xl border px-5 py-4 text-left text-sm ${destacada ? "border-base-content/60" : "border-base-300/60 bg-base-100"}`
+            : `rounded-xl border px-5 py-4 text-left text-sm ${destacada && !sinRanuras ? "border-base-content/60" : "border-base-300/60 bg-base-100"}`
       }
       data-testid="probeta"
     >
@@ -92,7 +99,9 @@ export default function ProbetaCard({
         <div className="flex-1 min-w-0">
           {!enPlanchas && (
             <p className="text-base font-bold">
-              {destacada
+              {sinRanuras
+                ? "La probeta, sólo si querés probar tu láser"
+                : destacada
                 ? "Antes del primer corte: cortá la probeta"
                 : compacta
                   ? "Probá tu placa y tu láser"
@@ -100,7 +109,9 @@ export default function ProbetaCard({
             </p>
           )}
           <p className={`text-sm ${enPlanchas ? "text-base-content/80" : "text-base-content/60 mt-0.5"}`}>
-            {destacada
+            {sinRanuras
+              ? "Tu maqueta se pega, sin ranuras: la probeta no hace falta. Sirve si querés ver cuánto quita tu láser."
+              : destacada
               ? "Es una plancha chica de 12,6 × 8,6 cm con tres piezas: sirve para ver qué ranura entra justa con tu placa y tu láser, y cuánto material quita el corte. Conviene cortarla antes que la maqueta, en la misma placa."
               : enPlanchas
                 ? "Antes que la maqueta, cortá la probeta: una plancha chica (12,6 × 8,6 cm) que te dice si las ranuras entran justas."
@@ -111,11 +122,11 @@ export default function ProbetaCard({
           <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
-              className={`btn btn-sm h-10 min-h-10 [@media(pointer:coarse)]:h-11 ${destacada ? "btn-primary" : "btn-outline"} ${enBarra ? "md:hidden" : ""}`}
+              className={`btn btn-sm h-10 min-h-10 [@media(pointer:coarse)]:h-11 ${destacada && !sinRanuras ? "btn-primary" : "btn-outline"} ${enBarra ? "md:hidden" : ""}`}
               onClick={() => void descargar()}
               disabled={cargando}
             >
-              {cargando ? "Preparando…" : probeta ? "Descargar de nuevo" : "Descargar probeta"}
+              {cargando ? "Preparando…" : bajada ? "Descargar de nuevo" : "Descargar probeta"}
             </button>
             <button
               type="button"
@@ -141,8 +152,14 @@ export default function ProbetaCard({
                 </p>
               )}
               <p className="text-sm">
-                <b>Hoy esa medida no se puede cambiar acá.</b> Si la que entra justa es otra, no cortes la maqueta
-                todavía: probá con otra placa, o preguntá en el taller si pueden ajustar el láser.
+                {sinRanuras ? (
+                  "Tu maqueta no lleva ranuras: de la probeta, mirá sólo cuánto quita el láser."
+                ) : (
+                  <>
+                    <b>Hoy esa medida no se puede cambiar acá.</b> Si la que entra justa es otra, no cortes la maqueta
+                    todavía: probá con otra placa, o preguntá en el taller si pueden ajustar el láser.
+                  </>
+                )}
               </p>
             </div>
           )}

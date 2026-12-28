@@ -3,6 +3,7 @@
 import AvisoPlaca from "@/components/AvisoPlaca";
 import { PLACA_POR_DEFECTO, parsePlaca, type PlacaMm } from "@/core/placa";
 import { useCallback, useMemo, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { HelpCircle, PanelRightClose, PanelRightOpen, Trash2 } from "lucide-react";
 import type { NestingPreviewData } from "@/core/pipeline";
 import { DEFAULT_SHEET, type NestingPanel } from "@/core/sheet-nester";
@@ -27,6 +28,7 @@ import {
   TAMANOS_COMUNES,
   esLaser,
   espesorMm,
+  listaCorta,
   listaDeNombres,
   pendientesDelTrabajo,
   pocoUso,
@@ -62,7 +64,8 @@ import {
   type CambioDePiezas,
   type PiezaEliminada,
 } from "@/core/eliminar-planchas";
-import type { PiezaSacada } from "@/core/piezas-sacadas";
+import { comoSeUne, textoComoSeUne } from "@/core/como-se-une";
+import { faltantesNuevos, PARTE_DEL_MODELO, type PiezaSacada } from "@/core/piezas-sacadas";
 import { erroresEnPlancha, type ErrorEnPlancha } from "@/core/verificacion";
 import { ACCIONES_DE_BORDE, type CorreccionDeBorde } from "@/core/correcciones-borde";
 import {
@@ -83,7 +86,7 @@ import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
 import QuePaso from "@/components/QuePaso";
 import { HECHO_SIN_CAMBIOS, queCambio, type OpcionesDeCambio, type QueCambio } from "@/core/que-cambio";
 import ProbetaCard from "@/components/ProbetaCard";
-import RenglonesPendientes, { colorVeredicto } from "@/components/RenglonesPendientes";
+import RenglonesPendientes, { colorVeredicto, nombresDeSacadas } from "@/components/RenglonesPendientes";
 import { textoCobertura, textoPrecio, usePago } from "@/core/pago";
 
 /** Un cambio de cortar / marcar / no sale para mandar al estado. */
@@ -698,7 +701,12 @@ export default function NestingPreview({
   };
   const [cambioEnCurso, setCambioEnCurso] = useState<(Cambio & { nesting: NestingPreviewData }) | null>(null);
   const [ultimoCambio, setUltimoCambio] = useState<
-    (Cambio & { resultado: QueCambio; plancha: { seccion: string; numero: number } | null }) | null
+    (Cambio & {
+      resultado: QueCambio;
+      plancha: { seccion: string; numero: number } | null;
+      /** Sacó piezas y ahora falta algo que antes no: es por eso, no por un error del modelo. */
+      faltaPorSacar: boolean;
+    }) | null
   >(null);
   const [enfoque, setEnfoque] = useState<{ grupos: number[]; seq: number } | null>(null);
   useEffect(() => {
@@ -713,6 +721,7 @@ export default function NestingPreview({
         ...cambio.comparar,
         aberturas: { antes: previo.aberturasCerradas, despues: nesting.aberturasCerradas },
       }),
+      faltaPorSacar: Boolean(cambio.comparar?.saco) && faltantesNuevos(previo.verificacion, nesting.verificacion).length > 0,
       plancha: varias
         ? null
         : enParedes
@@ -852,7 +861,7 @@ export default function NestingPreview({
     empezarCambio({
       grupo: piezas[0].grupo,
       grupos: piezas.map((p) => p.grupo),
-      pieza: listaDeNombres(piezas.map((p) => p.nombre)),
+      pieza: listaCorta([...new Set(piezas.map((p) => p.nombre))]),
       etiqueta: piezas.length === 1 ? `Recuperar ${piezas[0].nombre}` : `Recuperar ${piezas.length} piezas`,
       deshacer: () => onCambiarPiezas({ eliminar: piezas }),
     });
@@ -1080,6 +1089,7 @@ export default function NestingPreview({
   const cuenta = planchasPorTipo(nesting, combineSheets);
   const hayAcetato = (nesting.acetato?.length ?? 0) > 0;
   const pendientes = useMemo(() => pendientesDelTrabajo(nesting, eliminadas), [nesting, eliminadas]);
+  const union = useMemo(() => comoSeUne(nesting), [nesting]);
   const volverARevisar = onAbrirInstructivo ?? onBack;
   const pago = usePago((p) => p.activo);
   // E6: al prender o apagar "juntas", cuántas planchas salían antes (el nesting
@@ -1292,7 +1302,7 @@ export default function NestingPreview({
                 onClick={() => setHerramienta(h)}
                 title={h === "mover" ? "Arrastrar mueve la vista (Shift+arrastre: seleccionar)" : "Arrastrar un recuadro elige todo lo que toca (la rueda o Espacio+arrastre mueven)"}
               >
-                {h === "mover" ? "Mover" : "Seleccionar"}
+                {h === "mover" ? "Mover la vista" : "Seleccionar"}
               </button>
             ))}
           </div>
@@ -1336,6 +1346,12 @@ export default function NestingPreview({
             <p className="text-[13px] leading-snug text-base-content">
               <QuePaso q={ultimoCambio.resultado} />
             </p>
+            {ultimoCambio.faltaPorSacar && (
+              <p className="text-[13px] leading-snug" data-testid="falta-por-lo-que-sacaste">
+                Lo que ahora falta es por lo que sacaste vos ({ultimoCambio.pieza}), no por un error de tu modelo. Con
+                «Deshacer» vuelve.
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-1">
             {ultimoCambio.deshacer && (
@@ -1434,9 +1450,10 @@ export default function NestingPreview({
   // «Opciones» (pantallas bajas o angostas).
   const controles = (
     <>
-        <span className="flex items-center gap-2">
+        <span className={`flex items-center gap-2 ${compacto ? "w-full flex-wrap" : ""}`}>
           <span className="font-semibold whitespace-nowrap">¿Cómo vas a cortar?</span>
-          <span className="join" role="radiogroup" aria-label="Cómo vas a cortar">
+          {/* En el celular, los dos a lo ancho: «A mano» se salía por la derecha. */}
+          <span className={compacto ? "join flex w-full" : "join"} role="radiogroup" aria-label="Cómo vas a cortar">
             {MODOS_DE_CORTE.map((m) => {
               const activo = m.valor === pageMode;
               const titulo = m.valor === "one_per_sheet" ? `A mano · hojas ${paper}` : m.titulo;
@@ -1447,7 +1464,7 @@ export default function NestingPreview({
                   role="radio"
                   aria-checked={activo}
                   title={m.detalle(espesor)}
-                  className={`join-item btn btn-sm normal-case ${activo ? "btn-primary" : "btn-outline"}`}
+                  className={`join-item btn btn-sm normal-case ${compacto ? "h-auto min-h-11 min-w-0 flex-1 whitespace-normal py-1 leading-tight" : ""} ${activo ? "btn-primary" : "btn-outline"}`}
                   onClick={() => !activo && onPageModeChange(m.valor)}
                 >
                   {titulo}
@@ -1596,7 +1613,8 @@ export default function NestingPreview({
             </p>
             {editable && (
               <p className="mt-1.5">
-                <b>Editar:</b> con «Editar planchas» tocás una línea para decidir si se corta, se marca o no sale.
+                <b>Editar:</b> con «Editar planchas» tocás una línea para decidir si se corta, se marca o no sale.{" "}
+                Las piezas no se cambian de lugar a mano: las acomoda el programa.
                 {!tactil && " Shift+clic suma líneas; «Seleccionar» (o Shift+arrastre) elige todo lo que toca un recuadro."}
                 {onCambiarPiezas && (
                   <>
@@ -1643,6 +1661,26 @@ export default function NestingPreview({
             <button type="button" className="link link-primary min-h-10 [@media(pointer:coarse)]:min-h-11" onClick={volverARevisar}>
               Ver en la revisión
             </button>
+            {pendientes.faltaPorSacar && (
+              <span className="flex flex-wrap items-center gap-x-2" data-testid="falta-porque-la-sacaste">
+                {pendientes.faltaPorSacar.length === 1 ? "La sacaste vos" : "Las sacaste vos"}: {nombresDeSacadas(pendientes.faltaPorSacar)}.
+                {onCambiarPiezas && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm h-10 min-h-10 [@media(pointer:coarse)]:h-11"
+                    onClick={() => recuperar(pendientes.faltaPorSacar!)}
+                  >
+                    {pendientes.faltaPorSacar.length === 1 ? "Recuperarla" : "Recuperarlas"}
+                  </button>
+                )}
+              </span>
+            )}
+            {/* C1: antes lo decía sólo el LEEME, con la descarga hecha. */}
+            {union && (
+              <span className="py-1 xl:ml-auto" data-testid="como-se-une">
+                <b className="font-semibold">Cómo se une:</b> {textoComoSeUne(union)}
+              </span>
+            )}
           </>
         )}
       </div>
@@ -1652,6 +1690,7 @@ export default function NestingPreview({
           <p className="min-w-[16rem] flex-1">
             <b className="font-semibold">Sobra mucha plancha.</b> Se usa: {uso.texto}.
             {uso.masChica && <> En una de {textoTamano(uso.masChica)} también entra cada pieza (puede que salgan más planchas).</>}
+            {uso.juntar && <> Al juntarlas te decimos cuántas quedan; las podés volver a separar.</>}
           </p>
           <div className="flex flex-wrap gap-2">
             {uso.masChica && (
@@ -1765,7 +1804,7 @@ export default function NestingPreview({
           <aside className="shrink-0 border-t border-base-300 bg-base-200/30 text-sm flex flex-col md:w-80 md:border-l md:border-t-0" aria-label="Detalle de las planchas">
             {/* E4: al pie en la computadora, arriba en el celular. Nunca tapada ni debajo del borde. */}
             <div className="shrink-0 border-b border-base-300 p-3 md:order-last md:max-h-[55%] md:overflow-y-auto md:border-b-0 md:border-t">
-              <ProbetaCard key={espesor} enPlanchas placaMm={parsePlaca(espesor) ?? PLACA_POR_DEFECTO} />
+              <ProbetaCard key={espesor} enPlanchas placaMm={parsePlaca(espesor) ?? PLACA_POR_DEFECTO} conRanuras={union ? union.cortan.length > 0 : null} />
             </div>
             <div className="space-y-3 p-3 md:min-h-0 md:flex-1 md:overflow-y-auto">
               {avisoEnPanel && aviso}
@@ -1827,11 +1866,14 @@ export default function NestingPreview({
                   <ul className="mt-1 max-h-48 space-y-1 overflow-y-auto">
                     {eliminadas.map((p) => (
                       <li key={p.grupo} className="flex items-center justify-between gap-2 px-1.5 py-0.5 text-xs">
-                        <span>{p.nombre}</span>
+                        <span>
+                          {p.nombre === PARTE_DEL_MODELO ? "Una parte del modelo" : p.nombre}
+                          {p.detalle && <span className="text-base-content/70"> ({p.detalle})</span>}
+                        </span>
                         <button
                           className="btn btn-xs btn-ghost border border-base-300 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10"
                           disabled={isRecomputing}
-                          aria-label={`Recuperar ${p.nombre}`}
+                          aria-label={`Recuperar ${p.nombre}${p.detalle ? ` (${p.detalle})` : ""}`}
                           onClick={() => recuperar([p])}
                         >
                           Recuperar
@@ -2149,6 +2191,14 @@ export default function NestingPreview({
           onCerrar={() => setShowConfirm(false)}
           onRevisar={volverARevisar}
           onAbrirNudo={onAbrirNudo}
+          onRecuperar={
+            onCambiarPiezas
+              ? (piezas) => {
+                  setShowConfirm(false);
+                  recuperar(piezas);
+                }
+              : undefined
+          }
           onSeguir={() => onConfirm({ aceptoNoArma: pendientes.veredicto === "no_arma" })}
         />
       )}
@@ -2169,6 +2219,7 @@ export function AvisoFinal({
   onCerrar,
   onRevisar,
   onAbrirNudo,
+  onRecuperar,
   onSeguir,
 }: {
   pendientes: Pendientes;
@@ -2180,6 +2231,8 @@ export function AvisoFinal({
   /** Lleva a la revisión. */
   onRevisar: () => void;
   onAbrirNudo?: (grupos: number[]) => void;
+  /** Vuelve a poner lo que la persona sacó (y vuelve a medir). */
+  onRecuperar?: (piezas: PiezaSacada[]) => void;
   onSeguir: () => void;
 }) {
   const precio = usePago();
@@ -2187,57 +2240,77 @@ export function AvisoFinal({
   const noArma = p.veredicto === "no_arma";
   const etiqueta = pago
     ? `${noArma ? "Pagar y generar igual" : "Continuar al pago"} · ${textoPrecio(precio)}`
-    : noArma
+    : noArma || p.falta.length > 0
       ? "Generar igual"
       : "Generar los archivos";
-  return (
+  // Con «no la cortes todavía» arriba, generar no puede ser el botón más fuerte.
+  const frenar = noArma || p.falta.length > 0;
+  const generar = (
+    <button
+      className={`btn min-h-11 ${frenar ? "btn-outline" : "col-span-2 btn-primary"}`}
+      onClick={onSeguir}
+      disabled={ocupado}
+    >
+      {ocupado ? <span className="loading loading-spinner loading-sm" /> : etiqueta}
+    </button>
+  );
+  // A2: cuelga de la página y no de Planchas. Adentro, la barra de abajo le quedaba encima y tapaba «Generar los archivos».
+  return createPortal(
     <div
-      className="fixed inset-0 z-[200] bg-neutral/60 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-x-0 top-0 z-[200] flex h-[100dvh] items-center justify-center bg-neutral/60 p-4 backdrop-blur-sm"
       onClick={ocupado ? undefined : onCerrar}
     >
       <div
-        className="flex max-h-full w-full max-w-lg flex-col gap-3 rounded-2xl border border-base-300 bg-base-100 p-5 shadow-2xl sm:p-6"
+        className="flex max-h-full w-full max-w-lg flex-col gap-3 rounded-2xl border border-base-300 bg-base-100 p-5 shadow-2xl sm:p-6 [@media(max-height:480px)]:gap-2 [@media(max-height:480px)]:p-3"
         role="dialog"
+        aria-modal="true"
         aria-label="Antes de generar"
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="text-xl font-bold">{p.hayAlgo ? "Antes de generar, mirá esto" : "Todo listo para generar"}</h3>
-        {/* Los botones quedan siempre a la vista: si la lista es larga, se desplaza ella. */}
-        <ul className="min-h-0 space-y-2 overflow-y-auto text-sm">
-          <li className={`font-semibold ${colorVeredicto(p)}`}>
-            {p.nivel === "arma" ? "✓ " : p.nivel === "no_arma" ? "✗ " : ""}
-            {p.frase}
-          </li>
-          <RenglonesPendientes p={p} onRevisar={onRevisar} onAbrirNudo={onAbrirNudo} onVerPiezasAfuera={onCerrar} />
-          {p.afuera.length === 0 && p.ubicadas > 0 && (
-            <li className="text-success">
-              ✓ {p.ubicadas === 1 ? "La pieza entra" : `Las ${p.ubicadas} piezas entran`} en las planchas.
+        <h3 className="shrink-0 text-xl font-bold">{p.hayAlgo ? "Antes de generar, mirá esto" : "Todo listo para generar"}</h3>
+        {/* Lo único que se desplaza: los botones quedan siempre a la vista. */}
+        <div className="min-h-0 overflow-y-auto text-sm" data-testid="lista-antes-de-generar" tabIndex={0}>
+          <ul className="space-y-2">
+            <li className={`font-semibold ${colorVeredicto(p)}`}>
+              {p.nivel === "arma" ? "✓ " : p.nivel === "no_arma" ? "✗ " : ""}
+              {p.frase}
             </li>
-          )}
-        </ul>
-        <p className="rounded-lg bg-base-200 px-3 py-2 text-xs text-base-content/70">{resumen}</p>
+            <RenglonesPendientes
+              p={p}
+              onRevisar={onRevisar}
+              onAbrirNudo={onAbrirNudo}
+              onVerPiezasAfuera={onCerrar}
+              onRecuperar={onRecuperar}
+            />
+            {p.afuera.length === 0 && p.ubicadas > 0 && (
+              <li className="text-success">
+                ✓ {p.ubicadas === 1 ? "La pieza entra" : `Las ${p.ubicadas} piezas entran`} en las planchas.
+              </li>
+            )}
+          </ul>
+        </div>
+        <p className="shrink-0 rounded-lg bg-base-200 px-3 py-2 text-xs text-base-content/70">{resumen}</p>
         {pago && (
-          <p className="text-sm">
+          <p className="shrink-0 text-sm">
             Precio: <b>{textoPrecio(precio)}</b>. Se paga en el paso siguiente, con Mercado Pago.{" "}
             {textoCobertura(precio)}
           </p>
         )}
-        <div className="grid grid-cols-2 gap-2">
-          <button className="btn btn-outline" onClick={onRevisar} disabled={ocupado}>
-            Volver a revisar
-          </button>
-          <button className="btn btn-ghost border border-base-300" onClick={onCerrar} disabled={ocupado}>
-            Seguir en planchas
-          </button>
+        <div className="grid shrink-0 grid-cols-2 gap-2" data-testid="botones-antes-de-generar">
           <button
-            className={`btn col-span-2 ${noArma ? "btn-warning" : "btn-primary"}`}
-            onClick={onSeguir}
+            className={`btn min-h-11 ${frenar ? "col-span-2 btn-primary" : "btn-outline"}`}
+            onClick={onRevisar}
             disabled={ocupado}
           >
-            {ocupado ? <span className="loading loading-spinner loading-sm" /> : etiqueta}
+            Volver a revisar
           </button>
+          <button className="btn btn-ghost min-h-11 border border-base-300" onClick={onCerrar} disabled={ocupado}>
+            Seguir en planchas
+          </button>
+          {generar}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

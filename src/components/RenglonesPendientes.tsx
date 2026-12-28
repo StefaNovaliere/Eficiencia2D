@@ -1,5 +1,6 @@
 import type { Pendientes } from "@/core/planchas-corte";
-import { conComaDecimal, listaDeNombres } from "@/core/planchas-corte";
+import { conComaDecimal, listaCorta, recortarLista, type PorSacar } from "@/core/planchas-corte";
+import type { PiezaSacada } from "@/core/piezas-sacadas";
 
 const COLOR_VEREDICTO: Record<Pendientes["nivel"], string> = {
   arma: "text-success",
@@ -17,6 +18,37 @@ const DE_LA_REVISION = /«|acá arriba|más abajo/i;
 
 const LINK = "link link-primary ml-1 text-xs";
 
+/** Lo que sacó la persona, por su código: "A4 y A16", o "algo del modelo" si no se sabe. */
+export function nombresDeSacadas(piezas: PiezaSacada[]): string {
+  const codigos = piezas.filter((p) => p.conCodigo).map((p) => p.nombre);
+  if (codigos.length === 0) return piezas.length === 1 ? "una parte del modelo" : `${piezas.length} partes del modelo`;
+  return codigos.length === piezas.length ? listaCorta(codigos) : `${codigos.slice(0, 12).join(", ")} y ${piezas.length - Math.min(codigos.length, 12)} más`;
+}
+
+/** «Falta desde que la sacaste vos: A4», con «Recuperar»: no es un error del modelo. */
+function FaltaPorSacar({ x, onRecuperar }: { x: PorSacar; onRecuperar?: (piezas: PiezaSacada[]) => void }) {
+  const una = x.piezas.length === 1;
+  const cuales = nombresDeSacadas(x.piezas);
+  return (
+    <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="falta-por-sacar">
+      <span>
+        {x.todo ? "" : "Una parte falta por eso: "}
+        {una ? "La sacaste vos" : "Las sacaste vos"}: <b>{cuales}</b>. {una ? "Si la querías, recuperala" : "Si las querías, recuperalas"}
+        {onRecuperar ? "." : " en Planchas."}
+      </span>
+      {onRecuperar && (
+        <button
+          type="button"
+          className="btn btn-outline btn-sm h-10 min-h-10 [@media(pointer:coarse)]:h-11"
+          onClick={() => onRecuperar(x.piezas)}
+        >
+          Recuperar {cuales}
+        </button>
+      )}
+    </span>
+  );
+}
+
 /**
  * Lo que hay que saber antes de cortar, sin recortar nada: los renglones de
  * «Primero, esto», los demás encuentros, lo que la persona cambió a mano y las
@@ -27,11 +59,14 @@ export default function RenglonesPendientes({
   onRevisar,
   onAbrirNudo,
   onVerPiezasAfuera,
+  onRecuperar,
 }: {
   p: Pendientes;
   onRevisar: () => void;
   onAbrirNudo?: (grupos: number[]) => void;
   onVerPiezasAfuera?: () => void;
+  /** Volver a poner lo que la persona sacó. Sin esto, se dice dónde se hace. */
+  onRecuperar?: (piezas: PiezaSacada[]) => void;
 }) {
   // Un encuentro que ya es un renglón de arriba no se repite.
   const dichos = new Set(p.importantes.map((f) => conComaDecimal(f.titulo)));
@@ -53,14 +88,16 @@ export default function RenglonesPendientes({
           {f.accion == null &&
             f.detalle?.slice(0, DETALLES).map((t, k) => (
               <span key={k} className="block text-xs">
-                {conComaDecimal(t)}
+                {recortarLista(conComaDecimal(t))}
               </span>
             ))}
           {f.accion == null && (f.detalle?.length ?? 0) > DETALLES && (
             <span className="block text-xs">y {f.detalle!.length - DETALLES} más, en la revisión.</span>
           )}
           {/* Si habla de los botones de la revisión («Ver», «acá arriba»), se dice dónde es. */}
-          {f.queHacer && (
+          {f.porSacar && <FaltaPorSacar x={f.porSacar} onRecuperar={onRecuperar} />}
+          {/* Lo que falta porque lo sacó no se arregla en el modelo 3D. */}
+          {f.queHacer && !f.porSacar?.todo && (
             <span className="block text-xs text-base-content/70">
               {DE_LA_REVISION.test(f.queHacer) && "En la revisión: "}
               {conComaDecimal(f.queHacer)}
@@ -109,7 +146,7 @@ export default function RenglonesPendientes({
         <li className="text-warning">
           {p.afuera.length === 1 ? "1 pieza no entra" : `${p.afuera.length} piezas no entran`} en la plancha y{" "}
           <b>no {p.afuera.length === 1 ? "va" : "van"} a salir en los archivos</b>:{" "}
-          {listaDeNombres(p.afuera.map((x) => x.id))}.
+          {listaCorta(p.afuera.map((x) => x.id))}.
           {onVerPiezasAfuera && (
             <button type="button" className={LINK} onClick={onVerPiezasAfuera}>
               Ver en la plancha

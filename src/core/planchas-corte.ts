@@ -18,7 +18,8 @@
 import { agruparAvisos } from "./avisos-agrupados";
 import { loImportante, type DatosDeAlLado, type FilaImportante } from "./lo-importante";
 import type { NestingPreviewData } from "./pipeline";
-import type { PiezaSacada } from "./piezas-sacadas";
+import { faltantesSinDecir } from "./cuentas-del-reporte";
+import { claveDeFaltante, esNombreInterno, type PiezaSacada } from "./piezas-sacadas";
 import { cambiosDeOperacion, type CambioDeOperacion } from "./plancha-edicion";
 import { nombreMaterial } from "./placa";
 import { veredictoUnico, type NivelVeredicto } from "./revision-resumen";
@@ -168,6 +169,26 @@ export function listaDeNombres(ids: string[]): string {
   return `${ids.slice(0, -1).join(", ")} y ${ids[ids.length - 1]}`;
 }
 
+/** Cuántos nombres se leen en una lista; el resto se cuenta. */
+export const NOMBRES_MAX = 12;
+
+/** "A3, B1 y B2"; con muchos, los primeros y "y 183 más". */
+export function listaCorta(ids: string[], tope = NOMBRES_MAX): string {
+  return ids.length <= tope ? listaDeNombres(ids) : `${ids.slice(0, tope).join(", ")} y ${ids.length - tope} más`;
+}
+
+/**
+ * Un texto ya armado que termina en una lista de nombres ("Entre ellas, 40 piezas: A1, A2, …"):
+ * con muchos, los primeros y "y N más". Un texto que no es una lista queda igual.
+ */
+export function recortarLista(t: string, tope = NOMBRES_MAX): string {
+  const desde = t.lastIndexOf(": ") + 1;
+  // El último " y " separa la última cosa: sin eso, el «N más» daba uno de menos.
+  const cosas = t.slice(desde).trim().replace(/ y ([^,]*?)$/, ", $1").split(", ");
+  if (cosas.length <= tope || cosas.some((x) => x.length > 60)) return t;
+  return `${desde > 0 ? `${t.slice(0, desde)} ` : ""}${listaCorta(cosas, tope)}`;
+}
+
 /** "la más grande mide 120 × 70 cm": el recuadro de la pieza afuera de mayor lado. */
 export function piezaMasGrande(piezas: PiezaAfuera[]): PiezaAfuera | null {
   let mejor: PiezaAfuera | null = null;
@@ -256,24 +277,23 @@ const n1 = (n: number, uno: string, varios: string) => (n === 1 ? uno : `${n} ${
 export function cambiosAMano(sacadas: PiezaSacada[], cambios: CambioDeOperacion[]): string[] {
   const out: string[] = [];
   const noSeCorta = (n: number) => (n === 1 ? "No se corta." : "No se cortan.");
-  const aca = sacadas.filter((p) => p.enPlanchas).map((p) => p.nombre);
+  const conCodigo = sacadas.filter((p) => p.conCodigo);
+  const [aca, antes] = [true, false].map((x) => conCodigo.filter((p) => Boolean(p.enPlanchas) === x).map((p) => p.nombre));
   if (aca.length > 0) {
-    out.push(`Sacaste ${n1(aca.length, "1 pieza", "piezas")} en las planchas: ${listaDeNombres(aca)}. ${noSeCorta(aca.length)}`);
+    out.push(`Sacaste ${n1(aca.length, "1 pieza", "piezas")} en las planchas: ${listaCorta(aca)}. ${noSeCorta(aca.length)}`);
   }
-  // Sacadas antes: no tienen código (ya no están en ninguna plancha), se nombran como en el modelo.
-  const antes = sacadas.filter((p) => !p.enPlanchas).map((p) => p.nombre);
-  if (antes.length > 0) {
-    const nombres = antes.length > 6 ? [...antes.slice(0, 5), `${antes.length - 5} más`] : antes;
-    out.push(`Sacaste ${n1(antes.length, "1 parte del modelo", "partes del modelo")}: ${listaDeNombres(nombres)}. ${noSeCorta(antes.length)}`);
-  }
-  const en = (cs: CambioDeOperacion[]) => listaDeNombres([...new Set(cs.map((c) => c.pieza))]);
+  if (antes.length > 0) out.push(`Sacaste ${n1(antes.length, "1 pieza", "piezas")}: ${listaCorta(antes)}. ${noSeCorta(antes.length)}`);
+  // Sin código no se muestra el nombre de adentro («Pared Vertical - Sur #919»): nadie lo reconoce.
+  const partes = sacadas.length - conCodigo.length;
+  if (partes > 0) out.push(`Sacaste ${n1(partes, "1 parte del modelo", "partes del modelo")}. ${noSeCorta(partes)}`);
+  const en = (cs: CambioDeOperacion[]) => listaCorta([...new Set(cs.map((c) => c.pieza))]);
   const pegadas = cambios.filter((c) => c.elemento.tipo === "contorno" && c.operacion !== "cortar");
   if (pegadas.length > 0) {
     const ps = [...new Set(pegadas.map((c) => c.pieza))];
     out.push(
       ps.length === 1
         ? `El contorno de ${ps[0]} no se corta: la pieza queda pegada a la plancha.`
-        : `Los contornos de ${listaDeNombres(ps)} no se cortan: esas piezas quedan pegadas a la plancha.`,
+        : `Los contornos de ${listaCorta(ps)} no se cortan: esas piezas quedan pegadas a la plancha.`,
     );
   }
   const lineas = cambios.filter((c) => !pegadas.includes(c));
@@ -289,6 +309,13 @@ export function cambiosAMano(sacadas: PiezaSacada[], cambios: CambioDeOperacion[
   return out;
 }
 
+/** Lo que falta en la maqueta porque la persona lo sacó, y no por un error del modelo. */
+export interface PorSacar {
+  piezas: PiezaSacada[];
+  /** `false`: el renglón junta varias cosas y sólo algunas faltan por eso. */
+  todo: boolean;
+}
+
 /** Lo que queda pendiente antes de generar: lo dicen igual el aviso final y la Descarga. */
 export interface Pendientes {
   /** `undefined`: backend sin verificación. `null`: no se pudo verificar. */
@@ -299,7 +326,9 @@ export interface Pendientes {
   fraseSola: string;
   nivel: NivelVeredicto | "sin_medir";
   /** Los renglones de «Primero, esto», todos. `grupos`: el lugar para abrir, si es uno solo. */
-  importantes: Array<FilaImportante & { grupos: number[] | null }>;
+  importantes: Array<FilaImportante & { grupos: number[] | null; porSacar?: PorSacar }>;
+  /** Todo lo grande que falta («Falta una pared: no la cortes todavía») falta por esto que sacó la persona. */
+  faltaPorSacar: PiezaSacada[] | null;
   /** Lo que la persona cambió a mano (`cambiosAMano`). */
   aMano: string[];
   unionesNoArma: number;
@@ -335,6 +364,7 @@ export function pendientesParaGenerar(
     fraseSola: unico?.fraseSola ?? "No pudimos comprobar si la maqueta arma",
     nivel: unico?.nivel ?? "sin_medir",
     importantes,
+    faltaPorSacar: null,
     aMano,
     unionesNoArma: v?.resumen.unionesNoArma ?? 0,
     unionesRevisar: v?.resumen.unionesRevisar ?? 0,
@@ -357,27 +387,54 @@ export function pendientesDelTrabajo(
   if (!n) return pendientesParaGenerar(undefined, [], 0, cambiosAMano(sacadas, []));
   const sheets = resultadosDePlanchas(n).flatMap((r) => r.sheets);
   const porGrupo = new Map(sacadas.map((p) => [p.grupo, p]));
-  const nombre = (g: number, codigo: boolean) => {
-    const p = porGrupo.get(g);
-    return p && Boolean(p.enPlanchas) === codigo ? p.nombre : null;
-  };
   // B5: las ventanas que salen tapadas no vienen en el reporte, sino al lado.
   const alLado: DatosDeAlLado = {
-    aberturasCerradas: n.aberturasCerradas,
+    aberturasCerradas: n.aberturasCerradas && {
+      ...n.aberturasCerradas,
+      muros: n.aberturasCerradas.muros.map((m) => (esNombreInterno(m.nombre) ? { ...m, nombre: "" } : m)),
+    },
     textoAberturas: n.aberturasCerradas === undefined ? n.warnings?.find(esAvisoAberturasCerradas) : null,
     piezaDeGrupo: (g) => n.nestingPlacements?.get(n.absorbedGroups?.get(g) ?? g)?.panelId,
-    codigoDeSacada: (g) => nombre(g, true),
-    nombreEnElModelo: (g) => nombre(g, false),
+    codigoDeSacada: (g) => (porGrupo.get(g)?.conCodigo ? porGrupo.get(g)!.nombre : null),
   };
   // Lo sacado que ya es un renglón de «Primero, esto» (con su nombre) no se dice otra vez.
   const yaDichas = new Set(n.verificacion?.noSeCortan.filter((x) => x.tipo === "sacadas").flatMap((x) => x.grupos) ?? []);
-  return pendientesParaGenerar(
+  const p = pendientesParaGenerar(
     n.verificacion,
     piezasAfuera(n),
     sheets.reduce((k, sh) => k + sh.panels.length, 0),
     cambiosAMano(sacadas.filter((p) => !yaDichas.has(p.grupo)), cambiosDeOperacion(sheets)),
     alLado,
   );
+  return n.verificacion ? conLoQueSaco(p, n.verificacion, sacadas) : p;
+}
+
+/** De lo que falta, qué falta desde que la persona sacó una pieza: se dice, en vez de mandarla a corregir el modelo. */
+function conLoQueSaco(p: Pendientes, v: Verificacion, sacadas: PiezaSacada[]): Pendientes {
+  const porId = new Map(v.faltantes.map((f) => [f.id, claveDeFaltante(f)]));
+  const de = (ids: number[]) => {
+    const claves = ids.map((id) => porId.get(id));
+    return sacadas.filter((x) => x.faltan?.some((k) => claves.includes(k)));
+  };
+  const juntar = (cosas: number[][]): PorSacar | undefined => {
+    const suyas = cosas.map(de);
+    const piezas = sacadas.filter((x) => suyas.some((xs) => xs.includes(x)));
+    return piezas.length > 0 ? { piezas, todo: suyas.every((xs) => xs.length > 0) } : undefined;
+  };
+  const grandes = juntar(v.loQueFalta.map((x) => x.faltantes));
+  return {
+    ...p,
+    faltaPorSacar: grandes?.todo ? grandes.piezas : null,
+    importantes: p.importantes.map((f) => {
+      const porSacar =
+        f.tipo === "piso" || f.tipo === "pared"
+          ? juntar(v.loQueFalta.filter((x) => x.tipo === f.tipo).map((x) => x.faltantes))
+          : f.tipo === "parte"
+            ? juntar(faltantesSinDecir(v).map((x) => [x.id]))
+            : undefined;
+      return porSacar ? { ...f, porSacar } : f;
+    }),
+  };
 }
 
 /** Lo que hay que mandar a cortar y lo que es para armar, por nombre de archivo. */
