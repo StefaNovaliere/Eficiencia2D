@@ -15,7 +15,7 @@ export default function ElegirPosicion({
 }) {
   if (!posiciones?.length) return null;
   return (
-    <section role="group" aria-labelledby="elegir-posicion" data-testid="elegir-posicion" className="rounded-lg border border-warning p-4">
+    <section tabIndex={-1} role="group" aria-labelledby="elegir-posicion" data-testid="elegir-posicion" className="rounded-lg border border-warning p-4 outline-none">
       <p id="elegir-posicion" className="font-bold text-base-content">
         ¿Cómo va parado tu edificio?
       </p>

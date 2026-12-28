@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ArrowDown, ArrowLeft, ArrowRight } from "lucide-react";
 import { useUIStore } from "@/stores/uiStore";
@@ -8,11 +8,15 @@ import CameraNavigationSelect from "@/components/CameraNavigationSelect";
 import EsperaProceso, { TextoEsperaEnLinea } from "@/components/EsperaProceso";
 import { FRASES_PLANCHAS, SEGUNDOS_DEMORA_LARGA } from "@/core/espera";
 import { useProjectContext } from "@/context/ProjectContext";
+import { veredictoUnico } from "@/core/revision-resumen";
 import { FLOW_BAR_SLOT_ID } from "./flowBarSlot";
 import OpcionesDeLaVista, { BotonBuscar } from "./OpcionesDeLaVista";
 
 /** Alto de la barra; se publica como CSS var para que el contenido lo compense. */
 const BAR_H = "clamp(3.5rem, 12dvh, 4.5rem)";
+/** Lo que crece en pantallas angostas cuando hay un texto para leer: va en su línea, arriba de los botones (`max-md:h-9`). */
+const LINEA_H = "2.25rem";
+const ANGOSTA = "(max-width: 767px)";
 
 /**
  * Barra de navegación del flujo.
@@ -23,7 +27,8 @@ const BAR_H = "clamp(3.5rem, 12dvh, 4.5rem)";
  * - Cada grupo mide lo que ocupa: nada se encima. Las cuentas para que entre todo a 1024 px
  *   (con la invitación al recorrido y los dos botones de seguir) son los cortes `xl` de acá.
  * - No se puede esconder: tapaba «Generar y descargar» (27/12). Un solo botón brilla, el
- *   de seguir; si está apagado, al lado dice qué falta.
+ *   de seguir; si está apagado, al lado dice qué falta. Si la revisión dice que todavía no se
+ *   corta, sigue andando pero sin brillo y con el motivo al lado.
  */
 export default function FlowBottomBar() {
   const pathname = usePathname() ?? "";
@@ -34,7 +39,15 @@ export default function FlowBottomBar() {
   const enArmado = useUIStore((s) => s.instructivoOpen) && isEditablePreview;
   const pista = nav.canNext === false && !nav.nextBusy && !nav.backBusy ? nav.hint : undefined;
 
-  const { phase1Result } = useProjectContext();
+  const { phase1Result, instructivoData } = useProjectContext();
+  const verificacion = isEditablePreview ? instructivoData?.verificacion : null;
+  /** B4: el título dice «Todavía no arma» o «Falta…: no la cortes todavía». */
+  const motivo = useMemo(() => {
+    if (!verificacion) return undefined;
+    const v = veredictoUnico(verificacion);
+    return v.nivel === "no_arma" ? "Todavía no arma" : v.falta ? v.frase : undefined;
+  }, [verificacion]);
+  const texto = pista ?? (nav.onNext && !nav.nextBusy && !nav.backBusy ? motivo : undefined);
   const superficies = phase1Result ? phase1Result.preSplitFaceCount || phase1Result.faces.length : null;
   // Desde la revisión, "Continuar" arma las planchas (el único paso que hoy marca ocupado).
   const esperaPorOmision = isEditablePreview
@@ -45,12 +58,26 @@ export default function FlowBottomBar() {
       }
     : { boton: "Preparando…", titulo: "Preparando el paso siguiente", detalle: undefined };
 
+  const [angosta, setAngosta] = useState(false);
   useEffect(() => {
-    document.documentElement.style.setProperty("--flow-bar-h", BAR_H);
+    const mq = window.matchMedia?.(ANGOSTA);
+    if (!mq) return;
+    const ver = () => setAngosta(mq.matches);
+    ver();
+    mq.addEventListener?.("change", ver);
+    return () => mq.removeEventListener?.("change", ver);
   }, []);
+  const conLinea = angosta && Boolean(texto);
+  useEffect(() => {
+    document.documentElement.style.setProperty("--flow-bar-h", conLinea ? `calc(${BAR_H} + ${LINEA_H})` : BAR_H);
+  }, [conLinea]);
 
   return (
-    <div className="fixed bottom-0 inset-x-0 z-50 h-[var(--flow-bar-h,4.5rem)] border-t border-base-300 bg-base-100 flex items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
+    <div
+      className={`fixed bottom-0 inset-x-0 z-50 h-[var(--flow-bar-h,4.5rem)] border-t border-base-300 bg-base-100 flex items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6 ${
+        texto ? "max-md:pt-9" : ""
+      }`}
+    >
       <div className={`flex flex-1 items-center gap-2 justify-start sm:gap-3 ${isEditablePreview ? "" : "min-w-0"}`}>
         {nav.onBack && (
           <button
@@ -117,9 +144,14 @@ export default function FlowBottomBar() {
             {nav.secondaryLabel}
           </button>
         )}
-        {pista && (
-          <p id="falta-para-seguir" data-testid="falta-para-seguir" className="max-w-[15rem] text-right text-sm font-medium leading-tight text-base-content">
-            {pista}
+        {texto && (
+          // En pantallas angostas, una línea entera arriba de los botones: al lado quedaba una palabra por renglón.
+          <p
+            id="texto-de-la-barra"
+            data-testid={pista ? "falta-para-seguir" : "motivo-sin-brillo"}
+            className="max-w-[15rem] text-right text-sm font-medium leading-tight text-base-content max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:flex max-md:h-9 max-md:max-w-none max-md:items-center max-md:justify-center max-md:px-3 max-md:text-center"
+          >
+            {texto}
           </p>
         )}
         {nav.onNext && (
@@ -127,9 +159,9 @@ export default function FlowBottomBar() {
             type="button"
             onClick={nav.onNext}
             data-tour="flow-next"
-            aria-describedby={pista ? "falta-para-seguir" : undefined}
+            aria-describedby={texto ? "texto-de-la-barra" : undefined}
             disabled={nav.canNext === false || nav.nextBusy}
-            className="e2d-btn-neon inline-flex shrink-0 whitespace-nowrap"
+            className={`${motivo ? "btn btn-outline h-[2.875rem] gap-2" : "e2d-btn-neon"} inline-flex shrink-0 whitespace-nowrap`}
           >
             {nav.nextBusy ? (
               <TextoEsperaEnLinea texto={nav.busyLabel ?? esperaPorOmision.boton} />

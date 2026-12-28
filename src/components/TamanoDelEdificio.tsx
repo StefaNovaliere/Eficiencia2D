@@ -24,7 +24,7 @@ export default function TamanoDelEdificio({
   onCancelar?: () => void;
 }) {
   return (
-    <div className="rounded-lg border border-warning p-4" role="group" aria-labelledby="tamano-pregunta" data-testid="tamano-del-edificio">
+    <div tabIndex={-1} className="rounded-lg border border-warning p-4 outline-none" role="group" aria-labelledby="tamano-pregunta" data-testid="tamano-del-edificio">
       <p id="tamano-pregunta" className="font-bold text-base-content">
         ¿Cuánto mide tu edificio?
       </p>
