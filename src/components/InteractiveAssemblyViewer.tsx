@@ -1424,7 +1424,7 @@ export default function InteractiveAssemblyViewer({
   const acetatoVisible =
     problemaActivo?.soloEstas ? [] : modo === "paso" && !atEnd ? [] : acetato;
 
-  /** A6: las marcas de apoyo existen sólo donde el backend manda juntas de placa. */
+  /** A6: las marcas de apoyo existen sólo si el servidor manda apoyos. Sin ellos, el botón no haría nada: no va. */
   const hayMarcasDeApoyo = useMemo(
     () => renderPieces.some((p) => (p.lifted?.supportMarks?.length ?? 0) >= 9),
     [renderPieces],
@@ -1566,7 +1566,7 @@ export default function InteractiveAssemblyViewer({
           ) : modo === "terminada" ? (
             <>
               <p className="text-[10px] font-semibold uppercase tracking-widest text-primary/70 mb-0.5">
-                Maqueta terminada
+                Así queda armada
               </p>
               <h2 className="text-xs sm:text-base font-bold text-base-content leading-tight">
                 {renderPieces.length} piezas · {steps.length} pasos de armado

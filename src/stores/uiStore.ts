@@ -15,6 +15,12 @@ import type { AlcanceDelRecorrido, EfectoDelRecorrido, PantallaDelRecorrido } fr
 export const INTENCION_EMPEZAR_ARMADO = "empezar-armado";
 /** Pedido de la barra a la tarjeta de la probeta. */
 export const INTENCION_PROBETA = "descargar-probeta";
+/** Pedidos del buscador: abrir un recorrido. */
+export const INTENCION_RECORRIDO: Record<AlcanceDelRecorrido, string> = {
+  entrada: "tour",
+  herramientas: "tour.herramientas",
+  planchas: "tour.planchas",
+};
 
 export type ToolId =
   | "cursor"
@@ -104,9 +110,10 @@ export interface UIState {
   armadoEnCurso: boolean | null;
   setArmadoEnCurso: (enCurso: boolean | null) => void;
 
-  /** Recorrido guiado: ofrecido (con el modelo de ejemplo) o en marcha. */
-  recorrido: { fase: "oferta" | "andando"; alcance: AlcanceDelRecorrido } | null;
-  ofrecerRecorrido: () => void;
+  /** Recorrido guiado: ofrecido (`ejemplo`: con el modelo de ejemplo) o en marcha. */
+  recorrido: { fase: "oferta" | "andando"; alcance: AlcanceDelRecorrido; ejemplo?: boolean } | null;
+  /** Sin decir cuál, es el de entrada con el modelo de ejemplo. */
+  ofrecerRecorrido: (alcance?: AlcanceDelRecorrido) => void;
   iniciarRecorrido: (alcance: AlcanceDelRecorrido) => void;
   cerrarRecorrido: () => void;
   /** Lo que el paso actual le pide a la pantalla (cada una mira lo suyo). */
@@ -155,7 +162,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   setArmadoEnCurso: (enCurso) => set({ armadoEnCurso: enCurso }),
 
   recorrido: null,
-  ofrecerRecorrido: () => set({ recorrido: { fase: "oferta", alcance: "completo" }, pasoDelRecorrido: null }),
+  ofrecerRecorrido: (alcance) =>
+    set({ recorrido: { fase: "oferta", alcance: alcance ?? "entrada", ejemplo: !alcance }, pasoDelRecorrido: null }),
   iniciarRecorrido: (alcance) => set({ recorrido: { fase: "andando", alcance }, pasoDelRecorrido: null }),
   cerrarRecorrido: () => set({ recorrido: null, pasoDelRecorrido: null }),
   pasoDelRecorrido: null,

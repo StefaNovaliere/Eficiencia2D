@@ -281,10 +281,11 @@ function applyLift(
     const joints = groupId === undefined ? undefined : lift.plateJointsByGroupId?.get(groupId);
     const normal = groupId === undefined ? undefined : lift.normalByGroupId?.get(groupId);
     const slots = joints && joints.length > 0 && normal ? buildSlots(joints, normal) : [];
+    // Sólo los apoyos de verdad. Hoy `plate_joints` trae únicamente ranuras (sin `kind`):
+    // pintarlas como apoyo dejaba el botón «Marcas de apoyo» con rayitas que no se veían.
+    const apoyos = (joints ?? []).filter((j) => j.kind === "surface");
     const supportMarks =
-      joints && joints.length > 0 && normal
-        ? computeSupportMarks3D(joints, normal, lift.centroidByGroupId)
-        : [];
+      apoyos.length > 0 && normal ? computeSupportMarks3D(apoyos, normal, lift.centroidByGroupId) : [];
 
     return {
       ...piece,

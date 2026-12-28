@@ -49,6 +49,9 @@ import type { ActiveCutShapeKind } from "@/core/user-cuts";
 import type { MeasureShapeKind } from "@/core/measure-tool";
 import type { Phase1Result } from "@/core/pipeline";
 import ConfigButtom from "./ConfigButtom";
+import Tecla from "./Tecla";
+import { useEsTactil } from "./ToolHint";
+import { TEXTO_GIRAR_EDIFICIO } from "@/core/avisos-herramientas";
 
 // ─── Public props ─────────────────────────────────────────────────────────────
 
@@ -229,17 +232,13 @@ function VisibilityRibbon({ stats, visibleCategories, onToggle, hiddenCount, onS
 /** Cámara — todo lo que mueve u orienta la cámara respecto al espacio. */
 function NavRibbon({
   walkMode, onToggleWalk, onFrameCamera, selectedGroupIds,
-  phase1, onRotateAxis, isRecomputing, isGenerating,
-}: Pick<BottomToolbarProps,
-  "walkMode"|"onToggleWalk"|"onFrameCamera"|"selectedGroupIds"|
-  "phase1"|"onRotateAxis"|"isRecomputing"|"isGenerating"
->) {
+}: Pick<BottomToolbarProps, "walkMode"|"onToggleWalk"|"onFrameCamera"|"selectedGroupIds">) {
   return (
     <>
       <button type="button" onClick={() => onFrameCamera(selectedGroupIds.size > 0 ? "frameSelection" : "frameAll")} className={`${RIB} ${RIB_OFF}`}>
         <Crosshair size={13} />
         {selectedGroupIds.size > 0 ? "Encuadrar selección" : "Encuadrar todo"}
-        <kbd className="kbd kbd-xs">Z</kbd>
+        <Tecla>Z</Tecla>
       </button>
       <button type="button" onClick={() => onFrameCamera("reset")} className={`${RIB} ${RIB_OFF}`}>
         <Maximize size={13} /> Vista general
@@ -247,14 +246,6 @@ function NavRibbon({
       <VDivider />
       <button type="button" onClick={onToggleWalk} className={`${RIB} ${walkMode ? RIB_ON : RIB_OFF}`}>
         <Footprints size={13} /> Caminar
-      </button>
-      <VDivider />
-      <button type="button" onClick={onRotateAxis} disabled={isRecomputing || isGenerating} className={`${RIB} ${RIB_OFF}`}>
-        {isRecomputing ? <span className="loading loading-spinner loading-xs" /> : <Rotate3D size={13} />}
-        Rotar eje
-        <span className="badge badge-xs badge-ghost font-mono">
-          {phase1.appliedAxis === "Y" ? "Y↑" : "Z↑"}
-        </span>
       </button>
     </>
   );
@@ -298,12 +289,14 @@ function ToolsRibbon({
   angleMeasureMode, onSetAngleMeasureMode,
   canMerge, onMerge, mergeTitle,
   canSplit, onSplit, splitTitle,
+  onRotateAxis, isRecomputing, isGenerating,
 }: Pick<BottomToolbarProps,
   "activeTool"|"onSelectTool"|"markLineMode"|"onMarkLineModeChange"|
   "measureShapeKind"|"onMeasureShapeChange"|"measureLabelScale"|"onMeasureScaleChange"|
   "measureCount"|"onClearMeasures"|"cutShapeKind"|"onCutShapeChange"|
   "cutCount"|"edgeSnap"|"onToggleEdgeSnap"|"angleMeasureMode"|"onSetAngleMeasureMode"|
-  "canMerge"|"onMerge"|"mergeTitle"|"canSplit"|"onSplit"|"splitTitle"
+  "canMerge"|"onMerge"|"mergeTitle"|"canSplit"|"onSplit"|"splitTitle"|
+  "onRotateAxis"|"isRecomputing"|"isGenerating"
 >) {
   const t = (tool: typeof activeTool) =>
     activeTool === tool
@@ -315,10 +308,10 @@ function ToolsRibbon({
     <>
       {/* Selection */}
       <button type="button" onClick={() => onSelectTool("cursor")} className={t("cursor")}>
-        <MousePointer2 size={13} /> Cursor <kbd className="kbd kbd-xs">V</kbd>
+        <MousePointer2 size={13} /> Cursor <Tecla>V</Tecla>
       </button>
       <button type="button" onClick={() => onSelectTool("box")} className={t("box")}>
-        <Lasso size={13} /> Selección área <kbd className="kbd kbd-xs">S</kbd>
+        <Lasso size={13} /> Selección área <Tecla>S</Tecla>
       </button>
       <VDivider />
       {/* Unir / Dividir (mismos atajos F / D) */}
@@ -329,7 +322,7 @@ function ToolsRibbon({
         title={mergeTitle ?? (canMerge ? "Unir paredes seleccionadas (F)" : "Elegí dos o más paredes del mismo plano que se toquen")}
         className={`${RIB} ${canMerge ? RIB_OFF : "opacity-40 cursor-help"}`}
       >
-        <Link2 size={13} /> Unir <kbd className="kbd kbd-xs">F</kbd>
+        <Link2 size={13} /> Unir <Tecla>F</Tecla>
       </button>
       <button
         type="button"
@@ -338,23 +331,36 @@ function ToolsRibbon({
         title={splitTitle ?? (canSplit ? "Dividir fusión (D)" : "Elegí una pieza que hayas formado con Unir")}
         className={`${RIB} ${canSplit ? RIB_OFF : "opacity-40 cursor-help"}`}
       >
-        <SquareSplitHorizontal size={13} /> Dividir <kbd className="kbd kbd-xs">D</kbd>
+        <SquareSplitHorizontal size={13} /> Dividir <Tecla>D</Tecla>
       </button>
       <VDivider />
       {/* Drawing */}
       <button type="button" onClick={() => onSelectTool("cut")} className={t("cut")}>
-        <Scissors size={13} /> Cortes <kbd className="kbd kbd-xs">C</kbd>
+        <Scissors size={13} /> Cortes <Tecla>C</Tecla>
       </button>
       <button type="button" onClick={() => onSelectTool("measure")} className={t("measure")}>
-        <Ruler size={13} /> Medir <kbd className="kbd kbd-xs">M</kbd>
+        <Ruler size={13} /> Medir <Tecla>M</Tecla>
       </button>
       <button type="button" onClick={() => onSelectTool("markLine")} className={t("markLine")}>
-        <PenLine size={13} /> Marcas rojas <kbd className="kbd kbd-xs">R</kbd>
+        <PenLine size={13} /> Marcas rojas <Tecla>R</Tecla>
       </button>
       <button type="button" onClick={() => onSelectTool("angle")} className={t("angle")}>
         <Tangent size={13} />
         {activeTool === "angle" && angleMeasureMode === "panels" ? "Transportador (2P)" : "Transportador"}
-        <kbd className="kbd kbd-xs">T</kbd>
+        <Tecla>T</Tecla>
+      </button>
+
+      <VDivider />
+      {/* D1: estaba en «Cámara» como «Rotar eje». No mueve la cámara: cambia cómo se lee el modelo. */}
+      <button
+        type="button"
+        onClick={onRotateAxis}
+        disabled={isRecomputing || isGenerating}
+        title="Cambia qué lado del modelo va para arriba y vuelve a leer las piezas"
+        className={`${RIB} ${RIB_OFF}`}
+      >
+        {isRecomputing ? <span className="loading loading-spinner loading-xs" /> : <Rotate3D size={13} />}
+        {TEXTO_GIRAR_EDIFICIO}
       </button>
 
       {/* ── Active tool sub-modes ── */}
@@ -634,7 +640,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
     measureLabelScale, onMeasureScaleChange, measureCount, onClearMeasures,
     cutShapeKind, onCutShapeChange, cutCount, edgeSnap, onToggleEdgeSnap,
     hiddenCount, onShowAllHidden,
-    phase1, onRotateAxis, isRecomputing, isGenerating,
+    onRotateAxis, isRecomputing, isGenerating,
     showCenterAxes, onToggleCenterAxes, isSolid, onToggleSolid,
     hideSidebar, onToggleSidebar, hideToolbar, onToggleToolbar,
     minAreaM2, onMinAreaChange, minAreaOptions, formatMinAreaOption,
@@ -646,6 +652,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
 
   const [openGroups, setOpenGroups] = useState<Set<GroupId>>(new Set());
   const [visible,    setVisible]    = useState<Record<GroupId, boolean>>(loadVisible);
+  const tactil = useEsTactil();
   const rootRef = useRef<HTMLDivElement>(null);
   const ribbonRef = useRef<HTMLDivElement>(null);
   const [masALaDerecha, setMasALaDerecha] = useState(false);
@@ -707,8 +714,6 @@ export default function BottomToolbar(props: BottomToolbarProps) {
         <NavRibbon
           walkMode={walkMode} onToggleWalk={onToggleWalk}
           onFrameCamera={onFrameCamera} selectedGroupIds={selectedGroupIds}
-          phase1={phase1} onRotateAxis={onRotateAxis}
-          isRecomputing={isRecomputing} isGenerating={isGenerating}
         />
       );
       case "visualizacion": return (
@@ -731,12 +736,25 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           angleMeasureMode={angleMeasureMode} onSetAngleMeasureMode={onSetAngleMeasureMode}
           canMerge={canMerge} onMerge={onMerge} mergeTitle={mergeTitle}
           canSplit={canSplit} onSplit={onSplit} splitTitle={splitTitle}
+          onRotateAxis={onRotateAxis} isRecomputing={isRecomputing} isGenerating={isGenerating}
         />
       );
     }
   };
 
   const toolsOpen = openGroups.has("tools");
+
+  /**
+   * H3: con el dedo, el menú abierto tapa el dibujo y el toque siguiente caía en él: al elegir
+   * algo se cierra. Las formas de la herramienta quedan en su cartel, a la derecha. «Capas» no,
+   * porque ahí se prenden y apagan varias; tampoco un selector ni un botón apagado.
+   */
+  const alElegir = (e: React.MouseEvent) => {
+    if (!tactil) return;
+    const boton = (e.target as HTMLElement).closest("button");
+    if (!boton || boton.getAttribute("aria-disabled") === "true" || boton.closest("[data-queda-abierto]")) return;
+    setOpenGroups(new Set());
+  };
 
   // Re-medir cuando cambia lo que hay en la fila o el ancho de la pantalla.
   useEffect(() => {
@@ -859,6 +877,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           ref={ribbonRef}
           data-tour="toolbar-ribbon"
           onScroll={medirDesliza}
+          onClick={alElegir}
           className="relative flex flex-wrap items-center gap-x-0.5 gap-y-1 px-2 py-1.5 rounded-2xl bg-base-100/95 backdrop-blur-xl border border-base-300/45 shadow-lg shadow-base-content/8 max-h-[45vh] overflow-y-auto"
         >
 
@@ -866,7 +885,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
             const content = renderRibbon(id);
             if (!content) return null;
             return (
-              <div key={id} className="contents">
+              <div key={id} className="contents" data-queda-abierto={id === "visibility" ? "" : undefined}>
                 {idx > 0 && <VDivider />}
                 {/* Section label */}
                 <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide self-center px-0.5 text-base-content/35">

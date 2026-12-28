@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import {
   NOMBRE_DE_PANTALLA,
+  anclaDelPaso,
   anclaVisible,
   computeTooltipPosition,
   unionRects,
@@ -50,8 +51,6 @@ export interface GuidedTourProps {
   onNext: () => void;
   onPrev?: () => void;
   onOmitir: () => void;
-  /** Saltar a la pantalla que sigue, con su nombre. */
-  saltar?: { a: string; ir: () => void } | null;
   /** La pantalla del paso todavía no está: qué está pasando. */
   espera?: string | null;
 }
@@ -64,7 +63,7 @@ export interface GuidedTourProps {
  * durante el recorrido para probar lo que cada paso explica. No se cierra por
  * interactuar: sólo con «Omitir» o al terminar.
  */
-export default function GuidedTour({ step, index, total, onNext, onPrev, onOmitir, saltar, espera }: GuidedTourProps) {
+export default function GuidedTour({ step, index, total, onNext, onPrev, onOmitir, espera }: GuidedTourProps) {
   /**
    * `anchor` es lo que lleva el aro (el elemento exacto del paso); `box` suma
    * los acompañantes y define qué queda iluminado. Separarlos evita que un
@@ -79,12 +78,9 @@ export default function GuidedTour({ step, index, total, onNext, onPrev, onOmiti
     let raf = 0;
     const companions = step.companions ?? [];
     const medir = () => {
-      const ver = (target: string) => {
-        const el = anclaVisible(target);
-        return el ? parteVisible(el) : null;
-      };
-      const anchor = espera ? null : ver(step.target);
-      const box = anchor ? unionRects([anchor, ...companions.map(ver).filter((r): r is Rect => r != null)]) : null;
+      const ver = (el: Element | null) => (el ? parteVisible(el) : null);
+      const anchor = espera ? null : ver(anclaDelPaso(step));
+      const box = anchor ? unionRects([anchor, ...companions.map((c) => ver(anclaVisible(c))).filter((r): r is Rect => r != null)]) : null;
       setSpot((prev) => (sameRect(prev.anchor, anchor) && sameRect(prev.box, box) ? prev : { anchor, box }));
       raf = requestAnimationFrame(medir);
     };
@@ -156,7 +152,7 @@ export default function GuidedTour({ step, index, total, onNext, onPrev, onOmiti
         ) : (
           <>
             <p className="flex justify-between gap-2 text-xs text-base-content/70">
-              <span>{step.pantalla && NOMBRE_DE_PANTALLA[step.pantalla]}</span>
+              <span>{NOMBRE_DE_PANTALLA[step.pantalla]}</span>
               <span className="tabular-nums">
                 {index + 1} de {total}
               </span>
@@ -171,33 +167,25 @@ export default function GuidedTour({ step, index, total, onNext, onPrev, onOmiti
           {ultimo && !espera ? (
             <span />
           ) : (
-            <button type="button" onClick={onOmitir} className="btn btn-ghost btn-sm -ml-2 px-2 font-normal">
+            <button type="button" onClick={onOmitir} className="btn btn-ghost btn-sm -ml-2 min-h-10 px-2 font-normal pointer-coarse:min-h-11">
               Omitir
             </button>
           )}
           {!espera && (
             <div className="flex shrink-0 items-center gap-1.5">
               {onPrev && (
-                <button type="button" onClick={onPrev} className="btn btn-ghost btn-sm btn-square" aria-label="Anterior" title="Anterior">
+                <button type="button" onClick={onPrev} className="btn btn-ghost btn-sm btn-square min-h-10 w-10 pointer-coarse:min-h-11 pointer-coarse:w-11" aria-label="Anterior" title="Anterior">
                   <ArrowLeft size={16} />
                 </button>
               )}
-              <button type="button" onClick={onNext} className="btn btn-primary btn-sm gap-1">
-                {ultimo ? "Terminar" : "Siguiente"}
+              {/* «Seguir» y no «Siguiente»: el paso a paso de la maqueta ya tiene un «Siguiente» al lado. */}
+              <button type="button" onClick={onNext} className="btn btn-primary btn-sm min-h-10 gap-1 pointer-coarse:min-h-11">
+                {ultimo ? "Terminar" : "Seguir"}
                 {!ultimo && <ArrowRight size={14} />}
               </button>
             </div>
           )}
         </div>
-        {saltar && !espera && (
-          <button
-            type="button"
-            onClick={saltar.ir}
-            className="mt-1 -ml-0.5 text-xs text-base-content/70 underline underline-offset-2 hover:text-base-content"
-          >
-            Saltar a {saltar.a}
-          </button>
-        )}
       </div>
     </div>,
     document.body,
