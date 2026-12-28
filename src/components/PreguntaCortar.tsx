@@ -21,6 +21,7 @@ export default function PreguntaCortar({
   onSacar,
   onRecuperar,
   onMarcadas,
+  onSeñalar,
 }: {
   pregunta: PreguntaVerificacion | null;
   /** Las que la persona ya sacó, para recuperarlas. */
@@ -33,6 +34,8 @@ export default function PreguntaCortar({
   onRecuperar: (grupos: number[]) => void;
   /** Qué piezas resaltar en el 3D. */
   onMarcadas: (piezas: string[]) => void;
+  /** La pieza sobre la que está el mouse o el foco: se marca sola en el 3D. */
+  onSeñalar?: (pieza: string | null) => void;
 }) {
   const todas = useMemo(() => pregunta?.grupos.flatMap((g) => g.piezas) ?? [], [pregunta]);
   const firma = todas.map((p) => p.grupo).join(",");
@@ -49,7 +52,11 @@ export default function PreguntaCortar({
     return () => onMarcadas([]);
   }, [resaltar, onMarcadas]);
 
+  // Si el cartel se va con el mouse encima, no queda una pieza señalada.
+  useEffect(() => () => onSeñalar?.(null), [onSeñalar, visible]);
+
   if (todas.length === 0 && sacadas.length === 0) return null;
+  const nombres = sacadas.map((p) => p.nombre).filter(Boolean);
 
   const alternar = (grupos: number[], marcar: boolean) =>
     setSinMarcar((prev) => {
@@ -63,7 +70,7 @@ export default function PreguntaCortar({
     <section
       aria-label="¿Las cortamos?"
       data-testid="pregunta-cortar"
-      className="assembly-no-print shrink-0 border-b border-base-300/30 bg-info/10 px-3 py-2 text-xs"
+      className="assembly-no-print mx-2 mt-2 shrink-0 rounded-lg border border-info/40 bg-info/10 px-3 py-2 text-xs"
     >
       {visible &&
         pregunta!.grupos.map((g) => {
@@ -87,6 +94,9 @@ export default function PreguntaCortar({
                 {g.piezas.map((p) => (
                   <li key={p.grupo}>
                     <label
+                      // Con el dedo no hay "pasar por encima": quedaría señalada para siempre.
+                      onPointerEnter={(e) => e.pointerType !== "touch" && onSeñalar?.(p.pieza)}
+                      onPointerLeave={() => onSeñalar?.(null)}
                       className={`flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 ${
                         sinMarcar.has(p.grupo) ? "border-base-300 opacity-60" : "border-info"
                       }`}
@@ -95,6 +105,8 @@ export default function PreguntaCortar({
                         type="checkbox"
                         className="checkbox checkbox-xs"
                         checked={!sinMarcar.has(p.grupo)}
+                        onKeyUp={() => onSeñalar?.(p.pieza)}
+                        onBlur={() => onSeñalar?.(null)}
                         onChange={(e) => alternar([p.grupo], e.target.checked)}
                       />
                       {p.pieza}
@@ -106,35 +118,47 @@ export default function PreguntaCortar({
           );
         })}
       {visible && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold">{pregunta!.texto}</span>
-          <button
-            type="button"
-            className="btn btn-xs btn-outline"
-            disabled={ocupado}
-            onClick={() => {
-              setAbierta(false);
-              onCortar();
-            }}
-          >
-            Cortarlas
-          </button>
-          <button
-            type="button"
-            className="btn btn-xs btn-outline"
-            disabled={ocupado || marcadas.length === 0}
-            onClick={() => {
-              setAbierta(false);
-              onSacar(marcadas.map((p) => p.grupo));
-            }}
-          >
-            {marcadas.length === todas.length ? "Sacarlas" : `Sacar ${marcadas.length}`}
-          </button>
-          <span className="text-base-content/60">Si no contestás, se cortan.</span>
+        <div className="space-y-2">
+          <p className="text-sm font-semibold">{pregunta!.texto}</p>
+          <div className="flex flex-wrap items-start gap-2">
+            <div className="min-w-[9rem] flex-1">
+              <button
+                type="button"
+                className="btn btn-sm btn-outline min-h-10 w-full"
+                aria-describedby="que-pasa-cortar"
+                disabled={ocupado}
+                onClick={() => {
+                  setAbierta(false);
+                  onCortar();
+                }}
+              >
+                Cortarlas
+              </button>
+              <p id="que-pasa-cortar" className="mt-1 leading-snug text-base-content/80">Salen como piezas.</p>
+            </div>
+            <div className="min-w-[9rem] flex-1">
+              <button
+                type="button"
+                className="btn btn-sm btn-outline min-h-10 w-full"
+                aria-describedby="que-pasa-sacar"
+                disabled={ocupado || marcadas.length === 0}
+                onClick={() => {
+                  setAbierta(false);
+                  onSacar(marcadas.map((p) => p.grupo));
+                }}
+              >
+                {marcadas.length === todas.length ? "Sacarlas" : `Sacar ${marcadas.length}`}
+              </button>
+              <p id="que-pasa-sacar" className="mt-1 leading-snug text-base-content/80">
+                No se cortan; las piezas vecinas se vuelven a calcular. Las podés recuperar.
+              </p>
+            </div>
+          </div>
+          <p className="text-base-content/70">Si no contestás, se cortan.</p>
         </div>
       )}
       {!visible && todas.length > 0 && (
-        <p className="text-base-content/70">
+        <p className="text-base-content/80">
           {todas.length === 1 ? "1 pieza en duda se corta." : `${todas.length} piezas en duda se cortan.`}{" "}
           <button type="button" className="link" onClick={() => setAbierta(true)}>
             Cambiar
@@ -142,12 +166,22 @@ export default function PreguntaCortar({
         </p>
       )}
       {sacadas.length > 0 && (
-        <p className={`text-base-content/70 ${visible ? "mt-2" : ""}`}>
-          {sacadas.length === 1 ? "Sacaste 1 pieza: no se corta." : `Sacaste ${sacadas.length} piezas: no se cortan.`}{" "}
-          <button type="button" className="link" disabled={ocupado} onClick={() => onRecuperar(sacadas.map((p) => p.grupo))}>
+        <div className={`flex flex-wrap items-center gap-2 ${visible ? "mt-2" : ""}`}>
+          <p className="min-w-0 flex-1 text-[13px] leading-snug">
+            <b className="font-semibold">
+              {sacadas.length === 1 ? "Sacaste 1 pieza: no se corta." : `Sacaste ${sacadas.length} piezas: no se cortan.`}
+            </b>
+            {nombres.length > 0 && <span className="block">{nombres.join(", ")}</span>}
+          </p>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline min-h-10"
+            disabled={ocupado}
+            onClick={() => onRecuperar(sacadas.map((p) => p.grupo))}
+          >
             {sacadas.length === 1 ? "Recuperarla" : "Recuperarlas"}
           </button>
-        </p>
+        </div>
       )}
     </section>
   );

@@ -3,7 +3,7 @@
 import { agruparAvisos } from "@/core/avisos-agrupados";
 import LugaresDelAviso from "@/components/LugaresDelAviso";
 import { PLACAS_MM, PLACA_POR_DEFECTO, parsePlaca, type PlacaMm, nombrePlaca } from "@/core/placa";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -35,12 +35,11 @@ import {
   claveEscalera,
   claveNoSeCorta,
   claveNudo,
+  clavePieza,
   claveProblema,
   formatoCm,
-  medidaProblema,
   problemasSinNudo,
   titularVerificacion,
-  tituloHueco,
   type AccionProblema,
   type EfectoAccion,
   type EfectosVerificacion,
@@ -66,13 +65,16 @@ import {
   hayCorrecciones,
   huecosSinRepetir,
   listaDeCorrecciones,
+  marcaDeAviso,
+  marcaDeAvisos,
   marcaDeLugares,
   nombreDePieza,
+  textoMenores,
   veredictoUnico,
   type MarcaGrupo,
   type NivelVeredicto,
 } from "@/core/revision-resumen";
-import { loImportante } from "@/core/lo-importante";
+import { avisoEnMaqueta, enLista, loImportante, tituloHuecoEnMaqueta, type DatosDeAlLado } from "@/core/lo-importante";
 
 /**
  * Veredicto de la verificación del backend.
@@ -237,6 +239,20 @@ export interface VerificacionPanelProps {
   onElegirPieza?: (etiqueta: string | null) => void;
   /** La pieza elegida, para marcarla en la lista. */
   piezaElegida?: string | null;
+  /** Lo que cambia la maqueta y no viene en el reporte (aberturas, nombres de lo que se sacó). */
+  alLado?: DatosDeAlLado;
+  /** «¿Las cortamos?»: va debajo de «Primero, esto». */
+  pregunta?: ReactNode;
+  /** Cuántas piezas tiene esa pregunta sin contestar: se avisa junto al veredicto. */
+  piezasEnDuda?: number;
+  /** Volver a cortar lo que la persona sacó. */
+  onRecuperar?: (grupos: number[]) => void;
+  /** Está llegando otro reporte por algo que no es un botón de acá. */
+  ocupado?: boolean;
+  /** B3: cuánto mide la pieza que se ofrece sacar, y si es un piso o un techo. */
+  datosDePieza?: (etiqueta: string) => { medida: string; pisoOTecho: boolean } | null;
+  /** C6: con `quieto`, el panel acaba de volver arriba y no baja a la ficha abierta. */
+  sinBajar?: RefObject<{ quieto: boolean }>;
 }
 
 const NIVEL_TEXTO: Record<NivelVeredicto, string> = {
@@ -251,6 +267,7 @@ const NIVEL_FONDO: Record<NivelVeredicto, string> = {
 };
 const MARCA_CLASE: Record<MarcaGrupo, string> = {
   impide: "bg-error/15 text-error",
+  corregir: "bg-warning/20 text-warning",
   falta: "bg-error/15 text-error",
   mirar: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
   info: "bg-base-300/40 text-base-content/55",
@@ -260,7 +277,7 @@ const MARCA_CLASE: Record<MarcaGrupo, string> = {
 function Marca({ marca }: { marca: MarcaGrupo }) {
   return (
     <span
-      className={`ml-1.5 inline-block rounded px-1 py-px align-middle text-[9px] font-semibold normal-case tracking-normal ${MARCA_CLASE[marca]}`}
+      className={`ml-1.5 inline-block rounded px-1 py-px align-middle text-[11px] font-semibold normal-case tracking-normal ${MARCA_CLASE[marca]}`}
     >
       {TEXTO_MARCA[marca]}
     </span>
@@ -327,9 +344,24 @@ const EFECTO_TEXTO: Record<EfectoAccion["resultado"], string> = {
  * `no_arma` de una pieza que sus ranuras parten. La pantalla tiene que decir
  * de dónde sale.
  */
-/** §7.10: el botón que corrige todo no es de ningún lugar de la lista. */
-const CLAVE_CORREGIR_TODAS = "corregir-todas";
-const CLAVE_CERRAR_HUECOS = "cerrar-huecos";
+/**
+ * B3: ¿esta acción saca una pieza entera? Los grupos que descarta, o `null`. No es un arreglo:
+ * el lugar deja de avisar porque la pieza no está.
+ */
+export function piezasQueSaca(a: AccionProblema): number[] | null {
+  const grupos = Object.entries(a.aplicar?.overrides ?? {})
+    .filter(([, c]) => c === "discard")
+    .map(([g]) => Number(g));
+  return grupos.length > 0 ? grupos : null;
+}
+
+/** "Sacar A2 de la maqueta (queda sin esa pieza)". */
+function etiquetaDeSacar(nombres: string[]): string {
+  return `Sacar ${enLista(nombres)} de la maqueta (queda sin ${nombres.length === 1 ? "esa pieza" : "esas piezas"})`;
+}
+
+/** El texto del servidor nombra el botón como se llamaba antes. */
+const conElBotonDeHoy = (texto: string) => texto.replace(/«No cortar ([^»]+)»/g, "«Sacar $1 de la maqueta»");
 
 /** Las acciones con su índice, las de borde (§7.4) primero. */
 export function ordenDeAcciones(acciones: AccionProblema[]): Array<[AccionProblema, number]> {
@@ -520,6 +552,13 @@ export default function VerificacionPanel({
   archivo = "",
   onElegirPieza,
   piezaElegida = null,
+  alLado,
+  pregunta = null,
+  piezasEnDuda = 0,
+  onRecuperar,
+  ocupado = false,
+  datosDePieza,
+  sinBajar,
 }: VerificacionPanelProps) {
   const aplicando = enCurso !== null;
   // Al abrir un lugar, su ficha (con los botones) se trae a la vista: abajo de
@@ -529,6 +568,7 @@ export default function VerificacionPanel({
     // Lo grande que falta tiene su botón arriba, en "Primero, esto": bajar la lista lo escondía.
     if (!seleccion || verificacion?.loQueFalta.some((x) => claveFaltante(x.faltantes[0]) === seleccion)) return;
     const t = setTimeout(() => {
+      if (sinBajar?.current?.quieto) return;
       const el = raiz.current?.querySelector<HTMLElement>("[data-ficha-abierta]");
       el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
     }, 60);
@@ -547,8 +587,6 @@ export default function VerificacionPanel({
   const [verTerminaciones, setVerTerminaciones] = useState(false);
   /** Los grupos que la persona abrió o cerró; los demás siguen la regla de `AVISOS_A_LA_VISTA`. */
   const [grupos, setGrupos] = useState<Record<string, boolean>>({});
-  /** Escaleras que no se cortan: con más de una, un renglón. */
-  const [verSinCortar, setVerSinCortar] = useState(false);
   useEffect(() => {
     if (seleccion?.startsWith("t:")) setVerTerminaciones(true);
   }, [seleccion]);
@@ -590,7 +628,7 @@ export default function VerificacionPanel({
   /** El id de la única acción con efecto "mejora" entre las de un lugar, si es una sola. */
   const unicaQueMejora = (acciones: AccionProblema[]): string | null => {
     const mejoran = acciones.filter(
-      (a) => a.id && efectos?.efectos.get(a.id)?.resultado === "mejora",
+      (a) => a.id && !piezasQueSaca(a) && efectos?.efectos.get(a.id)?.resultado === "mejora",
     );
     return mejoran.length === 1 ? (mejoran[0].id ?? null) : null;
   };
@@ -602,10 +640,14 @@ export default function VerificacionPanel({
     piezas: string[],
     avisoId: number | null = null,
     tipo = "",
-  ) => (
+  ) => {
+    const orden = ordenDeAcciones(acciones);
+    const sacan = orden.filter(([a]) => piezasQueSaca(a));
+    return (
+    <>
     <div className="flex flex-wrap items-start gap-1.5">
       {/* §6.14: las correcciones de borde primero (el índice sigue siendo el original). */}
-      {ordenDeAcciones(acciones).map(([a, i]) => {
+      {orden.filter(([a]) => !piezasQueSaca(a)).map(([a, i]) => {
         const tocado = enCurso?.clave === clave && enCurso.indice === i;
         if (a.aplicar) {
           const efecto = a.id ? efectos?.efectos.get(a.id) : undefined;
@@ -727,7 +769,50 @@ export default function VerificacionPanel({
         return null;
       })}
     </div>
-  );
+    {sacan.length > 0 && (
+      <div data-testid="sacar-pieza" className="space-y-2 border-t border-base-content/20 pt-2">
+        <p className="text-xs leading-snug text-base-content/80">Esto no lo arregla: saca la pieza entera.</p>
+        {sacan.map(([a, i]) => accionDeSacar(a, i, clave))}
+      </div>
+    )}
+    </>
+    );
+  };
+
+  /** B3: sin verde y con lo que hace dicho entero; un piso o un techo, en rojo. */
+  const accionDeSacar = (a: AccionProblema, i: number, clave: string) => {
+    const nombres = (piezasQueSaca(a) ?? []).map(
+      (g) => [...verificacion.piezas].find(([, p]) => p.grupo === g)?.[0] ?? null,
+    );
+    // Sin saber cómo se llama la pieza queda el texto del servidor, que la nombra.
+    const conNombre = nombres.every((n): n is string => n !== null);
+    const etiqueta = conNombre ? etiquetaDeSacar(nombres as string[]) : a.etiqueta;
+    const datos = conNombre ? (nombres as string[]).map((n) => ({ n, d: datosDePieza?.(n) ?? null })) : [];
+    const grande =
+      datos.some(({ n, d }) => d?.pisoOTecho || verificacion.piezas.get(n)?.categoria === "floor");
+    const medida = datos.length === 1 ? datos[0].d?.medida : null;
+    const efecto = a.id ? efectos?.efectos.get(a.id) : undefined;
+    return (
+      <div key={i} className={grande ? "rounded-md border-2 border-error bg-error/10 p-2" : ""}>
+        <button
+          type="button"
+          disabled={aplicando || !onAplicar}
+          onClick={() => onAplicar?.({ ...a, etiqueta }, clave, i)}
+          className={`btn btn-sm btn-outline h-auto min-h-10 max-w-full whitespace-normal py-1.5 text-left leading-tight ${grande ? "btn-error" : ""}`}
+        >
+          {enCurso?.clave === clave && enCurso.indice === i ? marcaEnCurso : etiqueta}
+        </button>
+        {(grande || medida) && (
+          <p className={`mt-1 text-xs leading-snug ${grande ? "font-semibold text-error" : "text-base-content/80"}`}>
+            {grande
+              ? `Ojo: es un piso o un techo${medida ? `, de ${medida} en la maqueta` : ""}.`
+              : `Mide ${medida} en la maqueta.`}
+          </p>
+        )}
+        {efecto?.resultado === "empeora" && <p className="mt-0.5 text-xs leading-snug text-error">{efecto.texto}</p>}
+      </div>
+    );
+  };
 
   const fila = (
     clave: string,
@@ -744,7 +829,9 @@ export default function VerificacionPanel({
     tipo: string,
     ficha: React.ReactNode,
   ) => {
-    const medida = item.medida !== undefined ? item.medida : medidaProblema(item);
+    // C5: la de la maqueta es la que decide; la del edificio, al lado y más suave.
+    const deMaqueta = item.medida !== undefined ? item.medida : `${item.peorMm.toLocaleString("es-AR", { maximumFractionDigits: 1 })} mm`;
+    const deEdificio = item.medida === undefined && item.peorCmEdificio > 0 ? ` · ${formatoCm(item.peorCmEdificio)} cm de edificio` : "";
     // `s:3:1` (una columna de la lista) deja abierta la fila `s:3`.
     const activo = clave === seleccion || (seleccion?.startsWith(`${clave}:`) ?? false);
     return (
@@ -766,12 +853,13 @@ export default function VerificacionPanel({
               }`}
             />
             <span className="flex-1 text-xs leading-snug text-base-content/90">{comaDecimal(item.titulo)}</span>
-            {medida && (
+            {deMaqueta && (
               <span
-                className="text-[10px] tabular-nums text-base-content/45 shrink-0"
+                className="shrink-0 text-xs tabular-nums text-base-content/90"
                 title={item.medida !== undefined ? undefined : "Milímetros de plancha · centímetros de edificio"}
               >
-                {medida}
+                {deMaqueta}
+                {deEdificio && <span className="text-base-content/65">{deEdificio}</span>}
               </span>
             )}
           </div>
@@ -863,10 +951,10 @@ export default function VerificacionPanel({
     <>
       {vinculoAviso(p.avisoDelModelo)}
       {(p.quienTexto || p.detalle) && (
-        <p className="text-[11px] leading-snug text-base-content/75">{comaDecimal(p.quienTexto ?? p.detalle)}</p>
+        <p className="text-[11px] leading-snug text-base-content/75">{conElBotonDeHoy(comaDecimal(p.quienTexto ?? p.detalle))}</p>
       )}
       {p.detalle && p.quienTexto && (
-        <p className="text-[11px] leading-snug text-base-content/45">{p.detalle}</p>
+        <p className="text-[11px] leading-snug text-base-content/65">{conElBotonDeHoy(p.detalle)}</p>
       )}
       {editadasAMano(p.piezas)}
       {nombresDePiezas(p.piezas)}
@@ -936,7 +1024,9 @@ export default function VerificacionPanel({
 
   // A3: UNA frase arriba, que sale del veredicto del backend y no se contradice
   // con lo que se lista abajo (con `soloNoArma` se lista sólo lo que no arma).
-  const unico = veredictoUnico(verificacion);
+  const unico = veredictoUnico(verificacion, alLado);
+  const filas = soloNoArma ? [] : loImportante(verificacion, alLado);
+  const conFila = (...tipos: string[]) => filas.some((f) => tipos.includes(f.tipo));
   const nivel: NivelVeredicto = soloNoArma && unico.nivel !== "no_arma" ? "arma" : unico.nivel;
   const huecosVisibles = huecosSinRepetir(verificacion);
   const huecosRepetidos = verificacion.huecos.length - huecosVisibles.length;
@@ -946,27 +1036,15 @@ export default function VerificacionPanel({
     r.unionesNoArma > 0
       ? `${r.unionesNoArma === 1 ? "1 unión no arma" : `${r.unionesNoArma} uniones no arman`} y ${r.unionesOk + r.unionesRevisar} encajan (de ${r.uniones} medidas)`
       : r.unionesRevisar > 0
-        ? `${r.unionesOk} de ${r.uniones} uniones encajan justo; ${r.unionesRevisar} ${r.unionesRevisar === 1 ? "queda" : "quedan"} con poco juego`
+        ? `${r.unionesOk} de ${r.uniones} uniones encajan justo; ${r.unionesRevisar === 1 ? "la otra queda" : "las demás quedan"} con poco juego`
         : `las ${r.uniones} uniones medidas encajan`;
-  const comparado: string[] = [];
-  if (verificacion.faltantes.length > 0)
-    comparado.push(
-      verificacion.faltantes.length === 1
-        ? "falta 1 parte del modelo"
-        : `faltan ${verificacion.faltantes.length} partes del modelo`,
-    );
-  if (verificacion.inventado.length > 0)
-    comparado.push(
-      verificacion.inventado.length === 1
-        ? "1 pieza tiene material que el modelo no tiene"
-        : `${verificacion.inventado.length} piezas tienen material que el modelo no tiene`,
-    );
   const plegar = !soloNoArma && unico.paraMirar + unico.impiden + (unico.falta ? 1 : 0) > AVISOS_A_LA_VISTA;
   /** ¿Se ve la lista de este grupo? Con lo elegido adentro, siempre. */
   const abierto = (k: string, adentro: boolean) => adentro || (grupos[k] ?? !plegar);
   const cambiar = (k: string) => setGrupos((g) => ({ ...g, [k]: !(g[k] ?? !plegar) }));
   const elegido = (claves: string[]) => claves.some((c) => seleccion === c || seleccion?.startsWith(`${c}:`));
-  const escalerasSinCortar = verificacion.noSeCortan.filter((x) => x.tipo === "escalera");
+  /** Lo que falta o sobra respecto del modelo ya está en «Primero, esto»: acá sería otra cuenta de lo mismo. */
+  const difiereDelModelo = conFila("piso", "pared", "parte", "pedazo", "inventado");
   const sinComparar = sinMedirPartes.has("faltantes") || sinMedirPartes.has("inventado");
 
   return (
@@ -980,18 +1058,27 @@ export default function VerificacionPanel({
           <XCircle className="w-4 h-4 text-error shrink-0 mt-0.5" />
         )}
         <div className="min-w-0 flex-1">
-          <p className={`text-sm font-semibold leading-snug ${NIVEL_TEXTO[nivel]}`} data-veredicto={nivel}>
+          <p className={`text-base font-semibold leading-snug ${NIVEL_TEXTO[nivel]}`} data-veredicto={nivel}>
             {unico.frase}
           </p>
-          {unico.nivel === "no_arma" && unico.paraMirar > 0 && !soloNoArma && (
-            <p className="text-[11px] text-base-content/70">
-              Además hay {unico.paraMirar === 1 ? "1 cosa" : `${unico.paraMirar} cosas`} para mirar, que no
-              impiden armar.
-            </p>
+          {/* Cuando no hay renglones, la frase misma cuenta los menores. */}
+          {unico.nivel !== "arma" && unico.menores > 0 && (filas.length > 0 || unico.nivel === "no_arma") && !soloNoArma && (
+            <p className="text-xs text-base-content/75">Además hay {textoMenores(unico.menores)}, más abajo.</p>
           )}
-          {unico.nivel === "mirar" && unico.falta && unico.paraMirar > 0 && !soloNoArma && (
-            <p className="text-[11px] text-base-content/70">
-              Además hay {unico.paraMirar === 1 ? "1 cosa" : `${unico.paraMirar} cosas`} para mirar.
+          {piezasEnDuda > 0 && !soloNoArma && (
+            <p className="text-xs text-base-content/85">
+              Hay una pregunta para contestar:{" "}
+              <button
+                type="button"
+                className="link font-semibold"
+                onClick={() =>
+                  raiz.current
+                    ?.querySelector<HTMLElement>('[data-testid="pregunta-cortar"]')
+                    ?.scrollIntoView?.({ block: "center", behavior: "smooth" })
+                }
+              >
+                ¿Las cortamos? ({piezasEnDuda === 1 ? "1 pieza" : `${piezasEnDuda} piezas`})
+              </button>
             </p>
           )}
           {aplicando && (
@@ -1005,47 +1092,31 @@ export default function VerificacionPanel({
             <p className="text-[11px] text-base-content/70">{explicacionVeredicto(verificacion)}</p>
           )}
           {!soloNoArma && (
-            <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-base-content/75">
+            <ul className="mt-1 space-y-0.5 text-xs leading-snug text-base-content/75">
               <li>
                 <b className="font-semibold">Encuentros entre piezas:</b> {encuentros}.
               </li>
-              <li>
-                <b className="font-semibold">Comparado con tu modelo:</b>{" "}
-                {sinComparar
-                  ? "no lo pudimos comparar entero (mirá el aviso amarillo)."
-                  : comparado.length > 0
-                    ? `${comparado.join("; ")}.`
+              {(sinComparar || !difiereDelModelo) && (
+                <li>
+                  <b className="font-semibold">Comparado con tu modelo:</b>{" "}
+                  {sinComparar
+                    ? "no lo pudimos comparar entero."
                     : verificacion.noSeCortan.length > 0
-                      ? "las piezas reproducen el modelo, salvo lo que no se corta (la lista está más abajo)."
+                      ? "las piezas reproducen el modelo, salvo lo que no se corta."
                       : "las piezas reproducen todo el modelo."}
-              </li>
-              {/* Una escalera que no sale se dice arriba: plegada en la lista, nadie se entera. Varias, en un renglón. */}
-              {escalerasSinCortar.length > 1 && (
-                <li className="text-warning">
-                  {escalerasSinCortar.length} escaleras no se cortan: en la maqueta se hacen aparte.{" "}
-                  <button type="button" className="link" aria-expanded={verSinCortar} onClick={() => setVerSinCortar((x) => !x)}>
-                    {verSinCortar ? "Ocultar" : "Ver cuáles"}
-                  </button>
                 </li>
               )}
-              {(escalerasSinCortar.length === 1 || verSinCortar) &&
-                escalerasSinCortar.map((x) => (
-                  <li key={x.id} data-escalera-sin-cortar className="text-warning">
-                    {x.texto}
-                  </li>
-                ))}
             </ul>
           )}
-          {avisoEscala && <p className="mt-0.5 text-[11px] text-info">{avisoEscala}</p>}
-        </div>
+          {avisoEscala && <p className="mt-0.5 text-xs text-info">{avisoEscala}</p>}
         {!soloNoArma && (
-          <div className="flex flex-col items-end gap-1 shrink-0">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
             {/* B8: la escala de la maqueta, visible y cambiable desde la revisión. */}
-            <label className="flex items-center gap-1 text-[10px] text-base-content/65">
+            <label className="flex items-center gap-1 text-xs text-base-content/75">
               Escala
               {onCambiarEscala ? (
                 <select
-                  className="select select-bordered select-xs h-6 min-h-6 max-sm:h-10 max-sm:min-h-10 max-sm:text-sm bg-base-100 text-[11px]"
+                  className="select select-bordered select-sm h-10 min-h-10 max-sm:text-sm bg-base-100 text-xs"
                   aria-label="Escala de la maqueta"
                   value={verificacion.escala}
                   disabled={aplicando}
@@ -1064,10 +1135,10 @@ export default function VerificacionPanel({
               )}
             </label>
             {onCambiarPlaca && (
-              <label className="flex items-center gap-1 text-[10px] text-base-content/65">
+              <label className="flex items-center gap-1 text-xs text-base-content/75">
                 Placa
                 <select
-                  className="select select-bordered select-xs h-6 min-h-6 max-sm:h-10 max-sm:min-h-10 max-sm:text-sm bg-base-100 text-[11px]"
+                  className="select select-bordered select-sm h-10 min-h-10 max-sm:text-sm bg-base-100 text-xs"
                   aria-label="Espesor de la placa"
                   value={verificacion.espesorPlacaMm || PLACA_POR_DEFECTO}
                   disabled={aplicando}
@@ -1087,7 +1158,7 @@ export default function VerificacionPanel({
             {hayCorrecciones(verificacion) && (
               <button
                 type="button"
-                className="btn btn-ghost btn-xs h-6 min-h-6 gap-1 text-[10px] font-medium text-base-content/75"
+                className="btn btn-outline btn-sm min-h-10 gap-1.5 text-xs font-medium"
                 title="Un archivo de texto con lo que hay que corregir en el programa de 3D: objeto, problema, medida y lugar"
                 onClick={() =>
                   descargarTexto(
@@ -1096,64 +1167,34 @@ export default function VerificacionPanel({
                   )
                 }
               >
-                <Download className="w-3 h-3" />
+                <Download className="w-3.5 h-3.5" />
                 Descargar lista de correcciones
               </button>
             )}
           </div>
         )}
+        </div>
       </div>
 
-      {!soloNoArma && (
-        <LoImportante
-          filas={loImportante(verificacion)}
-          seleccion={seleccion}
-          onSeleccionar={onSeleccionar}
-          onAplicar={onAplicar}
-          enCurso={enCurso}
-        />
-      )}
+      <LoImportante
+        filas={filas}
+        // "Podés cortar" y "primero, esto" se contradicen: con todo bien es para tener en cuenta.
+        titulo={nivel === "arma" ? "Para tener en cuenta" : undefined}
+        seleccion={seleccion ?? (piezaElegida ? clavePieza(piezaElegida) : null)}
+        onSeleccionar={onSeleccionar}
+        onAplicar={onAplicar}
+        onRecuperar={onRecuperar}
+        enCurso={enCurso}
+        ocupado={ocupado}
+        soloHuecos={soloRendijas(verificacion)}
+      />
 
-      {/* Lo que arregla todo junto va pegado al veredicto: con una lista larga, abajo no se ve. */}
-      {onAplicar &&
-        (
-          [
-            [CLAVE_CORREGIR_TODAS, verificacion.corregirTodas],
-            [CLAVE_CERRAR_HUECOS, verificacion.cerrarHuecos],
-          ] as const
-        ).map(
-          ([clave, varias]) =>
-            varias && (
-              <section
-                key={clave}
-                className="mx-2 mt-2 rounded-lg border border-primary/40 bg-primary/5 p-2.5 space-y-1.5"
-              >
-                <button
-                  type="button"
-                  disabled={aplicando}
-                  onClick={() => onAplicar(varias.accion, clave, 0)}
-                  className={`btn btn-sm w-full h-auto min-h-8 py-1.5 whitespace-normal leading-tight ${
-                    // Los huecos pueden ser a propósito: no compite con lo que hay que corregir,
-                    // salvo que sea lo único que queda.
-                    clave === CLAVE_CERRAR_HUECOS && !soloRendijas(verificacion) ? "btn-outline" : "btn-primary"
-                  }`}
-                >
-                  {enCurso?.clave === clave ? marcaEnCurso : varias.accion.etiqueta}
-                </button>
-                {varias.texto && <p className="text-[11px] leading-snug text-base-content/65">{varias.texto}</p>}
-                {varias.accion.aviso && (
-                  <p className="text-[11px] leading-snug text-amber-600 dark:text-amber-400">
-                    {varias.accion.aviso}
-                  </p>
-                )}
-              </section>
-            ),
-        )}
       {arregloIA}
+      {pregunta}
 
       <div data-tour="armado-avisos" className={`${scrollPropio ? "max-h-[55vh] overflow-y-auto custom-scrollbar" : ""} pb-2`}>
-        {verificacion.sinMedir.length > 0 && (
-          // §2.11: arriba de todo y en amarillo. El veredicto ya no es "listo".
+        {soloNoArma && verificacion.sinMedir.length > 0 && (
+          // §2.11: en la pantalla entera es un renglón de «Primero, esto».
           <section className="px-2 pt-1" aria-label="No se pudo revisar">
             <ul className="space-y-1">
               {verificacion.sinMedir.map((x, i) => (
@@ -1176,7 +1217,7 @@ export default function VerificacionPanel({
               abierto={abierto(`m${dudosos}`, elegido(lista.map((a) => claveAvisoModelo(a.id))))}
               onCambiar={() => cambiar(`m${dudosos}`)}
               cuantos={cuenta("avisos_del_modelo", agruparAvisos(lista).length)}
-              marca={lista.some(avisoImpide) ? "impide" : "mirar"}
+              marca={marcaDeAvisos(lista)}
             >
               {dudosos ? "Para mirar en tu modelo" : "El modelo 3D trae estos errores"}
             </TituloDeGrupo>
@@ -1197,6 +1238,8 @@ export default function VerificacionPanel({
                 const elegidoDelGrupo = g.avisos.find((x) => x.id === sel?.id);
                 const activo = elegidoDelGrupo !== undefined;
                 const a = elegidoDelGrupo ?? g.peor;
+                const enMaqueta = avisoEnMaqueta(g, verificacion.escala);
+                const marca = marcaDeAviso(a);
                 return (
                   <li key={`m:${g.peor.id}`}>
                     <button
@@ -1216,19 +1259,15 @@ export default function VerificacionPanel({
                         />
                         <span className="flex-1 text-xs leading-snug text-base-content/90">
                           {comaDecimal(g.titulo)}
+                          {/* C5: el título llega en cm del edificio; lo que decide es cuánto es en la maqueta. */}
+                          {enMaqueta && <span className="block">{enMaqueta}</span>}
                         </span>
                         {/* El rótulo sale del `estado` (el que decide el veredicto): así no
                             dice "impide" en una maqueta que el encabezado da por armable. */}
                         <span
-                          className={`shrink-0 rounded px-1 text-[9px] font-semibold uppercase ${
-                            avisoImpide(a)
-                              ? "bg-error/15 text-error"
-                              : a.gravedad === "impide"
-                                ? "bg-warning/20 text-warning"
-                                : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                          }`}
+                          className={`shrink-0 rounded px-1 text-[11px] font-semibold ${MARCA_CLASE[marca]}`}
                         >
-                          {avisoImpide(a) ? "Impide armar" : a.gravedad === "impide" ? "Corregilo antes de cortar" : "Para mirar"}
+                          {marca === "mirar" ? "Para mirar" : TEXTO_MARCA[marca]}
                         </span>
                       </div>
                     </button>
@@ -1367,7 +1406,7 @@ export default function VerificacionPanel({
                   abierto={abierto("f", elegido(verificacion.faltantes.map((f) => claveFaltante(f.id))))}
                   onCambiar={() => cambiar("f")}
                   cuantos={cuenta("faltantes", verificacion.faltantes.length)}
-                  marca={unico.falta ? "falta" : "mirar"}
+                  marca="falta"
                 >
                   Partes del modelo que no quedaron en ninguna pieza
                 </TituloDeGrupo>
@@ -1447,7 +1486,7 @@ export default function VerificacionPanel({
               <section className="px-2 pt-2">
                 <button
                   type="button"
-                  aria-expanded={verHuecos || seleccion?.startsWith("h:")}
+                  aria-expanded={verHuecos || (seleccion?.startsWith("h:") ?? false)}
                   onClick={() => setVerHuecos((v) => !v)}
                   className="w-full flex flex-wrap items-center gap-1 px-1 pt-1 pb-0.5 text-left text-[10px] font-semibold uppercase tracking-wider text-base-content/65"
                 >
@@ -1473,7 +1512,8 @@ export default function VerificacionPanel({
                         fila(
                           claveHueco(h.id),
                           {
-                            titulo: tituloHueco(h),
+                            titulo: tituloHuecoEnMaqueta(h),
+                            medida: null,
                             estado: null,
                             peorMm: h.medidaMm,
                             peorCmEdificio: h.medidaCmEdificio,
@@ -1537,7 +1577,7 @@ export default function VerificacionPanel({
                 open={verTerminaciones}
                 onToggle={(e) => setVerTerminaciones((e.currentTarget as HTMLDetailsElement).open)}
               >
-                <summary className="flex items-center gap-1 cursor-pointer list-none text-[11px] text-base-content/55">
+                <summary className="flex items-center gap-1 cursor-pointer list-none text-xs text-base-content/70">
                   <ChevronRight className="w-3 h-3 transition-transform group-open:rotate-90" />
                   Avisos de terminación: no impiden armar ({verificacion.terminaciones.length})
                 </summary>
@@ -1578,7 +1618,7 @@ export default function VerificacionPanel({
               <section className="px-2 pt-2">
                 <button
                   type="button"
-                  aria-expanded={verEscaleras || seleccion?.startsWith("e:")}
+                  aria-expanded={verEscaleras || (seleccion?.startsWith("e:") ?? false)}
                   onClick={() => setVerEscaleras((v) => !v)}
                   className="w-full flex flex-wrap items-center gap-1 px-1 pt-1 pb-0.5 text-left text-[10px] font-semibold uppercase tracking-wider text-base-content/65"
                 >
@@ -1627,7 +1667,7 @@ export default function VerificacionPanel({
               <section className="px-2 pt-2">
                 <button
                   type="button"
-                  aria-expanded={verNoSeCortan || seleccion?.startsWith("s:")}
+                  aria-expanded={verNoSeCortan || (seleccion?.startsWith("s:") ?? false)}
                   onClick={() => setVerNoSeCortan((v) => !v)}
                   className="w-full flex flex-wrap items-center gap-1 px-1 pt-1 pb-0.5 text-left text-[10px] font-semibold uppercase tracking-wider text-base-content/65"
                 >

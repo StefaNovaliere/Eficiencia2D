@@ -21,8 +21,8 @@ describe("panel de verificación: lo que no es una unión", () => {
     render(<VerificacionPanel verificacion={v} onSeleccionar={onSeleccionar} />);
 
     // A3 / E1: una frase arriba y, aparte, qué se comparó con el modelo.
-    expect(screen.getByText(/^Arma, pero hay \d+ cosas para mirar antes de cortar$/)).toBeTruthy();
-    expect(screen.getByText(/faltan 8 partes del modelo/)).toBeTruthy();
+    expect(screen.getByText("Arma. Antes de cortar, mirá esto:")).toBeTruthy();
+    expect(screen.getByText(/^Faltan 8 partes del modelo, unos \d+ m²$/)).toBeTruthy();
     expect(screen.queryByText(/no tiene ninguna unión con otra pieza/)).toBeNull();
     abrirGrupos();
     expect(screen.getAllByText(/no tiene ninguna unión con otra pieza/)).toHaveLength(3);

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import VerificacionPanel from "@/components/VerificacionPanel";
-import { loImportante, MAX_IMPORTANTES } from "@/core/lo-importante";
+import { loImportante } from "@/core/lo-importante";
 import { pendientesParaGenerar } from "@/core/planchas-corte";
 import { listaDeCorrecciones, paraRevisarEnTexto, veredictoUnico } from "@/core/revision-resumen";
 import { claveFaltante, focoDe, parseVerificacion } from "@/core/verificacion";
@@ -64,11 +64,11 @@ describe("falta un piso", () => {
 
 describe("los pocos que importan primero, el resto plegado", () => {
   it.each([["Prueba app", pruebaApp], ["separaciones", separaciones], ["sin piso", sinPiso], ["dos plantas", dosPlantas]])(
-    "%s: hasta cinco, cada uno con qué hacer y un lugar que existe",
+    "%s: un renglón por tema, cada uno con qué hacer y un lugar que existe",
     (_n, x) => {
       const v = leer(x);
       const filas = loImportante(v);
-      expect(filas.length).toBeLessThanOrEqual(MAX_IMPORTANTES);
+      expect(new Set(filas.map((f) => f.tipo)).size).toBe(filas.length);
       for (const f of filas) {
         expect(f.titulo && f.queHacer).toBeTruthy();
         expect(f.lugares.length).toBeGreaterThan(0);
