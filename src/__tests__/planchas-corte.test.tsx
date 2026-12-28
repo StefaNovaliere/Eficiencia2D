@@ -27,7 +27,7 @@ import {
   layoutPlanchas,
   resultadoDeCambio,
 } from "@/core/plancha-edicion";
-import type { ErrorEnPlancha } from "@/core/verificacion";
+import { parseVerificacion, type ErrorEnPlancha } from "@/core/verificacion";
 
 class NoopResizeObserver {
   observe() {}
@@ -191,11 +191,21 @@ describe("A2: piezas que no entran en la plancha", () => {
 
 describe("A9: un solo aviso final", () => {
   const afuera = [{ id: "B1", categoria: "floor" as const, widthM: 1, heightM: 1 }];
-  const noArma = {
+  const reporte = (extra: object = {}) =>
+    parseVerificacion({
+      version: 2, escala: 50, espesor_placa_mm: 3, veredicto: "listo", resumen: {}, piezas: {}, nudos: [], problemas: [],
+      uniones: [], terminaciones: [], huecos: [], inventado: [], faltantes: [], avisos_del_modelo: [], ...extra,
+    })!;
+  const lugar = (id: number) => ({
+    id, estado: "no_arma", tipos: ["luz"], titulo: `A${id} · B${id}: no llegan a tocarse (1.3 mm)`, piezas: [`A${id}`, `B${id}`],
+    grupos: [id, id + 10], uniones: [], problemas: [], acciones: [],
+  });
+  const noArma = reporte({
     veredicto: "no_arma",
-    resumen: { unionesNoArma: 2, unionesRevisar: 0 },
-    avisosDelModelo: [{ id: 0, objetos: [], lugares: [] }],
-  } as never;
+    resumen: { uniones_no_arma: 2 },
+    nudos: [lugar(1), lugar(2)],
+    avisos_del_modelo: [{ id: 0, tipo: "superpuestos", estado: "revisar", titulo: "Se pisan", objetos: [], lugares: [] }],
+  });
 
   it("nombra lo pendiente con su enlace; sin pago no habla de pago", () => {
     const onAbrir = vi.fn();
@@ -205,18 +215,18 @@ describe("A9: un solo aviso final", () => {
         pendientes={pendientesParaGenerar(noArma, afuera)}
         resumen="Láser"
         pago={false}
-        onVolver={vi.fn()}
-        onVerPiezasAfuera={vi.fn()}
-        onAbrirInstructivo={onAbrir}
+        onCerrar={vi.fn()}
+        onRevisar={onAbrir}
         onSeguir={onSeguir}
       />,
     );
     const texto = screen.getByRole("dialog").textContent ?? "";
-    expect(texto).toContain("2 uniones no encajan");
-    expect(texto).toContain("1 cosa para mirar");
+    expect(texto).toContain("Todavía no arma: 2 uniones para resolver");
+    expect(texto).toContain("A1 · B1: no llegan a tocarse (1,3 mm)");
+    expect(texto).toContain("A2 · B2: no llegan a tocarse (1,3 mm)");
     expect(texto).toContain("no va a salir en los archivos");
     expect(texto.toLowerCase()).not.toMatch(/pag(o|ar)/);
-    fireEvent.click(screen.getAllByRole("button", { name: "Ver en el instructivo" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver en la revisión" })[0]);
     expect(onAbrir).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Generar igual" }));
     expect(onSeguir).toHaveBeenCalled();
@@ -225,11 +235,11 @@ describe("A9: un solo aviso final", () => {
   it("si lo pendiente no es una unión, no dice \"0 uniones\"", () => {
     render(
       <AvisoFinal
-        pendientes={pendientesParaGenerar({ veredicto: "revisar", resumen: { unionesNoArma: 0, unionesRevisar: 0 }, avisosDelModelo: [] } as never, [])}
+        pendientes={pendientesParaGenerar(reporte({ veredicto: "revisar" }), [])}
         resumen="Láser"
         pago={false}
-        onVolver={vi.fn()}
-        onVerPiezasAfuera={vi.fn()}
+        onCerrar={vi.fn()}
+        onRevisar={vi.fn()}
         onSeguir={vi.fn()}
       />,
     );
@@ -241,11 +251,11 @@ describe("A9: un solo aviso final", () => {
   it("con pago, el precio se ve antes del botón", () => {
     render(
       <AvisoFinal
-        pendientes={pendientesParaGenerar({ veredicto: "listo", resumen: { unionesNoArma: 0, unionesRevisar: 0 }, avisosDelModelo: [] } as never, [])}
+        pendientes={pendientesParaGenerar(reporte(), [])}
         resumen="Láser"
         pago
-        onVolver={vi.fn()}
-        onVerPiezasAfuera={vi.fn()}
+        onCerrar={vi.fn()}
+        onRevisar={vi.fn()}
         onSeguir={vi.fn()}
       />,
     );

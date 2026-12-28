@@ -409,16 +409,18 @@ describe("pantalla: la lista de cambios y la ficha única", () => {
     expect(texto).not.toContain("@");
   });
 
-  it("la ayuda larga sale la primera vez y después queda detrás del '?'", () => {
+  it("la ayuda larga no se abre sola: la primera vez, un renglón dice que está en el '?' (27/12)", () => {
     renderPreview(conCambios());
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.getByTestId("donde-ayuda").textContent).toContain("«?»");
+    fireEvent.click(screen.getByRole("button", { name: "Qué es cada cosa" }));
     expect(screen.getByRole("note")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Entendido" }));
     expect(screen.queryByRole("note")).toBeNull();
     cleanup();
     renderPreview(conCambios());
     expect(screen.queryByRole("note")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Qué es cada cosa" }));
-    expect(screen.getByRole("note")).toBeTruthy();
+    expect(screen.queryByTestId("donde-ayuda")).toBeNull();
   });
 });
 

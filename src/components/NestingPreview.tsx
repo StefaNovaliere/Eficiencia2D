@@ -5,7 +5,7 @@ import { PLACA_POR_DEFECTO, parsePlaca, type PlacaMm } from "@/core/placa";
 import { useCallback, useMemo, useEffect, useRef, useState } from "react";
 import { HelpCircle, PanelRightClose, PanelRightOpen, Trash2 } from "lucide-react";
 import type { NestingPreviewData } from "@/core/pipeline";
-import type { NestingPanel } from "@/core/sheet-nester";
+import { DEFAULT_SHEET, type NestingPanel } from "@/core/sheet-nester";
 import {
   ESTADO_DE_PIEZA,
   GRAVEDAD,
@@ -32,7 +32,8 @@ import {
   esLaser,
   espesorMm,
   listaDeNombres,
-  pendientesParaGenerar,
+  pendientesDelTrabajo,
+  pocoUso,
   piezaMasGrande,
   conComaDecimal,
   piezasAfuera,
@@ -65,6 +66,7 @@ import {
   type CambioDePiezas,
   type PiezaEliminada,
 } from "@/core/eliminar-planchas";
+import type { PiezaSacada } from "@/core/piezas-sacadas";
 import { erroresEnPlancha, type ErrorEnPlancha } from "@/core/verificacion";
 import { ACCIONES_DE_BORDE, type CorreccionDeBorde } from "@/core/correcciones-borde";
 import {
@@ -84,6 +86,7 @@ import VisorPlanchas, { COLOR_EDICION, type Herramienta, type SeccionDePlanchas 
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
 import { VEREDICTOS } from "@/components/ArregloConIA";
 import ProbetaCard from "@/components/ProbetaCard";
+import RenglonesPendientes, { colorVeredicto } from "@/components/RenglonesPendientes";
 import { textoCobertura, textoPrecio, usePago } from "@/core/pago";
 
 /** Un cambio de cortar / marcar / no sale para mandar al estado. */
@@ -136,7 +139,7 @@ export interface NestingPreviewProps {
   /** Eliminar o recuperar piezas y líneas: un solo pedido y un solo recálculo. */
   onCambiarPiezas?: (cambio: CambioDePiezas) => void;
   /** Las piezas que el usuario eliminó, para poder recuperarlas. */
-  eliminadas?: PiezaEliminada[];
+  eliminadas?: PiezaSacada[];
   /** §6.12: abrir en el 3D el lugar de un error marcado en la plancha. */
   onAbrirError?: (error: ErrorEnPlancha) => void;
   /** §6.14: aplicar una corrección de borde (se fusiona por par y se re-pide). */
@@ -155,6 +158,8 @@ export interface NestingPreviewProps {
   confirmando?: boolean;
 }
 
+const NINGUNA: PiezaSacada[] = [];
+
 const PAPER_OPTIONS = ["A4", "A3", "A2", "A1"];
 
 /** Saca de un texto los identificadores internos de elementos ("abertura@-2833,577" → "abertura"). */
@@ -162,7 +167,7 @@ export function sinIds(texto: string): string {
   return texto.replace(/\b([a-z_]+)@[-\d.,]+/gi, (_, tipo: string) => tipo.replace(/_/g, " ")).replace(/\s+/g, " ").trim();
 }
 
-/** Las preguntas de texto largo se pliegan después de la primera vez. */
+/** Ya se le dijo dónde está la ayuda: el renglón que lo cuenta sale una sola vez. */
 const CLAVE_AYUDA_VISTA = "e2d-planchas-ayuda-vista";
 
 const SCALE_OPTIONS = PRINT_SCALE_OPTIONS;
@@ -555,7 +560,7 @@ export default function NestingPreview({
   onOperaciones,
   onQuitarIgnoradas,
   onCambiarPiezas,
-  eliminadas = [],
+  eliminadas = NINGUNA,
   onAbrirError,
   onCorregirBorde,
   onQuitarCorreccion,
@@ -913,22 +918,22 @@ export default function NestingPreview({
   }, [sheetConfig.widthM, sheetConfig.heightM]);
   const [showConfirm, setShowConfirm] = useState(false);
 
-  // Las explicaciones largas: a la vista la primera vez, después detrás del "?".
+  // E5: la ayuda no se abre sola (tapaba los datos y los errores). La primera
+  // vez, un renglón dice dónde está.
   const [ayuda, setAyuda] = useState(false);
+  const [dondeAyuda, setDondeAyuda] = useState(false);
   useEffect(() => {
     try {
-      if (!localStorage.getItem(CLAVE_AYUDA_VISTA)) setAyuda(true);
+      if (localStorage.getItem(CLAVE_AYUDA_VISTA)) return;
+      setDondeAyuda(true);
+      localStorage.setItem(CLAVE_AYUDA_VISTA, "1");
     } catch {
-      /* sin almacenamiento: no se muestra sola */
+      /* sin almacenamiento: no se muestra */
     }
   }, []);
   const cerrarAyuda = () => {
     setAyuda(false);
-    try {
-      localStorage.setItem(CLAVE_AYUDA_VISTA, "1");
-    } catch {
-      /* nada */
-    }
+    setDondeAyuda(false);
   };
   // El recorrido explica lo mismo: la ayuda no se le encima ni aparece al terminar.
   const recorriendo = useUIStore((s) => s.recorrido?.fase === "andando");
@@ -939,13 +944,17 @@ export default function NestingPreview({
   // Pantallas bajas (celular de costado) o angostas: los controles se pliegan
   // en una franja de una línea y se abren con «Opciones», encima del dibujo.
   const [compacto, setCompacto] = useState(false);
+  /** Se maneja con el dedo: la ayuda no habla de rueda ni de teclas. */
+  const [tactil, setTactil] = useState(false);
   const [opcionesAbiertas, setOpcionesAbiertas] = useState(false);
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
     const mq = window.matchMedia("(max-height: 599px), (max-width: 767px)");
     const costado = window.matchMedia("(max-height: 599px) and (min-width: 768px)");
+    const dedo = window.matchMedia("(pointer: coarse), (max-width: 767px)");
     const ver = () => {
       setCompacto(mq.matches);
+      setTactil(dedo.matches);
       // De costado no hay lugar para el panel al lado del dibujo: se cierra.
       if (costado.matches) setPanelAbierto(false);
     };
@@ -962,6 +971,8 @@ export default function NestingPreview({
     onBack,
     nextLabel: "Generar y descargar",
     onNext: () => setShowConfirm(true),
+    // Mientras se recalcula, lo que diría el aviso final es del estado anterior.
+    canNext: !isRecomputing,
     ...(editable
       ? {
           secondaryLabel: editando ? "Terminar la edición" : "Editar planchas",
@@ -1057,15 +1068,19 @@ export default function NestingPreview({
   const afueraPisos = afuera.filter((p) => p.categoria === "floor").map((p) => p.id);
   const cuenta = planchasPorTipo(nesting, combineSheets);
   const hayAcetato = (nesting.acetato?.length ?? 0) > 0;
-  const pendientes = pendientesParaGenerar(
-    nesting.verificacion,
-    afuera,
-    resultadosDePlanchas(nesting).reduce((n, r) => n + r.sheets.reduce((k, sh) => k + sh.panels.length, 0), 0),
-  );
+  const pendientes = useMemo(() => pendientesDelTrabajo(nesting, eliminadas), [nesting, eliminadas]);
+  const volverARevisar = onAbrirInstructivo ?? onBack;
   const pago = usePago((p) => p.activo);
   // E6: al prender o apagar "juntas", cuántas planchas salían antes (el nesting
   // anterior ya estaba calculado; no se pide otro cálculo).
   const [antesDeCombinar, setAntesDeCombinar] = useState<{ combinadas: boolean; total: number } | null>(null);
+  const combinar = (juntas: boolean) => {
+    setAntesDeCombinar({ combinadas: combineSheets, total: cuenta.total });
+    onCombineSheetsChange(juntas);
+  };
+  // E1: planchas casi vacías, con las dos salidas que ya existen.
+  const [dejarAsi, setDejarAsi] = useState(false);
+  const uso = afuera.length === 0 && !dejarAsi ? pocoUso(nesting, combineSheets, esLaser(pageMode)) : null;
   useEffect(() => setAntesDeCombinar(null), [scaleDenom, pageMode, paper, sheetConfig.widthM, sheetConfig.heightM]);
 
   // B12 (c): los cambios de cortar / marcar / no sale, agrupados por pieza y tipo.
@@ -1389,6 +1404,61 @@ export default function NestingPreview({
     ? "Se acomodan juntos: suele sobrar menos material. Sale un solo juego de archivos (Piezas)."
     : "Apagado: paredes y pisos salen en planchas y archivos separados. Prendelo si querés aprovechar más el material.";
 
+  // E1: el tamaño lo elige la persona. Siempre a la vista, también en el celular.
+  const selectorDePlancha = (
+    <span className="flex flex-wrap items-center gap-1.5">
+      <label className="flex items-center gap-1.5 whitespace-nowrap">
+        <span className="font-semibold">¿Qué plancha usa tu taller?</span>
+        <select
+          className="select select-bordered select-sm h-10 bg-base-100 [@media(pointer:coarse)]:h-11"
+          aria-label="Tamaño de plancha"
+          value={otroTamano || tamanoComun(sheetConfig) < 0 ? "otro" : String(tamanoComun(sheetConfig))}
+          onChange={(e) => elegirTamano(e.target.value)}
+        >
+          {TAMANOS_COMUNES.map((t, i) => (
+            <option key={i} value={String(i)}>{textoTamano(t)}</option>
+          ))}
+          <option value="otro">Otro tamaño…</option>
+        </select>
+      </label>
+      {!otroTamano && tamanoComun(sheetConfig) === tamanoComun(DEFAULT_SHEET) && (
+        <span className="text-xs text-base-content/70">Viene puesta la de {textoTamano(DEFAULT_SHEET)}: si usa otra, elegila.</span>
+      )}
+      {(otroTamano || tamanoComun(sheetConfig) < 0) && (
+        <span className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
+          <input
+            className={`input input-bordered input-sm w-16 bg-base-100 ${sizeInvalid ? "input-error" : ""}`}
+            type="number"
+            inputMode="decimal"
+            step="1"
+            min="10"
+            aria-label="Ancho de la plancha en cm"
+            value={localWidth}
+            onChange={(e) => setLocalWidth(e.target.value)}
+            onBlur={handleApplySize}
+          />
+          <span className="text-base-content/40">&times;</span>
+          <input
+            className={`input input-bordered input-sm w-16 bg-base-100 ${sizeInvalid ? "input-error" : ""}`}
+            type="number"
+            inputMode="decimal"
+            step="1"
+            min="10"
+            aria-label="Alto de la plancha en cm"
+            value={localHeight}
+            onChange={(e) => setLocalHeight(e.target.value)}
+            onBlur={handleApplySize}
+          />
+          <span className="text-base-content/60">cm</span>
+          <button className="btn btn-primary btn-sm" onClick={handleApplySize} disabled={sizeInvalid}>
+            Aplicar
+          </button>
+          {sizeInvalid && <span className="text-error text-xs">Mínimo 10 cm de ancho y de alto.</span>}
+        </span>
+      )}
+    </span>
+  );
+
   // Los controles de cómo se corta: en una franja (escritorio) o detrás de
   // «Opciones» (pantallas bajas o angostas).
   const controles = (
@@ -1429,54 +1499,7 @@ export default function NestingPreview({
             </select>
           </label>
         ) : (
-          <span className="flex flex-wrap items-center gap-1.5">
-            <label className="flex items-center gap-1.5 whitespace-nowrap">
-              <span className="font-medium text-base-content/70">Plancha</span>
-              <select
-                className="select select-bordered select-sm bg-base-100"
-                aria-label="Tamaño de plancha"
-                value={otroTamano || tamanoComun(sheetConfig) < 0 ? "otro" : String(tamanoComun(sheetConfig))}
-                onChange={(e) => elegirTamano(e.target.value)}
-              >
-                {TAMANOS_COMUNES.map((t, i) => (
-                  <option key={i} value={String(i)}>{textoTamano(t)}</option>
-                ))}
-                <option value="otro">Otro tamaño…</option>
-              </select>
-            </label>
-            {(otroTamano || tamanoComun(sheetConfig) < 0) && (
-              <span className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
-                <input
-                  className={`input input-bordered input-sm w-16 bg-base-100 ${sizeInvalid ? "input-error" : ""}`}
-                  type="number"
-                  inputMode="decimal"
-                  step="1"
-                  min="10"
-                  aria-label="Ancho de la plancha en cm"
-                  value={localWidth}
-                  onChange={(e) => setLocalWidth(e.target.value)}
-                  onBlur={handleApplySize}
-                />
-                <span className="text-base-content/40">&times;</span>
-                <input
-                  className={`input input-bordered input-sm w-16 bg-base-100 ${sizeInvalid ? "input-error" : ""}`}
-                  type="number"
-                  inputMode="decimal"
-                  step="1"
-                  min="10"
-                  aria-label="Alto de la plancha en cm"
-                  value={localHeight}
-                  onChange={(e) => setLocalHeight(e.target.value)}
-                  onBlur={handleApplySize}
-                />
-                <span className="text-base-content/60">cm</span>
-                <button className="btn btn-primary btn-sm" onClick={handleApplySize} disabled={sizeInvalid}>
-                  Aplicar
-                </button>
-                {sizeInvalid && <span className="text-error text-xs">Mínimo 10 cm de ancho y de alto.</span>}
-              </span>
-            )}
-          </span>
+          !compacto && selectorDePlancha
         )}
         <label className="flex items-center gap-1.5 whitespace-nowrap">
           <span className="font-medium text-base-content/70">Escala</span>
@@ -1496,10 +1519,7 @@ export default function NestingPreview({
             type="checkbox"
             className="toggle toggle-sm toggle-primary"
             checked={combineSheets}
-            onChange={(e) => {
-              setAntesDeCombinar({ combinadas: combineSheets, total: cuenta.total });
-              onCombineSheetsChange(e.target.checked);
-            }}
+            onChange={(e) => combinar(e.target.checked)}
           />
           <span className="font-medium text-base-content/70">Paredes y pisos en las mismas planchas</span>
         </label>
@@ -1527,7 +1547,7 @@ export default function NestingPreview({
   return (
     // Escritorio: una franja de controles arriba y el visor ocupa el resto, con
     // un panel al costado (plegable). Celular: el visor primero y el panel abajo.
-    <div className="fixed top-[var(--flow-top-h)] left-0 right-0 bottom-[var(--flow-bar-h,4.5rem)] z-50 bg-base-100 flex flex-col overflow-y-auto md:overflow-y-hidden">
+    <div className="fixed top-[var(--flow-top-h)] left-0 right-0 bottom-[var(--flow-bar-h,4.5rem)] z-50 bg-base-100 flex flex-col overflow-y-auto">
       {/* A1: cómo se corta, en qué material y en qué planchas. Siempre a la vista, en una franja. */}
       <div data-tour="planchas-opciones" className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-base-300 bg-base-200/50 px-3 py-1.5 text-sm">
         {barraPlegada && (
@@ -1549,6 +1569,7 @@ export default function NestingPreview({
             >
               Opciones {opcionesAbiertas ? "▴" : "▾"}
             </button>
+            {!isCardboard && <div className="order-last basis-full landscape:order-none landscape:basis-auto">{selectorDePlancha}</div>}
           </>
         ) : (
           controles
@@ -1583,7 +1604,7 @@ export default function NestingPreview({
           </div>
         )}
         {ayuda && (
-          <div data-flotante className="absolute right-3 top-full z-40 mt-1 w-[min(28rem,calc(100vw-1.5rem))] rounded-xl border border-base-300 bg-base-100 p-4 text-xs leading-relaxed shadow-2xl" role="note">
+          <div data-flotante className="absolute right-3 top-full z-40 mt-1 max-h-[70dvh] w-[min(28rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border border-base-300 bg-base-100 p-4 text-xs leading-relaxed shadow-2xl" role="note">
             <div className="flex items-start justify-between gap-2">
               <b className="text-sm">Cómo leer esta pantalla</b>
               <button className="btn btn-ghost btn-xs" aria-label="Cerrar la ayuda" onClick={cerrarAyuda}>
@@ -1603,15 +1624,20 @@ export default function NestingPreview({
               {listaDeErrores.length > 0 && "; a revisar (magenta) = una unión con problema, tocala para ver cómo se arregla"}.
             </p>
             <p className="mt-1.5">
-              <b>Moverse:</b> la rueda acerca o aleja hacia el cursor; arrastrar mueve; doble clic en una plancha la
-              encuadra; «Ver todo» o la tecla 0 vuelven a mostrar todas. En el celular, dos dedos.
+              <b>Moverse:</b>{" "}
+              {tactil
+                ? "con un dedo movés el dibujo y con dos lo acercás o alejás; «Ver todo» vuelve a mostrar todas las planchas. Para bajar por la página, deslizá desde afuera del dibujo."
+                : "la rueda acerca o aleja hacia el cursor; arrastrar mueve; doble clic en una plancha la encuadra; «Ver todo» o la tecla 0 vuelven a mostrar todas."}
             </p>
             {editable && (
               <p className="mt-1.5">
                 <b>Editar:</b> con «Editar planchas» tocás una línea para decidir si se corta, se marca o no sale.
-                Shift+clic suma líneas; «Seleccionar» (o Shift+arrastre) elige todo lo que toca un recuadro.
+                {!tactil && " Shift+clic suma líneas; «Seleccionar» (o Shift+arrastre) elige todo lo que toca un recuadro."}
                 {onCambiarPiezas && (
-                  <> «Eliminar» (o la tecla Supr) saca la línea o la pieza entera; queda en una lista para recuperarla.</>
+                  <>
+                    {" "}«Eliminar»{!tactil && " (o la tecla Supr)"} saca la línea o la pieza entera; queda en una lista
+                    para recuperarla.
+                  </>
                 )}
               </p>
             )}
@@ -1621,6 +1647,55 @@ export default function NestingPreview({
           </div>
         )}
       </div>
+
+      {dondeAyuda && !ayuda && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-base-300 px-3 py-0.5 text-xs" data-testid="donde-ayuda">
+          <span className="flex-1">
+            ¿No sabés qué es algo de esta pantalla? La ayuda está en el «?» de arriba a la derecha.
+          </span>
+          <button className="btn btn-ghost btn-sm h-10 min-h-10" aria-label="Cerrar este aviso" onClick={() => setDondeAyuda(false)}>
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* C7: el veredicto de la revisión, con sus mismas palabras. */}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 border-b border-base-300 px-3 py-1 text-sm" data-testid="veredicto-planchas">
+        {isRecomputing ? (
+          <span className="py-2 text-base-content/70">Volviendo a medir si la maqueta arma…</span>
+        ) : (
+          <>
+            <b className={`font-semibold ${colorVeredicto(pendientes)}`}>{pendientes.frase}</b>
+            <button type="button" className="link link-primary min-h-10 [@media(pointer:coarse)]:min-h-11" onClick={volverARevisar}>
+              Ver en la revisión
+            </button>
+          </>
+        )}
+      </div>
+
+      {uso && !isRecomputing && (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-base-300 bg-info/10 px-3 py-1.5 text-sm" data-testid="poco-uso">
+          <p className="min-w-[16rem] flex-1">
+            <b className="font-semibold">Sobra mucha plancha.</b> Se usa: {uso.texto}.
+            {uso.masChica && <> En una de {textoTamano(uso.masChica)} también entra cada pieza (puede que salgan más planchas).</>}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {uso.masChica && (
+              <button className="btn btn-sm btn-outline h-10 min-h-10 [@media(pointer:coarse)]:h-11" onClick={() => usarPlancha(uso.masChica!)}>
+                Usar plancha de {textoTamano(uso.masChica)}
+              </button>
+            )}
+            {uso.juntar && (
+              <button className="btn btn-sm btn-outline h-10 min-h-10 [@media(pointer:coarse)]:h-11" onClick={() => combinar(true)}>
+                Juntar paredes y pisos en las mismas planchas
+              </button>
+            )}
+            <button className="btn btn-sm btn-ghost h-10 min-h-10 [@media(pointer:coarse)]:h-11" onClick={() => setDejarAsi(true)}>
+              Dejarlas así
+            </button>
+          </div>
+        </div>
+      )}
 
       {afuera.length > 0 && (
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning bg-warning px-3 py-2 text-warning-content" role="alert">
@@ -1672,9 +1747,10 @@ export default function NestingPreview({
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        {/* El dibujo, protagonista. */}
-        <div className="relative h-[calc(100dvh-var(--flow-top-h)-var(--flow-bar-h,4.5rem)-3.5rem)] min-h-[16rem] shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink e2d-canvas-clean" data-tour="planchas-visor" data-testid="lienzo-planchas">
+      <div className="flex min-h-0 flex-1 flex-col md:min-h-[14rem] md:flex-row">
+        {/* El dibujo, protagonista. En el celular deja lugar arriba o abajo: con un dedo
+            sobre el dibujo se mueve el dibujo, y la página se baja desde afuera. */}
+        <div className="relative h-[48dvh] min-h-[14rem] shrink-0 md:h-auto md:min-h-0 md:flex-1 md:shrink e2d-canvas-clean" data-tour="planchas-visor" data-testid="lienzo-planchas">
           {totalSheets > 0 ? (
             <VisorPlanchas
               secciones={secciones}
@@ -1712,8 +1788,12 @@ export default function NestingPreview({
 
         {/* Panel: cambios, avisos, leyenda y datos. */}
         {panelAbierto && (
-          <aside className="shrink-0 border-t border-base-300 bg-base-200/30 text-sm md:w-80 md:overflow-y-auto md:border-l md:border-t-0" aria-label="Detalle de las planchas">
-            <div className="space-y-3 p-3">
+          <aside className="shrink-0 border-t border-base-300 bg-base-200/30 text-sm flex flex-col md:w-80 md:border-l md:border-t-0" aria-label="Detalle de las planchas">
+            {/* E4: al pie en la computadora, arriba en el celular. Nunca tapada ni debajo del borde. */}
+            <div className="shrink-0 border-b border-base-300 p-3 md:order-last md:max-h-[55%] md:overflow-y-auto md:border-b-0 md:border-t">
+              <ProbetaCard key={espesor} enPlanchas placaMm={parsePlaca(espesor) ?? PLACA_POR_DEFECTO} />
+            </div>
+            <div className="space-y-3 p-3 md:min-h-0 md:flex-1 md:overflow-y-auto">
               {avisoEnPanel && aviso}
               {/* A2: si ninguna pieza de una sección entra, la sección no desaparece. */}
               {!combineSheets && nesting.wallNesting.sheets.length === 0 && afueraParedes.length > 0 && (
@@ -2080,7 +2160,6 @@ export default function NestingPreview({
                     · si es de pocos mm, preguntá en el taller si su láser lo resuelve
                   </p>
                 )}
-                <ProbetaCard key={espesor} compacta placaMm={parsePlaca(espesor) ?? PLACA_POR_DEFECTO} />
               </section>
             </div>
           </aside>
@@ -2093,9 +2172,8 @@ export default function NestingPreview({
           resumen={`${esLaser(pageMode) ? "Láser" : "A mano"} · ${material} · escala 1:${displayScale} · ${textoPlanchas(cuenta, plancha)}`}
           pago={pago}
           ocupado={confirmando}
-          onVolver={() => setShowConfirm(false)}
-          onVerPiezasAfuera={() => setShowConfirm(false)}
-          onAbrirInstructivo={onAbrirInstructivo}
+          onCerrar={() => setShowConfirm(false)}
+          onRevisar={volverARevisar}
           onAbrirNudo={onAbrirNudo}
           onSeguir={() => onConfirm({ aceptoNoArma: pendientes.veredicto === "no_arma" })}
         />
@@ -2105,18 +2183,17 @@ export default function NestingPreview({
 }
 
 /**
- * A9: el ÚNICO aviso antes de generar. Resume lo que de verdad queda pendiente
- * (uniones que no arman, piezas que no entran, avisos del modelo), cada cosa
- * con un enlace para volver a verla, y el precio antes del botón si hay pago.
+ * A9: el ÚNICO aviso antes de generar. Dice lo mismo que la revisión (veredicto y
+ * «Primero, esto»), lo que se cambió a mano y si las piezas entran, cada cosa con un
+ * enlace para verla, y el precio antes del botón si hay pago.
  */
 export function AvisoFinal({
   pendientes,
   resumen,
   pago,
   ocupado = false,
-  onVolver,
-  onVerPiezasAfuera,
-  onAbrirInstructivo,
+  onCerrar,
+  onRevisar,
   onAbrirNudo,
   onSeguir,
 }: {
@@ -2124,20 +2201,16 @@ export function AvisoFinal({
   resumen: string;
   pago: boolean;
   ocupado?: boolean;
-  onVolver: () => void;
-  onVerPiezasAfuera: () => void;
-  onAbrirInstructivo?: () => void;
+  /** Sólo cierra el aviso: se sigue en planchas. */
+  onCerrar: () => void;
+  /** Lleva a la revisión. */
+  onRevisar: () => void;
   onAbrirNudo?: (grupos: number[]) => void;
   onSeguir: () => void;
 }) {
   const precio = usePago();
   const p = pendientes;
   const noArma = p.veredicto === "no_arma";
-  const verInstructivo = onAbrirInstructivo && (
-    <button type="button" className="link link-primary text-xs ml-1" onClick={onAbrirInstructivo}>
-      Ver en el instructivo
-    </button>
-  );
   const etiqueta = pago
     ? `${noArma ? "Pagar y generar igual" : "Continuar al pago"} · ${textoPrecio(precio)}`
     : noArma
@@ -2146,110 +2219,49 @@ export function AvisoFinal({
   return (
     <div
       className="fixed inset-0 z-[200] bg-neutral/60 backdrop-blur-sm flex items-center justify-center p-4"
-      onClick={ocupado ? undefined : onVolver}
+      onClick={ocupado ? undefined : onCerrar}
     >
       <div
-        className="card bg-base-100 shadow-2xl max-w-md w-full border border-base-300"
+        className="flex max-h-full w-full max-w-lg flex-col gap-3 rounded-2xl border border-base-300 bg-base-100 p-5 shadow-2xl sm:p-6"
         role="dialog"
         aria-label="Antes de generar"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="card-body gap-3">
-          <h3 className="text-xl font-bold">
-            {p.hayAlgo ? "Antes de generar, mirá esto" : "Todo listo para generar"}
-          </h3>
-          <ul className="text-sm space-y-2">
-            {p.veredicto === "listo" && <li className="text-success">✓ La maqueta arma: todas las uniones encajan.</li>}
-            {p.falta.map((t) => (
-              <li key={t} className="text-error">
-                ✗ {t}. No está en ninguna plancha.
-                {verInstructivo}
-              </li>
-            ))}
-            {p.veredicto === "revisar" && p.falta.length > 0 && p.unionesRevisar > 0 && (
-              <li>{p.unionesRevisar === 1 ? "Queda 1 unión para mirar." : `Quedan ${p.unionesRevisar} uniones para mirar.`}</li>
-            )}
-            {p.veredicto === "revisar" && p.falta.length === 0 && (
-              <li>
-                {p.unionesRevisar > 0
-                  ? `La maqueta arma, con ${p.unionesRevisar === 1 ? "1 unión para mirar" : `${p.unionesRevisar} uniones para mirar`}.`
-                  : "La maqueta arma, pero hay algo para mirar antes de cortar."}
-                {verInstructivo}
-              </li>
-            )}
-            {noArma && (
-              <li className="text-error">
-                ✗ La maqueta no arma:{" "}
-                {p.unionesNoArma === 1 ? "1 unión no encaja" : `${p.unionesNoArma} uniones no encajan`}. Si cortás
-                así, esas piezas no van a encastrar.
-                {verInstructivo}
-              </li>
-            )}
-            {p.veredicto === null && (
-              <li className="text-warning">
-                No se pudo verificar el armado: no sabemos si encaja.
-                {verInstructivo}
-              </li>
-            )}
-            {p.encuentros.length > 0 && (
-              <li>
-                <ul className="ml-4 list-disc space-y-0.5 text-xs">
-                  {p.encuentros.slice(0, 8).map((e, i) => (
-                    <li key={i} className={e.estado === "no_arma" ? "text-error" : ""}>
-                      {e.titulo}
-                      {onAbrirNudo && e.grupos.length > 0 && (
-                        <button type="button" className="link link-primary ml-1" onClick={() => onAbrirNudo(e.grupos)}>
-                          Ver
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                  {p.encuentros.length > 8 && <li>y {p.encuentros.length - 8} más.</li>}
-                </ul>
-              </li>
-            )}
-            {p.avisosDelModelo > 0 && (
-              <li>
-                El modelo 3D trae{" "}
-                {p.avisosDelModelo === 1 ? "1 cosa para mirar" : `${p.avisosDelModelo} cosas para mirar`}.
-                {verInstructivo}
-              </li>
-            )}
-            {p.afuera.length === 0 && p.ubicadas > 0 && (
-              <li className="text-success">
-                ✓ {p.ubicadas === 1 ? "La pieza entra" : `Las ${p.ubicadas} piezas entran`} en las planchas.
-              </li>
-            )}
-            {p.afuera.length > 0 && (
-              <li className="text-warning">
-                {p.afuera.length === 1 ? "1 pieza no entra" : `${p.afuera.length} piezas no entran`} en la plancha y{" "}
-                <b>no {p.afuera.length === 1 ? "va" : "van"} a salir en los archivos</b>:{" "}
-                {listaDeNombres(p.afuera.map((x) => x.id))}.
-                <button type="button" className="link link-primary text-xs ml-1" onClick={onVerPiezasAfuera}>
-                  Ver en la plancha
-                </button>
-              </li>
-            )}
-          </ul>
-          <p className="rounded-lg bg-base-200 px-3 py-2 text-xs text-base-content/70">{resumen}</p>
-          {pago && (
-            <p className="text-sm">
-              Precio: <b>{textoPrecio(precio)}</b>. Se paga en el paso siguiente, con Mercado Pago.{" "}
-              {textoCobertura(precio)}
-            </p>
+        <h3 className="text-xl font-bold">{p.hayAlgo ? "Antes de generar, mirá esto" : "Todo listo para generar"}</h3>
+        {/* Los botones quedan siempre a la vista: si la lista es larga, se desplaza ella. */}
+        <ul className="min-h-0 space-y-2 overflow-y-auto text-sm">
+          <li className={`font-semibold ${colorVeredicto(p)}`}>
+            {p.nivel === "arma" ? "✓ " : p.nivel === "no_arma" ? "✗ " : ""}
+            {p.frase}
+          </li>
+          <RenglonesPendientes p={p} onRevisar={onRevisar} onAbrirNudo={onAbrirNudo} onVerPiezasAfuera={onCerrar} />
+          {p.afuera.length === 0 && p.ubicadas > 0 && (
+            <li className="text-success">
+              ✓ {p.ubicadas === 1 ? "La pieza entra" : `Las ${p.ubicadas} piezas entran`} en las planchas.
+            </li>
           )}
-          <div className="flex flex-col sm:flex-row gap-2 w-full mt-1">
-            <button className="btn btn-outline sm:flex-1" onClick={onVolver} disabled={ocupado}>
-              Volver a revisar
-            </button>
-            <button
-              className={`btn sm:flex-1 ${noArma ? "btn-warning" : "btn-primary"}`}
-              onClick={onSeguir}
-              disabled={ocupado}
-            >
-              {ocupado ? <span className="loading loading-spinner loading-sm" /> : etiqueta}
-            </button>
-          </div>
+        </ul>
+        <p className="rounded-lg bg-base-200 px-3 py-2 text-xs text-base-content/70">{resumen}</p>
+        {pago && (
+          <p className="text-sm">
+            Precio: <b>{textoPrecio(precio)}</b>. Se paga en el paso siguiente, con Mercado Pago.{" "}
+            {textoCobertura(precio)}
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <button className="btn btn-outline" onClick={onRevisar} disabled={ocupado}>
+            Volver a revisar
+          </button>
+          <button className="btn btn-ghost border border-base-300" onClick={onCerrar} disabled={ocupado}>
+            Seguir en planchas
+          </button>
+          <button
+            className={`btn col-span-2 ${noArma ? "btn-warning" : "btn-primary"}`}
+            onClick={onSeguir}
+            disabled={ocupado}
+          >
+            {ocupado ? <span className="loading loading-spinner loading-sm" /> : etiqueta}
+          </button>
         </div>
       </div>
     </div>

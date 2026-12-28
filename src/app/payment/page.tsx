@@ -3,7 +3,7 @@
 import AvisoPlaca from "@/components/AvisoPlaca";
 import { faltaElTamano } from "@/core/medidas-modelo";
 import { decisionesPorPar } from "@/core/decisiones-por-par";
-import { Suspense, useState, useCallback, useEffect, useRef, type ReactNode } from "react";
+import { Suspense, useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BookOpen } from "lucide-react";
 import { useProjectContext } from "@/context/ProjectContext";
@@ -11,7 +11,8 @@ import { useAuth } from "@/context/AuthContext";
 import PaymentScreen from "@/components/PaymentScreen";
 import VerificacionPanel from "@/components/VerificacionPanel";
 import ProbetaCard from "@/components/ProbetaCard";
-import { veredictoUnico } from "@/core/revision-resumen";
+import EstadoAlDescargar from "@/components/EstadoAlDescargar";
+import { leerSacadas, piezasSacadas } from "@/core/piezas-sacadas";
 import type { Verificacion } from "@/core/verificacion";
 import {
   base64ToBlob,
@@ -44,7 +45,7 @@ import {
 import ContenidoDescarga from "@/components/ContenidoDescarga";
 import MiniPlanchas from "@/components/MiniPlanchas";
 import Tapete from "@/components/Tapete";
-import { espesorMm, planchasPorTipo, textoMaterial, textoPlanchas } from "@/core/planchas-corte";
+import { espesorMm, pendientesDelTrabajo, planchasPorTipo, textoMaterial, textoPlanchas } from "@/core/planchas-corte";
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
 import { INTENCION_PROBETA, useUIStore } from "@/stores/uiStore";
 
@@ -91,26 +92,6 @@ function Marco({ children }: { children: ReactNode }) {
   return (
     <div className="e2d-tapete flex min-h-screen flex-col items-center justify-center px-4 pb-[calc(var(--flow-bar-h,4.5rem)+1.5rem)] pt-[calc(var(--flow-top-h)+1.5rem)]">
       {children}
-    </div>
-  );
-}
-
-/** Lo que quedó sin resolver, dicho una vez al lado de la descarga. Nunca calla. */
-function EstadoAlDescargar({ v, onRevisar }: { v: Verificacion | null | undefined; onRevisar: () => void }) {
-  if (v === undefined) return null;
-  // La misma frase que el instructivo: las dos pantallas no pueden decir cosas distintas.
-  const u = v && veredictoUnico(v);
-  if (u?.nivel === "arma") return null;
-  const titulo = u ? u.frase : "No pudimos comprobar si la maqueta arma.";
-  return (
-    <div className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 bg-base-100 px-5 py-4 ${u?.nivel === "no_arma" ? "border-error" : "border-warning"}`}>
-      <div>
-        <p className="font-bold">{titulo}</p>
-        <p className="text-sm text-base-content/60">{u?.nivel === "mirar" && !u.falta ? "Están en el instructivo, cada una con su lugar." : "Conviene resolverlo antes de cortar."}</p>
-      </div>
-      <button type="button" className="btn btn-outline" onClick={onRevisar}>
-        Volver a revisar
-      </button>
     </div>
   );
 }
@@ -186,6 +167,15 @@ function PaymentPageContent() {
   const [aceptoNoArma, setAceptoNoArma] = useState(aceptoAlLlegar);
   /** La última verificación del nesting: con el mismo estado que se va a generar. */
   const verificacionPrevia = nestingData?.verificacion;
+  /** Lo mismo que se vio en el aviso de Planchas: veredicto, renglones y lo cambiado a mano. */
+  const pendientes = useMemo(
+    () =>
+      pendientesDelTrabajo(
+        nestingData,
+        piezasSacadas(savedOverrides, phase1Result?.groups ?? [], leerSacadas(fileId).nombres),
+      ),
+    [nestingData, savedOverrides, phase1Result, fileId],
+  );
 
   // El cobro: lo prende el backend, y es el backend el que dice si este modelo ya está pago.
   const cobra = usePago((p) => p.activo);
@@ -379,6 +369,13 @@ function PaymentPageContent() {
     void proceedToGeneration();
   };
   const handleRevisarEnsamble = useCallback(() => router.push("/review?assembly=1"), [router]);
+  const estado = (
+    <EstadoAlDescargar
+      p={pendientes}
+      onRevisar={handleRevisarEnsamble}
+      onAbrirNudo={(grupos) => router.push(`/review?assembly=1&nudo=${grupos.join(",")}`)}
+    />
+  );
   const handleAcceptTerms = useCallback(async () => {
     if (!token) throw new Error("Tenés que iniciar sesión para continuar.");
     await aceptarTerminos(token);
@@ -400,7 +397,7 @@ function PaymentPageContent() {
     projectFileName?.replace(/\.[^.]+$/, "") ??
     phase1Result?.stem ??
     "modelo";
-  const contenido = (zipNombre?: string) => (
+  const contenido = (zipNombre?: string, entreMedio?: ReactNode) => (
     <ContenidoDescarga
       stem={stemDescarga}
       combineSheets={combineSheets}
@@ -409,7 +406,9 @@ function PaymentPageContent() {
       nesting={nestingData}
       zipNombre={zipNombre}
       archivos={zipNombre ? archivosZip : []}
-    />
+    >
+      {entreMedio}
+    </ContenidoDescarga>
   );
 
   // Qué se ve ahora; la barra de abajo sale de lo mismo.
@@ -456,7 +455,8 @@ function PaymentPageContent() {
       <main className="flex min-h-screen flex-col pb-[var(--flow-bar-h,4.5rem)] pt-[var(--flow-top-h)] lg:flex-row">
         <Tapete className="lg:flex-1">
           <h1 className="mx-5 mt-4 text-3xl font-bold leading-[1.1] md:mx-10 md:mt-8 md:text-[2.5rem]">
-            Tus planchas están listas
+            {/* «Están listas» sólo si no queda nada por mirar: si no, contradice al cartel de abajo. */}
+            {pendientes.hayAlgo ? "Tus archivos de corte" : "Tus planchas están listas"}
           </h1>
           <p className="mx-5 mt-2 md:mx-10 md:text-lg">
             {textoMaterial(espesorMm(nestingData?.verificacion))} · escala 1:{scale}
@@ -465,7 +465,7 @@ function PaymentPageContent() {
           <AvisoPlaca elegida={placaMm} calculada={nestingData?.verificacion?.espesorPlacaMm} />
           {/* Antes que el dibujo: con pantallas bajas, abajo quedaba cortado por la barra. */}
           <div className="mx-5 my-5 md:mx-10 md:mb-2">
-            <EstadoAlDescargar v={verificacionPrevia} onRevisar={handleRevisarEnsamble} />
+            {estado}
           </div>
           {nestingData && (
             <div className="hidden flex-1 flex-col justify-center px-10 py-6 lg:flex">
@@ -491,8 +491,7 @@ function PaymentPageContent() {
               </p>
             </div>
           )}
-          {contenido(download?.name)}
-          <ProbetaCard token={token} destacada enBarra placaMm={placaMm} />
+          {/* Antes que los textos: quedaba debajo del borde de la pantalla. */}
           {download && (
             <div className="flex flex-wrap gap-3">
               <button type="button" className="btn btn-outline gap-2" onClick={handleGoToAssembly}>
@@ -504,6 +503,7 @@ function PaymentPageContent() {
               </button>
             </div>
           )}
+          {contenido(download?.name, <ProbetaCard token={token} destacada enBarra placaMm={placaMm} />)}
         </aside>
       </main>
     );
@@ -608,24 +608,13 @@ function PaymentPageContent() {
             <p className="rounded-lg bg-warning/15 px-3 py-2 text-xs">
               La maqueta no arma: lo viste en el aviso anterior y elegiste seguir.
             </p>
-          ) : verificacionPrevia !== undefined ? (
-            <div className="rounded-xl border border-base-300/50 overflow-hidden">
-              {/* Con "revisar" no se bloquea: se genera, avisando cuántas uniones quedaron para mirar. */}
-              <VerificacionPanel verificacion={verificacionPrevia} soloNoArma />
-              {verificacionPrevia && verificacionPrevia.resumen.unionesRevisar > 0 && (
-                <p className="px-3 py-2 text-xs text-base-content/60">
-                  {verificacionPrevia.resumen.unionesRevisar === 1
-                    ? "1 unión quedó para revisar: arma, pero conviene mirarla en el instructivo."
-                    : `${verificacionPrevia.resumen.unionesRevisar} uniones quedaron para revisar: arman, pero conviene mirarlas en el instructivo.`}
-                </p>
-              )}
-            </div>
-          ) : undefined
+          ) : (
+            estado
+          )
         }
         despues={
           <div className="space-y-3">
-            {contenido()}
-            <ProbetaCard token={token} destacada placaMm={placaMm} />
+            {contenido(undefined, <ProbetaCard token={token} destacada placaMm={placaMm} />)}
           </div>
         }
       />
