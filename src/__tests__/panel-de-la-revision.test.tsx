@@ -16,9 +16,10 @@ import rechazada from "./fixtures/verificacion-err-casa-3-fallas-50-edicion-rech
 // Tercera prueba de uso (LISTA_DE_ARREGLOS: B3, B4, B5, B7, C1, C2, C5, C6, D5 y F).
 
 vi.mock("@/components/InteractiveAssemblyViewer", () => ({
-  default: (p: { problemaActivo: FocoVerificacion | null; onElegirPieza: (id: string) => void }) => (
+  default: (p: { problemaActivo: FocoVerificacion | null; onElegirPieza: (id: string) => void; accionDePieza?: { texto: string } }) => (
     <div data-testid="visor" data-foco={p.problemaActivo?.piezas.join(",") ?? ""} data-titulo={p.problemaActivo?.titulo ?? ""}>
       <button onClick={() => p.onElegirPieza("A2")}>tocar A2 en el 3D</button>
+      {p.accionDePieza && <span>al lado de la pieza: {p.accionDePieza.texto}</span>}
     </div>
   ),
 }));
@@ -322,7 +323,7 @@ describe("la pantalla entera", () => {
     expect(document.querySelector('[data-tour="armado-veredicto"]')!.textContent).toContain("Descargar lista de correcciones");
   });
 
-  it("la lista de piezas viene plegada con su cantidad; «Color» queda a la vista; elegir en el 3D la abre", async () => {
+  it("la lista de piezas viene plegada con su cantidad; «Color» queda a la vista; sólo la abre la persona", async () => {
     poner();
     render(<AssemblyWindow {...props()} />);
     const boton = screen.getByRole("button", { name: "Lista de piezas (5)" });
@@ -330,12 +331,90 @@ describe("la pantalla entera", () => {
     expect(document.querySelector('aside [data-pieza="A2"]')).toBeNull();
     expect(screen.getByRole("button", { name: /Color: madera/ })).toBeTruthy();
     fireEvent.click(screen.getByText("tocar A2 en el 3D"));
-    expect(boton).toHaveAttribute("aria-expanded", "true");
+    expect(boton).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(boton);
     expect(document.querySelector('aside [data-pieza="A2"]')).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(boton);
     expect(document.querySelector('aside [data-pieza="A2"]')).toBeNull();
     // «Proyecto», sin nombre, no decía nada y parecía un botón.
     expect(screen.queryByText("Proyecto")).toBeNull();
+  });
+
+  describe("B6 y E3: elegir una pieza en el 3D", () => {
+    /** A2 tiene su parte del modelo (el grupo 2); los demás datos, como siempre. */
+    const conGrupo = { ...phase1, groups: [{ id: 2, label: "Pared #2", category: "wall", faceIndices: [], totalArea: 15, centroid: P0, representativeNormal: { x: 0, y: 0, z: 1 } }], panelIdByGroup: { 2: "A2" } };
+    const conModelo = (p: object = {}) => props({ phase1: conGrupo, ...p } as never);
+    const tocarla = () => fireEvent.click(screen.getByText("tocar A2 en el 3D"));
+
+    it("la muestra en una tarjeta debajo del veredicto, sin abrir la lista ni mover el panel", () => {
+      poner();
+      const bajar = vi.fn();
+      Element.prototype.scrollIntoView = bajar;
+      render(<AssemblyWindow {...conModelo()} />);
+      const aside = document.querySelector("aside")!;
+      aside.scrollTop = 0;
+      tocarla();
+      const tarjeta = screen.getByTestId("pieza-elegida");
+      expect(tarjeta.textContent).toMatch(/A2 · Muro · 50 × 30 mm en la maqueta.*Muro_2/);
+      siguen([document.querySelector("[data-veredicto]")!, tarjeta, screen.getByTestId("lo-importante")]);
+      expect(screen.getByRole("button", { name: "Lista de piezas (5)" })).toHaveAttribute("aria-expanded", "false");
+      expect(bajar).not.toHaveBeenCalled();
+      expect(aside.scrollTop).toBe(0);
+      fireEvent.click(screen.getByRole("button", { name: "Soltar la pieza" }));
+      expect(screen.queryByTestId("pieza-elegida")).toBeNull();
+    });
+
+    it("«Sacarla o elegir las parecidas» pasa a Modelo con esa pieza; sin su parte en el modelo no se ofrece", () => {
+      poner();
+      const onVerEnModelo = vi.fn();
+      render(<AssemblyWindow {...conModelo({ onVerEnModelo })} />);
+      tocarla();
+      fireEvent.click(screen.getByRole("button", { name: "Sacarla o elegir las parecidas" }));
+      expect(onVerEnModelo).toHaveBeenCalledWith(2);
+      cleanup();
+      render(<AssemblyWindow {...props({ onVerEnModelo })} />);
+      tocarla();
+      expect(screen.getByTestId("pieza-elegida")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Sacarla o elegir las parecidas" })).toBeNull();
+    });
+
+    it("al volver de Modelo: arriba, con el veredicto, y el edificio entero", () => {
+      poner();
+      const p = conModelo({ onVerEnModelo: vi.fn() });
+      const { rerender } = render(<AssemblyWindow {...p} />);
+      tocarla();
+      expect(screen.getByTestId("visor").dataset.foco).toBe("A2");
+      const aside = document.querySelector("aside")!;
+      aside.scrollTop = 3478;
+      rerender(<AssemblyWindow {...p} oculto />);
+      rerender(<AssemblyWindow {...p} />);
+      expect(aside.scrollTop).toBe(0);
+      expect(screen.getByTestId("visor").dataset.foco).toBe("");
+      expect(screen.queryByTestId("pieza-elegida")).toBeNull();
+    });
+
+    it("con el panel corrido, el botón va también al lado de la pieza", () => {
+      poner();
+      render(<AssemblyWindow {...conModelo({ onVerEnModelo: vi.fn() })} />);
+      tocarla();
+      expect(screen.queryByText(/al lado de la pieza/)).toBeNull();
+      fireEvent.scroll(document.querySelector("aside")!, { target: { scrollTop: 900 } });
+      expect(screen.getByText("al lado de la pieza: Sacarla o elegir las parecidas")).toBeTruthy();
+    });
+  });
+
+  it("B5: en el celular se ve que el panel sigue, y al deslizar el veredicto queda fijo", () => {
+    poner();
+    render(<AssemblyWindow {...props()} />);
+    const aside = document.querySelector("aside")!;
+    const renglones = screen.getByTestId("lo-importante").querySelectorAll("li[data-fila]").length;
+    expect(screen.getByTestId("hay-mas-abajo").textContent).toBe(`Deslizá: hay ${renglones} cosas para mirar`);
+    expect(screen.queryByTestId("veredicto-fijo")).toBeNull();
+    fireEvent.scroll(aside, { target: { scrollTop: 300 } });
+    expect(screen.queryByTestId("hay-mas-abajo")).toBeNull();
+    expect(screen.getByTestId("veredicto-fijo").textContent).toBe(veredictoUnico(leer({ preguntas: PREGUNTAS })).fraseSola);
+    fireEvent.scroll(aside, { target: { scrollTop: 0 } });
+    expect(screen.queryByTestId("veredicto-fijo")).toBeNull();
   });
 
   it("después de aplicar y de deshacer, el panel vuelve arriba con el reporte nuevo", async () => {

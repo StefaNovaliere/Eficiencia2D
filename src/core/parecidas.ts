@@ -103,3 +103,20 @@ export function piezasParecidas(
     return otros !== null && lados.every((l, i) => casiIgual(l, otros[i]));
   });
 }
+
+/** Hacia dónde mira la pared no hace a su tipo: «Pared - Este #5» y «Pared - Oeste #9» son lo mismo. */
+const ORIENTACION = / - (noreste|noroeste|sureste|suroeste|norte|sur|este|oeste)(?![\p{L}\d])/giu;
+
+/**
+ * Cuáles no se llaman como el resto, sin contar el número ni la orientación: tres «Pared - Este
+ * #5 (4/4)» entre treinta «Pared - Oeste #53». Es sólo el nombre: no dice que estén mal elegidas.
+ * Sin una mayoría clara (más de la mitad) no se marca ninguna.
+ */
+export function nombresDistintos(nombres: string[]): Set<number> {
+  const tipos = nombres.map((n) => n.replace(ORIENTACION, "").replace(/\d+/g, "#").toLowerCase().trim());
+  const cuantos = new Map<string, number>();
+  for (const t of tipos) cuantos.set(t, (cuantos.get(t) ?? 0) + 1);
+  const comun = [...cuantos].find(([, n]) => n * 2 > nombres.length)?.[0];
+  if (nombres.length < 3 || comun === undefined) return new Set();
+  return new Set(tipos.flatMap((t, i) => (t === comun ? [] : [i])));
+}

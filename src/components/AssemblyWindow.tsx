@@ -84,6 +84,7 @@ import {
   tamañoEnMaqueta,
   textoEscalaRecalculada,
   textoActualizado,
+  textoMenores,
   paraRevisarEnTexto,
   veredictoUnico,
 } from "@/core/revision-resumen";
@@ -101,8 +102,11 @@ import { useUIStore } from "@/stores/uiStore";
 // Helpers
 // ---------------------------------------------------------------------------
 
+/** Coma decimal, con las cifras fijas. */
+const conComa = (n: number, dec: number) => n.toFixed(dec).replace(".", ",");
+
 function fmt(m: number, dec = 2) {
-  return (m * 100).toFixed(dec);
+  return conComa(m * 100, dec);
 }
 
 /** Alinea la respuesta del backend con overrides locales (descartes, etc.). */
@@ -217,7 +221,7 @@ function PrintPanelCard({ panel }: { panel: AssemblyPanel }) {
       </div>
       <p className="text-xs text-base-content/60 font-mono">
         {fmt(panel.width_m)} × {fmt(panel.height_m)} cm &nbsp;|&nbsp;{" "}
-        {panel.area_m2.toFixed(3)} m²
+        {conComa(panel.area_m2, 3)} m²
       </p>
     </div>
   );
@@ -276,6 +280,63 @@ function InteractivePanelCard({
         {panel.area_m2.toLocaleString("es-AR", { maximumFractionDigits: 2 })} m²
       </p>
     </button>
+  );
+}
+
+/** E3: sacar piezas y elegir las parecidas está sólo en Modelo; desde acá se llega con la pieza ya elegida. */
+const TEXTO_IR_A_MODELO = "Sacarla o elegir las parecidas";
+const COLOR_DEL_VEREDICTO = { arma: "text-success", mirar: "text-warning", no_arma: "text-error" } as const;
+
+/** B6: la pieza elegida, debajo del veredicto. Antes abría la lista entera y se llevaba el panel. */
+function PiezaElegida({
+  id,
+  panel,
+  tipo,
+  escala,
+  objetos,
+  onVerEnModelo,
+  onSoltar,
+}: {
+  id: string;
+  panel?: AssemblyPanel;
+  tipo: string;
+  escala: number;
+  objetos: string[];
+  onVerEnModelo?: () => void;
+  onSoltar: () => void;
+}) {
+  return (
+    <section
+      data-testid="pieza-elegida"
+      aria-label="Pieza elegida"
+      className="assembly-no-print my-1.5 rounded-lg border border-primary/50 bg-base-100 px-2.5 py-2"
+    >
+      <p className="text-sm leading-snug">
+        <b className="font-mono text-primary">{id}</b> · {tipo}
+        {panel && <> · {tamañoEnMaqueta(panel.width_m, panel.height_m, escala)} en la maqueta</>}
+      </p>
+      {(panel || objetos.length > 0) && (
+        <p className="truncate text-xs text-base-content/70" title={objetos.join(", ") || undefined}>
+          {panel && `${tamañoEnEdificio(panel.width_m, panel.height_m)} de edificio`}
+          {objetos.length > 0 && `${panel ? " · " : ""}${objetos[0]}${objetos.length > 1 ? ` y ${objetos.length - 1} más` : ""}`}
+        </p>
+      )}
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {onVerEnModelo && (
+          <button type="button" className="btn btn-outline btn-sm min-h-10 pointer-coarse:min-h-11" onClick={onVerEnModelo}>
+            {TEXTO_IR_A_MODELO}
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm min-h-10 pointer-coarse:min-h-11"
+          onClick={onSoltar}
+          title="Soltar la pieza elegida y volver a ver el edificio entero"
+        >
+          Soltar la pieza
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -435,7 +496,7 @@ function DimensionsTable({
               <td className="text-xs text-base-content/60">{categoryLabel(p.category, p.id)}</td>
               <td className="font-mono text-sm">{tamañoEnMaqueta(p.width_m, p.height_m, escala)}</td>
               <td className="font-mono text-sm text-base-content/60">{tamañoEnEdificio(p.width_m, p.height_m)}</td>
-              <td className="font-mono text-sm">{p.area_m2.toFixed(3)}</td>
+              <td className="font-mono text-sm">{conComa(p.area_m2, 3)}</td>
             </tr>
           ))}
         </tbody>
@@ -616,12 +677,10 @@ export interface AssemblyWindowProps {
   onPedirEfectos?: () => Promise<EfectosVerificacion>;
   /** Arreglo con IA (§7.15). Sin esto no se ofrece. */
   arregloIA?: ServicioArregloIA<void>;
-  /**
-   * La selección es una sola para los dos modos (§7): el grupo seleccionado en
-   * Modelo llega acá, y elegir una pieza acá lo selecciona allá.
-   */
-  grupoSeleccionado?: number | null;
+  /** Elegir una pieza acá la deja elegida también en Modelo. */
   onSeleccionarGrupo?: (grupo: number | null) => void;
+  /** Pasa a Modelo con esa pieza elegida: ahí se saca o se eligen las parecidas. */
+  onVerEnModelo?: (grupo: number) => void;
   /**
    * En modo Modelo queda montado y oculto, sin dibujar: volver a Armado no
    * reconstruye la maqueta (en el modelo grande eran varios segundos).
@@ -676,8 +735,8 @@ export default function AssemblyWindow({
   proyecto = null,
   onPedirEfectos,
   arregloIA,
-  grupoSeleccionado = null,
   onSeleccionarGrupo,
+  onVerEnModelo,
   oculto = false,
   onCambiarMedida,
   onGirar,
@@ -1311,25 +1370,14 @@ export default function AssemblyWindow({
     [handleSelectPanel, selectedPanelId],
   );
   elegirPiezaRef.current = handleSelectPanel;
-  /** F: la lista de piezas viene plegada; elegir una en el 3D la abre. */
+  /**
+   * B6: la lista de piezas la abre sólo la persona. Elegir una en el 3D la muestra en su
+   * tarjeta, debajo del veredicto, y no mueve el panel.
+   */
   const [listaAbierta, setListaAbierta] = useState(false);
   // En los pasos del recorrido que muestran el panel, abierta: uno de ellos la explica.
   const recorridoEnElPanel = useUIStore((st) => st.pasoDelRecorrido?.pantalla === "armado" && st.pasoDelRecorrido.efecto === null);
   const verLista = listaAbierta || recorridoEnElPanel;
-  /** Tocar la pieza en el visor la muestra en la lista. */
-  const elegirDesdeVisor = useCallback(
-    (id: string) => {
-      const nueva = alternarPieza(selectedPanelId, id);
-      handleSelectPanel(nueva);
-      if (!nueva) return;
-      setListaAbierta(true);
-      requestAnimationFrame(() => {
-        const tarjeta = listaRef.current?.querySelector<HTMLElement>(`[data-pieza="${CSS.escape(nueva)}"]`);
-        tarjeta?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      });
-    },
-    [handleSelectPanel, selectedPanelId],
-  );
   const [mirandoLaPregunta, setMirandoLaPregunta] = useState(false);
   /** A2: ✕ Ver todo el edificio, Esc, clic en el fondo: nada elegido. */
   const salirDelLugar = useCallback(() => {
@@ -1492,15 +1540,67 @@ export default function AssemblyWindow({
       }, 150);
     }, 1100);
   }, [salirDelLugar]);
-  // Lo seleccionado en Modelo: su pieza (o la que lo contiene, si está fusionado).
+  /** El panel se corrió hacia abajo: su veredicto ya no se ve. */
+  const [panelBajado, setPanelBajado] = useState(false);
+  /**
+   * E3: al volver de Modelo, el veredicto a la vista y el edificio entero. Lo elegido allá sigue
+   * elegido allá; acá, enfocarlo dejaba la cámara adentro de la casa.
+   */
+  const estabaOculto = useRef(oculto);
   useEffect(() => {
-    if (grupoSeleccionado == null) return;
-    const dueño = nestingData?.absorbedGroups?.get(grupoSeleccionado) ?? grupoSeleccionado;
-    const etiqueta = phase1Corte.panelIdByGroup?.[dueño];
-    if (etiqueta) setSelectedPanelId(etiqueta);
-    // Sólo cuando cambia la selección de afuera.
+    const vuelve = estabaOculto.current && !oculto;
+    estabaOculto.current = oculto;
+    if (!vuelve) return;
+    setMirandoLaPregunta(false);
+    seleccionar(null);
+    setSelectedPanelId(null);
+    if (listaRef.current) listaRef.current.scrollTop = 0;
+    setPanelBajado(false);
+    // Sólo al volver a mostrarse.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [grupoSeleccionado]);
+  }, [oculto]);
+  /** El celular le da más alto al 3D mientras se arma de a una pieza. */
+  const [pasoAPaso, setPasoAPaso] = useState(false);
+
+  const grupoDeLaElegida = selectedPanelId ? grupoDeEtiqueta.get(selectedPanelId) : undefined;
+  /** Un peldaño, por ejemplo, no tiene su pieza en el modelo: ahí no hay adónde ir. */
+  const irAModelo =
+    onVerEnModelo && grupoDeLaElegida !== undefined && gruposPorId.has(grupoDeLaElegida)
+      ? () => onVerEnModelo(grupoDeLaElegida)
+      : undefined;
+  const panelElegido = selectedPanelId ? panelMap.get(selectedPanelId) : undefined;
+  const tarjetaElegida = selectedPanelId ? (
+    <PiezaElegida
+      id={selectedPanelId}
+      panel={panelElegido}
+      tipo={
+        nombreDeEscalera(selectedPanelId, verificacion?.escaleras ?? []) ??
+        (panelElegido ? categoryLabel(panelElegido.category, selectedPanelId) : "Pieza")
+      }
+      escala={scale}
+      objetos={objetosDePieza(selectedPanelId)}
+      onVerEnModelo={irAModelo}
+      onSoltar={() => handleSelectPanel(null)}
+    />
+  ) : null;
+
+  const unico = verificacion ? veredictoUnico(verificacion, alLado) : null;
+  /** B5: lo que hay más abajo, contado igual que en el panel. */
+  const loQueSigue = !unico
+    ? ""
+    : unico.renglones > 0
+      ? `Deslizá: hay ${unico.renglones === 1 ? "1 cosa" : `${unico.renglones} cosas`} para ${unico.nivel === "arma" ? "tener en cuenta" : "mirar"}`
+      : unico.menores > 0
+        ? `Deslizá: hay ${textoMenores(unico.menores)}`
+        : "Deslizá para ver el resto";
+  const bajarALoImportante = () => {
+    const aside = listaRef.current;
+    const el = aside?.querySelector('[data-testid="lo-importante"], [data-tour="armado-avisos"]');
+    if (!aside || !el) return;
+    // Lugar para el veredicto, que queda fijo arriba.
+    const top = el.getBoundingClientRect().top - aside.getBoundingClientRect().top - 52;
+    aside.scrollBy?.({ top, behavior: "smooth" });
+  };
 
   const sacadasSinDecir = sacadasDelCartel.filter((p) => !yaEnElReporte.has(p.grupo));
   const preguntaPendiente = preguntaCortar !== null && respuestaCortar.cortar !== firmaPregunta;
@@ -1711,7 +1811,10 @@ export default function AssemblyWindow({
       <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
 
         {/* 3D Viewer panel — hidden on print */}
-        <div data-tour="armado-visor" className="assembly-3d-panel assembly-no-print relative min-w-0 h-[46vh] shrink-0 border-b md:h-auto md:shrink md:flex-1 md:border-b-0 md:border-r border-base-300/30">
+        <div data-tour="armado-visor" className={`assembly-3d-panel assembly-no-print relative min-w-0 ${
+            // B5: en el celular, la mitad de abajo es para el veredicto y los avisos.
+            pasoAPaso ? "h-[46vh]" : "portrait:h-[27dvh] portrait:min-h-[170px] landscape:h-[46vh]"
+          } shrink-0 border-b md:h-auto! md:min-h-0! md:shrink md:flex-1 md:border-b-0 md:border-r border-base-300/30`}>
           {/*
             Con datos ya cargados, re-verificar no tapa nada: puede tardar ~20 s
             en un modelo grande, y desmontar el visor perdía la cámara y la
@@ -1789,9 +1892,12 @@ export default function AssemblyWindow({
                 colorPorEstado={colorPorEstado}
                 onAbrirNudo={(id) => seleccionar(claveNudo(id))}
                 onSalirDelLugar={salirDelLugar}
-                onElegirPieza={elegirDesdeVisor}
+                onElegirPieza={alternarPanel}
                 registrarCaptura={registrarCaptura}
                 ordenVerTerminada={ordenTerminada}
+                onPasoAPaso={setPasoAPaso}
+                // Con el panel corrido, su tarjeta no se ve: el botón va también al lado de la pieza.
+                accionDePieza={panelBajado && irAModelo ? { texto: TEXTO_IR_A_MODELO, onClick: irAModelo } : undefined}
               />
             </ErrorBoundary>
           )}
@@ -1804,7 +1910,10 @@ export default function AssemblyWindow({
           debajo (el cartel de aberturas) quedaba pegado al borde, como si
           tapara los botones de la ficha abierta.
         */}
-        <aside ref={listaRef} className="assembly-content w-full md:w-[420px] lg:w-[480px] flex flex-col bg-base-50 print:w-full print:max-w-full flex-1 min-h-0 md:flex-none md:shrink-0 md:border-l border-base-300/30 print:border-none overflow-y-auto custom-scrollbar print:overflow-visible">
+        <aside
+          ref={listaRef}
+          onScroll={(e) => setPanelBajado(e.currentTarget.scrollTop > 40)}
+          className="assembly-content w-full md:w-[420px] lg:w-[480px] flex flex-col bg-base-50 print:w-full print:max-w-full flex-1 min-h-0 md:flex-none md:shrink-0 md:border-l border-base-300/30 print:border-none overflow-y-auto custom-scrollbar print:overflow-visible">
 
           {/*
             Chequeo de ensamble del backend. Con avisos, las piezas en conflicto
@@ -1813,11 +1922,12 @@ export default function AssemblyWindow({
             es la señal de que se puede mandar a cortar.
           */}
           {/* A10: pegado arriba de la lista: en el celular quedaba escondido bajo el visor. */}
+          <div className="assembly-no-print sticky top-0 z-20 shrink-0">
           {comparacion && (
             <div
               role="status"
               data-testid="que-cambio"
-              className="assembly-no-print sticky top-0 z-20 shrink-0 flex items-start gap-2 px-3 py-2 border-b border-base-300/30 bg-base-100 shadow-sm"
+              className="flex items-start gap-2 px-3 py-2 border-b border-base-300/30 bg-base-100 shadow-sm"
             >
               <div className="flex-1 text-[13px] leading-snug">
                 <p className="text-xs text-base-content/75">{comparacion.etiqueta}</p>
@@ -1844,6 +1954,24 @@ export default function AssemblyWindow({
               </button>
             </div>
           )}
+          {/* B5: en el celular, el veredicto queda fijo al deslizar. */}
+          {panelBajado && unico && giro !== "girando" && (
+            <div
+              data-testid="veredicto-fijo"
+              className="absolute inset-x-0 top-full border-b border-base-300/50 bg-base-100 px-3 py-1.5 shadow-md md:hidden"
+            >
+              <p className={`text-sm font-semibold leading-snug ${COLOR_DEL_VEREDICTO[unico.nivel]}`}>
+                {unico.fraseSola}
+                {enCurso && <span className="font-normal text-base-content/75"> · Recalculando…</span>}
+              </p>
+              {selectedPanelId && irAModelo && (
+                <button type="button" className="btn btn-outline btn-sm mt-1 min-h-11" onClick={irAModelo}>
+                  {selectedPanelId} · {TEXTO_IR_A_MODELO}
+                </button>
+              )}
+            </div>
+          )}
+          </div>
 
           {!enCurso && !loading && (
             <AvisoPlaca elegida={placaMm} calculada={verificacion?.espesorPlacaMm} />
@@ -1873,7 +2001,7 @@ export default function AssemblyWindow({
 
           {/* Sin reporte no hay veredicto debajo del cual ir: lo que se sacó se dice igual. */}
           {displayData && !verificacion && cartelCortar}
-          {!verificacion && <div className="shrink-0 px-2 pb-2">{tuEdificio()}</div>}
+          {!verificacion && <div className="shrink-0 space-y-2 px-2 pb-2">{tarjetaElegida}{tuEdificio()}</div>}
 
           {displayData && verificacion !== undefined && (
             <div className="assembly-no-print shrink-0">
@@ -1912,7 +2040,13 @@ export default function AssemblyWindow({
                 pregunta={cartelCortar}
                 piezasEnDuda={preguntaPendiente ? firmaPregunta.split(",").length : 0}
                 onIrALaPregunta={mirarLaPregunta}
-                edificio={tuEdificio}
+                // El primer lugar debajo del veredicto.
+                edificio={(escalaYMaterial) => (
+                  <>
+                    {tarjetaElegida}
+                    {tuEdificio(escalaYMaterial)}
+                  </>
+                )}
                 girando={giro === "girando"}
                 onRecuperar={onSacarPiezas ? recuperarPiezas : undefined}
                 ocupado={loading}
@@ -2012,7 +2146,7 @@ export default function AssemblyWindow({
                         {formatWarningMeasure(w.measureMm)}
                         {w.toleranceMm != null && (
                           <span className="text-base-content/35">
-                            {" "}(tol. {w.toleranceMm} mm)
+                            {" "}(tol. {String(w.toleranceMm).replace(".", ",")} mm)
                           </span>
                         )}
                       </span>
@@ -2262,31 +2396,19 @@ export default function AssemblyWindow({
             </details>
           )}
 
-          {displayData && (verificacion || selectedPanelId) && (
+          {displayData && verificacion && (
             <div className="assembly-no-print flex flex-wrap items-center gap-1 border-b border-base-300/30 bg-base-100 px-3 py-1.5 shrink-0">
-              {verificacion && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-ghost min-h-10 gap-1.5"
-                  onClick={() => setColorPorEstado((v) => !v)}
-                  data-tour="armado-color"
-                  aria-pressed={colorPorEstado}
-                  title={colorPorEstado ? "Volver a ver la madera; los problemas siguen marcados" : "Pintar cada pieza según si encaja"}
-                >
-                  <Palette className="w-3.5 h-3.5" />
-                  {colorPorEstado ? "Color: estado" : "Color: madera"}
-                </button>
-              )}
-              {selectedPanelId && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-ghost ml-auto min-h-10 text-base-content/70"
-                  onClick={() => handleSelectPanel(null)}
-                  title="Soltar la pieza elegida y volver a ver el edificio entero"
-                >
-                  Soltar la pieza
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost min-h-10 gap-1.5"
+                onClick={() => setColorPorEstado((v) => !v)}
+                data-tour="armado-color"
+                aria-pressed={colorPorEstado}
+                title={colorPorEstado ? "Volver a ver la madera; los problemas siguen marcados" : "Pintar cada pieza según si encaja"}
+              >
+                <Palette className="w-3.5 h-3.5" />
+                {colorPorEstado ? "Color: estado" : "Color: madera"}
+              </button>
             </div>
           )}
           {displayData && verificacion && colorPorEstado && <ReferenciaDeColores />}
@@ -2380,6 +2502,20 @@ export default function AssemblyWindow({
             )}
 
           </div>
+          {/* B5: en el celular nada decía que el panel sigue. Se va al empezar a deslizar. */}
+          {displayData && unico && !panelBajado && (
+            <div className="assembly-no-print sticky bottom-0 z-20 h-0 shrink-0 md:hidden">
+              <button
+                type="button"
+                data-testid="hay-mas-abajo"
+                className="absolute inset-x-0 bottom-0 flex min-h-11 items-center justify-center gap-1.5 border-t border-base-300 bg-base-100 px-3 text-sm font-semibold"
+                onClick={bajarALoImportante}
+              >
+                {loQueSigue}
+                <ChevronDown className="h-4 w-4 shrink-0" />
+              </button>
+            </div>
+          )}
         </aside>
       </div>
     </div>

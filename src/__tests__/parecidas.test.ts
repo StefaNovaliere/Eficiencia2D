@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ladosDePieza, piezasParecidas } from "@/core/parecidas";
+import { ladosDePieza, nombresDistintos, piezasParecidas } from "@/core/parecidas";
 import { getEffectiveCategory } from "@/core/discard-by-area";
 import type { FaceCategory, GeometryGroup } from "@/core/group-classifier";
 import type { Face3D } from "@/core/types";
@@ -65,5 +65,17 @@ describe("piezas parecidas", () => {
   it("mide los lados en el plano de la pieza", () => {
     const [largo, ancho, grueso] = ladosDePieza(caras, piezas[girada - 1])!;
     expect([largo, ancho, grueso].map((x) => +x.toFixed(3))).toEqual([10.45, 0.75, 0]);
+  });
+});
+
+describe("las que no se llaman como el resto", () => {
+  const lamas = ["Pared - Oeste #53", "Pared - Este #57", "Pared - Oeste #61", "Pared - Este #71"];
+  it("tres pedazos entre las lamas se marcan; el número y la orientación no cuentan", () => {
+    expect([...nombresDistintos([...lamas, "Pared - Este #5 (4/4)", "Pared - Este #45 (4/4)", "Pared - Este #6 (4/4)"])]).toEqual([4, 5, 6]);
+    expect(nombresDistintos(lamas).size).toBe(0);
+  });
+  it("sin una mayoría clara no se marca ninguna", () => {
+    expect(nombresDistintos(["Pared #1", "Losa #2"]).size).toBe(0);
+    expect(nombresDistintos(["Pared #1", "Losa #2", "Techo #3"]).size).toBe(0);
   });
 });

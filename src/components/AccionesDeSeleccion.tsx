@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 import { Copy, RotateCcw, Trash2 } from "lucide-react";
 
-/** "las 59 parecidas" / "la parecida". */
-export const textoElegirParecidas = (n: number) => (n === 1 ? "Elegir la parecida" : `Elegir las ${n} parecidas`);
+/** `n` cuenta también la que ya está elegida: es lo que después dice «N piezas elegidas». */
+export const textoMismaMedida = (n: number) => `Elegir las ${n} de la misma medida`;
 
 /**
  * Lo que se puede hacer con lo elegido en el modo Modelo, a la vista arriba del panel: sumar
@@ -12,7 +12,7 @@ export const textoElegirParecidas = (n: number) => (n === 1 ? "Elegir la parecid
  * menú del botón derecho. Nada se saca solo: elegir y sacar son dos toques distintos.
  */
 export default function AccionesDeSeleccion({
-  parecidas,
+  mismaMedida,
   seCortan,
   sacadas,
   descartadas,
@@ -21,8 +21,8 @@ export default function AccionesDeSeleccion({
   onRecuperar,
   onCortarComo,
 }: {
-  /** Cuántas piezas parecidas quedan sin elegir (0: el botón no aparece). */
-  parecidas: number;
+  /** Cuántas quedarían elegidas, contando ésta (0: no hay otras, y el botón no aparece). */
+  mismaMedida: number;
   /** De lo elegido: cuántas entran hoy a la maqueta. */
   seCortan: number;
   /** De lo elegido: cuántas sacó la persona. */
@@ -37,9 +37,13 @@ export default function AccionesDeSeleccion({
   const cuantas = (n: number) => (seCortan + sacadas + descartadas === 1 ? "" : ` (${n})`);
   return (
     <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label="Qué hacer con lo elegido">
-      {parecidas > 0 && (
-        <Boton principal onClick={onElegirParecidas} titulo="Suma a lo elegido las piezas de la misma clase y casi la misma medida. No saca nada.">
-          <Copy size={15} /> {textoElegirParecidas(parecidas)}
+      {mismaMedida > 0 && (
+        <Boton
+          principal
+          onClick={onElegirParecidas}
+          titulo="Suma a lo elegido las piezas de la misma clase y la misma medida (hasta un 5 % de diferencia). Las de otra medida quedan sin elegir. No saca nada."
+        >
+          <Copy size={15} className="shrink-0" /> {textoMismaMedida(mismaMedida)}
         </Boton>
       )}
       {seCortan > 0 && (
@@ -78,7 +82,7 @@ function Boton({
       type="button"
       onClick={onClick}
       title={titulo}
-      className={`btn btn-sm min-h-10 gap-1.5 pointer-coarse:min-h-11 ${principal ? "btn-primary" : "btn-outline"}`}
+      className={`btn btn-sm h-auto min-h-10 gap-1.5 leading-tight pointer-coarse:min-h-11 max-sm:flex-[1_1_40%] max-sm:px-2 ${principal ? "btn-primary" : "btn-outline"}`}
     >
       {children}
     </button>

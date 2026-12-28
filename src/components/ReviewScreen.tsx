@@ -27,7 +27,7 @@ import CameraNavigationSelect from "./CameraNavigationSelect";
 import VisibilityFilters from "./VisibilityFilters";
 import type { FaceCategory, GeometryGroup } from "@/core/group-classifier";
 import { getEffectiveCategory } from "@/core/discard-by-area";
-import { piezasParecidas } from "@/core/parecidas";
+import { nombresDistintos, piezasParecidas } from "@/core/parecidas";
 import { veredictoUnico } from "@/core/revision-resumen";
 import type { Phase1Result, ClassificationOverride } from "@/core/pipeline";
 import type { WallWallJoint } from "@/core/assembly-adjuster";
@@ -1275,6 +1275,13 @@ export default function ReviewScreen({
     return piezasParecidas(phase1.faces, candidatas, selectedGroup, overrides);
   }, [selectedGroup, displayGroups, phase1.faces, hiddenGroupIds, visibleCategories, overrides]);
 
+  /** Entre varias elegidas, las que no se llaman como el resto: van primero y marcadas. */
+  const conOtroNombre = useMemo(() => {
+    const gs = displayGroups.filter((g) => selectedGroupIds.has(g.id));
+    const cuales = nombresDistintos(gs.map((g) => nombreVisible(g)));
+    return gs.filter((_, i) => cuales.has(i));
+  }, [displayGroups, selectedGroupIds]);
+
   const elegirParecidas = useCallback(() => {
     if (parecidas.length === 0) return;
     setSelectedGroupIds((prev) => new Set([...prev, ...parecidas.map((g) => g.id)]));
@@ -1496,9 +1503,14 @@ export default function ReviewScreen({
   // Celular en vertical: tocar un componente abre su hoja abajo (el panel
   // arranca cerrado y, si no, la selección no se veía en ningún lado).
   const habiaSeleccion = useRef(false);
+  /** La hoja arranca baja (qué es y qué se puede hacer), para que la casa se vea; se sube si hace falta. */
+  const [hojaSubida, setHojaSubida] = useState(false);
   useEffect(() => {
     const hay = selectedGroupIds.size > 0;
-    if (hoja && hay && !habiaSeleccion.current) setHideSidebar(false);
+    if (hoja && hay && !habiaSeleccion.current) {
+      setHideSidebar(false);
+      setHojaSubida(false);
+    }
     habiaSeleccion.current = hay;
   }, [hoja, selectedGroupIds]);
 
@@ -1506,6 +1518,7 @@ export default function ReviewScreen({
   const handleStartNote = useCallback(() => {
     if (selectedGroupIds.size !== 1) return;
     setHideSidebar(false);
+    setHojaSubida(true);
     setSidebarTab("seleccion");
     setNoteFocusKey((k) => k + 1);
   }, [selectedGroupIds.size]);
@@ -2708,6 +2721,20 @@ export default function ReviewScreen({
     setSavedMarkLines,
   ]);
 
+  /** E3: de la pieza elegida en Armado a la misma pieza en Modelo, visible y con sus botones a mano. */
+  const verPiezaEnModelo = (grupo: number) => {
+    // Con un corte a mano, en su lugar están los pedazos.
+    const suyos = displayGroups.filter((g) => g.id === grupo || cutGroupOwnerId(g.id) === grupo);
+    setModo("modelo");
+    if (suyos.length === 0) return;
+    const ids = suyos.map((g) => g.id);
+    setSelectedGroupIds(new Set(ids));
+    setHiddenGroupIds((prev) => (ids.some((id) => prev.has(id)) ? new Set([...prev].filter((id) => !ids.includes(id))) : prev));
+    setVisibleCategories((prev) => new Set([...prev, ...suyos.map((g) => getEffectiveCategory(g, overrides))]));
+    setHideSidebar(false);
+    setHojaSubida(false);
+  };
+
   const verificacionActual = instructivoData?.verificacion ?? null;
   const estadoDelVeredicto: EstadoDelVeredicto = assemblyLoading
     ? "calculando"
@@ -2724,6 +2751,62 @@ export default function ReviewScreen({
   );
   /** Con el panel cerrado (así arranca en celular), las solapas van en la franja de arriba del dibujo. */
   const solapasArriba = compact || hideSidebar;
+
+  /** Qué hay elegido y los botones de sacar y de elegir las de la misma medida. */
+  const loElegido = (
+    <>
+                {selectedGroupIds.size === 1 && selectedGroup ? (
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="h-3.5 w-3.5 shrink-0 rounded-full ring-1 ring-base-content/15"
+                      style={{
+                        background:
+                          SELECTION_DOT[getEffectiveCategory(selectedGroup, overrides)],
+                      }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate text-sm font-semibold text-base-content leading-tight">
+                        {nombreVisible(selectedGroup)}
+                      </h3>
+                      <p className="text-[11px] text-base-content/45 mt-0.5">
+                        {CATEGORY_LABEL_ES[getEffectiveCategory(selectedGroup, overrides)]}
+                        {" · "}
+                        {selectedGroup.totalArea.toLocaleString("es-AR", { maximumFractionDigits: 1 })} m²
+                      </p>
+                    </div>
+                    {panelIdByGroup.get(selectedGroup.id) && (
+                      <span className="font-mono text-[10px] text-base-content/45 bg-base-100 border border-base-300/40 px-1 rounded shrink-0">
+                        {panelIdByGroup.get(selectedGroup.id)}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-sm font-semibold text-base-content">
+                      {selectedGroupIds.size} piezas elegidas
+                    </p>
+                    {conOtroNombre.length > 0 && (
+                      <p data-testid="otro-nombre" className="mt-0.5 text-xs leading-snug text-base-content/85">
+                        <b className="font-semibold text-warning">Fijate si van:</b>{" "}
+                        {conOtroNombre.length === 1 ? "1 no se llama" : `${conOtroNombre.length} no se llaman`} como el resto (
+                        {conOtroNombre.slice(0, 3).map((g) => nombreVisible(g)).join(", ")}
+                        {conOtroNombre.length > 3 ? "…" : ""}).
+                      </p>
+                    )}
+                  </>
+                )}
+                <AccionesDeSeleccion
+                  mismaMedida={parecidas.length > 0 ? parecidas.length + 1 : 0}
+                  seCortan={elegidas.seCortan.length}
+                  sacadas={elegidas.sacadas.length}
+                  descartadas={elegidas.descartadas.length}
+                  onElegirParecidas={elegirParecidas}
+                  onSacar={() => cambiarClaseDe(elegidas.seCortan, "discard", avisoSacadas(elegidas.seCortan.length))}
+                  onRecuperar={() => cambiarClaseDe(elegidas.sacadas, null, avisoRecuperadas(elegidas.sacadas.length))}
+                  onCortarComo={(como) => cambiarClaseDe(elegidas.descartadas, como, avisoRecuperadas(elegidas.descartadas.length))}
+                />
+    </>
+  );
 
   // El panel del componente: al costado o, en un celular en vertical, como hoja inferior.
   const inspector = (
@@ -2763,46 +2846,7 @@ export default function ReviewScreen({
 
             {selectedGroupIds.size >= 1 && (
               <div className="px-4 py-3 border-b border-base-300/30 bg-base-100/70 shrink-0">
-                {selectedGroupIds.size === 1 && selectedGroup ? (
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      className="h-3.5 w-3.5 shrink-0 rounded-full ring-1 ring-base-content/15"
-                      style={{
-                        background:
-                          SELECTION_DOT[getEffectiveCategory(selectedGroup, overrides)],
-                      }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-sm font-semibold text-base-content leading-tight">
-                        {nombreVisible(selectedGroup)}
-                      </h3>
-                      <p className="text-[11px] text-base-content/45 mt-0.5">
-                        {CATEGORY_LABEL_ES[getEffectiveCategory(selectedGroup, overrides)]}
-                        {" · "}
-                        {selectedGroup.totalArea.toFixed(1)} m²
-                      </p>
-                    </div>
-                    {panelIdByGroup.get(selectedGroup.id) && (
-                      <span className="font-mono text-[10px] text-base-content/45 bg-base-100 border border-base-300/40 px-1 rounded shrink-0">
-                        {panelIdByGroup.get(selectedGroup.id)}
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-sm font-semibold text-base-content">
-                    {selectedGroupIds.size} piezas elegidas
-                  </p>
-                )}
-                <AccionesDeSeleccion
-                  parecidas={parecidas.length}
-                  seCortan={elegidas.seCortan.length}
-                  sacadas={elegidas.sacadas.length}
-                  descartadas={elegidas.descartadas.length}
-                  onElegirParecidas={elegirParecidas}
-                  onSacar={() => cambiarClaseDe(elegidas.seCortan, "discard", avisoSacadas(elegidas.seCortan.length))}
-                  onRecuperar={() => cambiarClaseDe(elegidas.sacadas, null, avisoRecuperadas(elegidas.sacadas.length))}
-                  onCortarComo={(como) => cambiarClaseDe(elegidas.descartadas, como, avisoRecuperadas(elegidas.descartadas.length))}
-                />
+                {loElegido}
                 {/*
                   B16: este panel se abre con un toque (a veces sin querer) y su
                   vocabulario asusta. Una línea dice para qué es, que no hace falta
@@ -2817,7 +2861,7 @@ export default function ReviewScreen({
                   </p>
                   <button
                     type="button"
-                    className="btn btn-xs btn-outline shrink-0"
+                    className="btn btn-xs btn-outline shrink-0 pointer-coarse:min-h-11"
                     onClick={() => setSelectedGroupIds(new Set())}
                   >
                     Cerrar
@@ -3174,7 +3218,9 @@ export default function ReviewScreen({
             {/* Lista de capas cuando hay 2 o más seleccionadas */}
             {selectedGroupIds.size >= 2 &&
               (() => {
-                const selectedGroups = Array.from(selectedGroupIds).map(
+                const otroNombre = new Set(conOtroNombre.map((g) => g.id));
+                const enOrden = [...otroNombre, ...[...selectedGroupIds].filter((id) => !otroNombre.has(id))];
+                const selectedGroups = enOrden.map(
                   (id) => ({
                     id,
                     group: phase1.groups.find((g) => g.id === id),
@@ -3208,6 +3254,9 @@ export default function ReviewScreen({
                           <span className="flex-1 truncate text-base-content/80 text-xs">
                             {(group ? nombreVisible(group) : "") || `Grupo ${id}`}
                           </span>
+                          {otroNombre.has(id) && (
+                            <span className="shrink-0 rounded bg-warning/20 px-1 text-xs text-base-content">otro nombre</span>
+                          )}
                           {pid && (
                             <span className="font-mono text-[10px] text-base-content/40 bg-base-100 border border-base-300/50 px-1 rounded">
                               {pid}
@@ -3897,7 +3946,19 @@ export default function ReviewScreen({
       {/* Celular en vertical: el panel del componente es una hoja abajo, de
           altura acotada, que se cierra con el botón o deslizándola hacia abajo. */}
       {hoja && !hideSidebar && (
-        <HojaInferior titulo="Componente" onCerrar={() => setHideSidebar(true)}>
+        <HojaInferior
+          titulo="Componente"
+          onCerrar={() => setHideSidebar(true)}
+          resumen={
+            selectedGroupIds.size > 0 ? (
+              <div data-tour="inspector" className="px-4 pb-3 pt-2">
+                {loElegido}
+              </div>
+            ) : undefined
+          }
+          subida={hojaSubida}
+          onSubir={setHojaSubida}
+        >
           {inspector}
         </HojaInferior>
       )}
@@ -3954,8 +4015,8 @@ export default function ReviewScreen({
           }}
           onPedirEfectos={pedirEfectos}
           arregloIA={arregloIAConEstado}
-          grupoSeleccionado={selectedGroupIds.size === 1 ? [...selectedGroupIds][0] : null}
           onSeleccionarGrupo={(g) => setSelectedGroupIds(g == null ? new Set() : new Set([g]))}
+          onVerEnModelo={verPiezaEnModelo}
           nudoInicial={nudoInicial}
           onCambiarMedida={handleBack}
           onGirar={handleRotateAxis}

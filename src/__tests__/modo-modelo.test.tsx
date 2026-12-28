@@ -5,7 +5,9 @@ import { useEffect } from "react";
 // La pantalla de revisión de verdad; los dos visores 3D y el panel de Armado, no.
 vi.mock("next/dynamic", () => ({
   default: (f: () => unknown) =>
-    String(f).includes("AssemblyWindow") ? (p: { projectName?: string }) => <i data-testid="armado">{p.projectName}</i> : () => null,
+    String(f).includes("AssemblyWindow") ? (p: { projectName?: string; onVerEnModelo: (g: number) => void }) => (
+          <i data-testid="armado" onClick={() => p.onVerEnModelo(6)}>{p.projectName}</i>
+        ) : () => null,
 }));
 vi.mock("react-resizable-panels", () => {
   const Caja = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
@@ -215,7 +217,7 @@ describe("«Elegir todas las parecidas»", () => {
     await abrir({ previo: true });
     await aModelo();
     await elegir("Pared #1");
-    await tocar("Elegir las 4 parecidas");
+    await tocar("Elegir las 5 de la misma medida");
     expect(screen.getByText("5 piezas elegidas")).toBeInTheDocument();
     expect(ctx.savedOverrides).toEqual([]);
 
@@ -232,10 +234,10 @@ describe("«Elegir todas las parecidas»", () => {
     await abrir({ previo: true });
     await aModelo();
     await elegir("Pared #7");
-    expect(screen.queryByRole("button", { name: /parecida/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /misma medida/ })).toBeNull();
     await en(() => void fireEvent.click(screen.getAllByTitle("Ocultar en el visor 3D")[1]));
     await elegir("Pared #1");
-    expect(screen.getByRole("button", { name: "Elegir las 3 parecidas" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Elegir las 4 de la misma medida" })).toBeInTheDocument();
   });
 
   it("lo que ya venía descartado se puede cortar como pared o como piso", async () => {
@@ -245,6 +247,27 @@ describe("«Elegir todas las parecidas»", () => {
     expect(within(screen.getByRole("group", { name: "Qué hacer con lo elegido" })).getAllByRole("button")).toHaveLength(2);
     await tocar("Cortar como pared");
     expect(ctx.savedOverrides).toEqual([{ groupId: 8, newCategory: "wall" }]);
+  });
+
+  it("C6: la superficie va con coma", async () => {
+    await abrir({ previo: true });
+    await aModelo();
+    await elegir("Pared #1");
+    expect(screen.getByRole("heading", { name: "Pared #1" }).parentElement!.textContent).toBe("Pared #1Pared · 7,8 m²");
+  });
+
+  it("E3: desde Armado se llega con esa pieza elegida, aunque estuviera oculta", async () => {
+    await abrir({ previo: true });
+    await aModelo();
+    await tocar("Expandir capas");
+    await en(() => void fireEvent.click(screen.getAllByTitle("Ocultar en el visor 3D")[5]));
+    expect(screen.getByText("Ocultos")).toBeInTheDocument();
+    await tocar("Ver en Armado");
+    await en(() => void fireEvent.click(screen.getByTestId("armado")));
+    expect(useUIStore.getState().instructivoOpen).toBe(false);
+    expect(screen.getByRole("heading", { name: "Pared #6" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sacar de la maqueta" })).toBeInTheDocument();
+    expect(screen.queryByText("Ocultos")).toBeNull();
   });
 
   it("también desde el buscador", async () => {
@@ -294,6 +317,22 @@ describe("H3: celular en vertical", () => {
     await abrir({ previo: true });
     await aModelo();
     expect(screen.queryByText("Girá el celular")).toBeNull();
+  });
+
+  it("la hoja de la pieza arranca baja, con qué es y los dos botones, y se puede subir", async () => {
+    await abrir({ previo: true });
+    await aModelo();
+    await en(() => void fireEvent.click(screen.getByTestId("armado")));
+    const hoja = screen.getByTestId("hoja-inferior");
+    expect(hoja.style.height).toBe("");
+    expect(within(hoja).getByRole("heading", { name: "Pared #6" })).toBeInTheDocument();
+    expect(within(hoja).getByRole("button", { name: "Sacar de la maqueta" })).toBeInTheDocument();
+    expect(within(hoja).queryByText("Notas")).toBeNull();
+    await tocar("Ver más");
+    expect(hoja.style.height).toBe("50%");
+    expect(within(hoja).getByText("Notas")).toBeInTheDocument();
+    await tocar("Ver menos");
+    expect(within(hoja).queryByText("Notas")).toBeNull();
   });
 
   it("la pregunta por la vertical queda a la vista", async () => {
