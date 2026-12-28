@@ -115,7 +115,7 @@ const BEATS = [
     start: 0.34,
     step: "03 · anidado",
     title: "Vuelan a la plancha",
-    body: "Cada pieza se acomoda sola en la lámina de corte, agrupado por tipo y aprovechando el material.",
+    body: "Cada pieza se acomoda sola en la lámina de corte, y las chicas van en los huecos de las grandes.",
   },
   {
     start: 0.5,

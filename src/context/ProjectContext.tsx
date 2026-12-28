@@ -10,7 +10,7 @@ import type {
   SplitOp,
 } from "@/core/pipeline";
 import { DEFAULT_SHEET } from "@/core/sheet-nester";
-import { MODO_POR_DEFECTO } from "@/core/planchas-corte";
+import { JUNTAS_POR_DEFECTO, MODO_POR_DEFECTO } from "@/core/planchas-corte";
 import type { SheetConfig } from "@/core/types";
 import type { UserCut } from "@/core/user-cuts";
 import type { MarkLine } from "@/core/mark-lines";
@@ -189,7 +189,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   // ("todo en una plancha", plancha del tamaño elegido). Antes arrancaba en
   // cartón A4 y quien no tocaba el desplegable se llevaba planchitas de 18 × 23 cm.
   const [pdfPageMode, setPdfPageMode] = useState<PdfPageMode>(MODO_POR_DEFECTO);
-  const [combineSheets, setCombineSheets] = useState(false);
+  const [combineSheets, setCombineSheets] = useState(JUNTAS_POR_DEFECTO);
   const [minAreaM2, setMinAreaM2] = useState(1.0);
   const [pinTools, setPinTools] = useState(false);
   const [phase1Result, setPhase1Result] = useState<Phase1Result | null>(null);
@@ -384,7 +384,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     setScale(100);
     setPaper("A4");
     setPdfPageMode(MODO_POR_DEFECTO);
-    setCombineSheets(false);
+    setCombineSheets(JUNTAS_POR_DEFECTO);
     setMinAreaM2(1.0);
     setPinTools(false);
     setPhase1Result(null);

@@ -25,6 +25,12 @@ import type { Verificacion } from "./verificacion";
 export const MODO_POR_DEFECTO: PdfPageMode = "single_page";
 
 /**
+ * Paredes, pisos y escaleras en las mismas planchas en un proyecto nuevo (28/12, pedido del dueño). Los huecos
+ * grandes son de los pisos y las piezas chicas, de las paredes: separadas, ninguna aprovecha a la otra.
+ */
+export const JUNTAS_POR_DEFECTO = true;
+
+/**
  * Espesor de placa para el que se calcula todo, si todavía no llegó la
  * verificación. Es el que usa el backend si no se le dice otro (§7.11).
  */

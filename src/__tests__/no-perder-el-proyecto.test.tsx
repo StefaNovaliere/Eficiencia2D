@@ -200,6 +200,20 @@ describe("«Volver» en Revisar y armar no borra nada (A1)", () => {
   });
 });
 
+describe("paredes y pisos en las mismas planchas (28/12)", () => {
+  it("un proyecto nuevo arranca con todo junto; quien lo separó lo encuentra separado al recargar", async () => {
+    await cargarModelo();
+    expect(proyecto.combineSheets).toBe(true);
+    await act(async () => proyecto.setCombineSheets(false));
+    await respiro();
+    recargar();
+    await abrirPagina();
+    expect(proyecto.combineSheets).toBe(false);
+    await act(async () => proyecto.resetProject());
+    expect(proyecto.combineSheets).toBe(true);
+  });
+});
+
 describe("recargar no pierde el modelo sin avisar (A2)", () => {
   const GRANDE = 9_000_000;
 
