@@ -5,6 +5,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 let ruta = "/review";
 vi.mock("next/navigation", () => ({ usePathname: () => ruta, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ user: null, isLoadingAuth: false, isAuthenticated: false, isAdmin: false }) }));
+vi.mock("@/context/ProjectContext", () => ({ useProjectContext: () => ({ nestingData: null, setNestingData: vi.fn() }) }));
 vi.mock("@/components/command/CommandPalette", () => ({ default: () => null }));
 vi.mock("@/components/shell/FlowBottomBar", () => ({ default: () => <div>barra de abajo</div> }));
 vi.mock("@/components/tour/Recorrido", () => ({ default: () => null }));
