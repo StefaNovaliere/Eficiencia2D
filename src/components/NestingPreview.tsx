@@ -7,8 +7,6 @@ import { HelpCircle, PanelRightClose, PanelRightOpen, Trash2 } from "lucide-reac
 import type { NestingPreviewData } from "@/core/pipeline";
 import { DEFAULT_SHEET, type NestingPanel } from "@/core/sheet-nester";
 import {
-  ESTADO_DE_PIEZA,
-  GRAVEDAD,
   agruparCambios,
   alternarEnSeleccion,
   cambiosDeOperacion,
@@ -19,12 +17,10 @@ import {
   erroresPorEncuentro,
   medidaDeElemento,
   pluralDeTipo,
-  resultadoDeCambio,
   sumarSeleccion,
   type BordeElegido,
   type ElegidoConDatos,
   type ElementoElegido,
-  type ResultadoDeCambio,
 } from "@/core/plancha-edicion";
 import {
   MODOS_DE_CORTE,
@@ -84,7 +80,8 @@ import { getNestingCanvasColors, useTheme } from "@/context/ThemeContext";
 import type { PdfPageMode } from "@/context/ProjectContext";
 import VisorPlanchas, { COLOR_EDICION, type Herramienta, type SeccionDePlanchas } from "./VisorPlanchas";
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
-import { VEREDICTOS } from "@/components/ArregloConIA";
+import QuePaso from "@/components/QuePaso";
+import { HECHO_SIN_CAMBIOS, queCambio, type OpcionesDeCambio, type QueCambio } from "@/core/que-cambio";
 import ProbetaCard from "@/components/ProbetaCard";
 import RenglonesPendientes, { colorVeredicto } from "@/components/RenglonesPendientes";
 import { textoCobertura, textoPrecio, usePago } from "@/core/pago";
@@ -156,6 +153,8 @@ export interface NestingPreviewProps {
   onAbrirInstructivo?: () => void;
   /** True mientras se guarda y se pasa a la descarga. */
   confirmando?: boolean;
+  /** El modelo no se pudo guardar en este navegador (`textoSinGuardar`). */
+  sinGuardar?: string | null;
 }
 
 const NINGUNA: PiezaSacada[] = [];
@@ -569,13 +568,14 @@ export default function NestingPreview({
   onAbrirInstructivo,
   onAbrirNudo,
   confirmando = false,
+  sinGuardar = null,
 }: NestingPreviewProps) {
+  const [sinGuardarVisto, setSinGuardarVisto] = useState(false);
   const { theme } = useTheme();
   const canvasColors = useMemo(() => getNestingCanvasColors(theme), [theme]);
 
   // §6.11: editar las planchas. Sólo si el backend manda los elementos.
   const [editando, setEditando] = useState(false);
-  const barraPlegada = useUIStore((s) => s.flowBarCollapsed);
   const [herramienta, setHerramienta] = useState<Herramienta>("mover");
   const [seleccion, setSeleccion] = useState<ElementoElegido[]>([]);
   const conElementos =
@@ -693,10 +693,12 @@ export default function NestingPreview({
     etiqueta: string;
     ediciones?: EdicionDeBorde[];
     deshacer?: () => void;
+    /** Para contar qué pasó: si sacó piezas, qué lugar quiso arreglar. */
+    comparar?: OpcionesDeCambio;
   };
   const [cambioEnCurso, setCambioEnCurso] = useState<(Cambio & { nesting: NestingPreviewData }) | null>(null);
   const [ultimoCambio, setUltimoCambio] = useState<
-    (Cambio & { resultado: ResultadoDeCambio; plancha: { seccion: string; numero: number } | null }) | null
+    (Cambio & { resultado: QueCambio; plancha: { seccion: string; numero: number } | null }) | null
   >(null);
   const [enfoque, setEnfoque] = useState<{ grupos: number[]; seq: number } | null>(null);
   useEffect(() => {
@@ -707,7 +709,10 @@ export default function NestingPreview({
     const enPisos = enParedes ? null : dondeQuedo(nesting.floorNesting.sheets, cambio.grupo);
     setUltimoCambio({
       ...cambio,
-      resultado: resultadoDeCambio(previo.verificacion, nesting.verificacion, cambio.grupo),
+      resultado: queCambio(previo.verificacion, nesting.verificacion, {
+        ...cambio.comparar,
+        aberturas: { antes: previo.aberturasCerradas, despues: nesting.aberturasCerradas },
+      }),
       plancha: varias
         ? null
         : enParedes
@@ -732,6 +737,7 @@ export default function NestingPreview({
   };
 
   const editarBordes = (ediciones: EdicionDeBorde[], etiqueta?: string) => {
+    const lugar = nudoAbierto?.grupos;
     const antes = new Map<number, NestingPanel>();
     for (const e of ediciones) {
       const p = piezaPorGrupo(e.grupo);
@@ -747,6 +753,7 @@ export default function NestingPreview({
         pieza,
         etiqueta: etiqueta ?? `Correr un borde de ${pieza}`,
         ediciones,
+        comparar: { lugar },
         deshacer: onQuitarEdicion
           ? () => {
               for (const e of ediciones) onQuitarEdicion({ grupo: e.grupo, borde: e.borde });
@@ -757,6 +764,7 @@ export default function NestingPreview({
     onEditarBorde?.(ediciones);
   };
   const corregir = (correcciones: CorreccionDeBorde[]) => {
+    const lugar = nudoAbierto?.grupos;
     const antes = new Map<number, NestingPanel>();
     for (const c of correcciones) {
       for (const g of [c.grupo, c.contra]) {
@@ -773,6 +781,7 @@ export default function NestingPreview({
         grupo: c0.grupo,
         pieza,
         etiqueta: `Corregir el borde de ${pieza}`,
+        comparar: { lugar },
         deshacer: onQuitarCorreccion
           ? () => {
               for (const c of correcciones) onQuitarCorreccion({ grupo: c.grupo, contra: c.contra });
@@ -800,6 +809,7 @@ export default function NestingPreview({
       grupos: [...new Set(cambios.map((c) => c.grupo))],
       pieza: piezas.length === 1 ? piezas[0] : listaDeNombres(piezas),
       etiqueta: `${que}: ${ETIQUETA_OPERACION[nueva]}`,
+      comparar: { siNada: HECHO_SIN_CAMBIOS },
       deshacer: onOperacion || onOperaciones ? () => mandarOperaciones(previos) : undefined,
     });
     mandarOperaciones(cambios);
@@ -829,6 +839,7 @@ export default function NestingPreview({
       grupos,
       pieza: listaDeNombres(nombres),
       etiqueta: `Eliminar ${que.join(" y ")}`,
+      comparar: { saco: piezas.length > 0, siNada: HECHO_SIN_CAMBIOS },
       deshacer: () => onCambiarPiezas({ restaurar: piezas.map((p) => p.grupo), operaciones: antes }),
     });
     limpiarSeleccion();
@@ -1090,7 +1101,7 @@ export default function NestingPreview({
     if (cs.length === 0) return;
     const grupos = [...new Set(cs.map((c) => c.grupo))];
     const piezas = [...new Set(cs.map((c) => c.pieza))];
-    empezarCambio({ grupo: grupos[0], grupos, pieza: listaDeNombres(piezas), etiqueta });
+    empezarCambio({ grupo: grupos[0], grupos, pieza: listaDeNombres(piezas), etiqueta, comparar: { siNada: HECHO_SIN_CAMBIOS } });
     mandarOperaciones(cs.map((c) => ({ grupo: c.grupo, elemento: c.elemento.id, operacion: null })));
   };
   // B12 (a): el texto del reporte para las ediciones del último cambio.
@@ -1158,6 +1169,7 @@ export default function NestingPreview({
                 grupo: bordeElegido.groupId,
                 pieza: bordeElegido.panelId,
                 etiqueta: `Volver a su lugar un borde de ${bordeElegido.panelId}`,
+                comparar: { siNada: HECHO_SIN_CAMBIOS },
               });
               onQuitarEdicion({ grupo: bordeElegido.groupId, borde: bordeElegido.borde.borde });
               elegirBorde(null);
@@ -1256,12 +1268,12 @@ export default function NestingPreview({
   ) : null;
 
   const barraEdicion = (editable || listaDeErrores.length > 0) && (
-    <div className={`flex flex-wrap items-center gap-1.5 rounded-lg border border-base-300/60 bg-base-100/90 p-1 text-xs shadow-md backdrop-blur-sm ${editando || barraPlegada ? "" : "md:hidden"}`}>
+    <div className={`flex flex-wrap items-center gap-1.5 rounded-lg border border-base-300/60 bg-base-100/90 p-1 text-xs shadow-md backdrop-blur-sm ${editando ? "" : "md:hidden"}`}>
       {editable && (
         <button
           // En la computadora está en la barra de abajo: no se repite.
           data-tour="flow-secondary"
-          className={`btn btn-sm ${editando ? "btn-primary" : "btn-outline bg-base-100"} ${barraPlegada ? "" : "md:hidden"}`}
+          className={`btn btn-sm ${editando ? "btn-primary" : "btn-outline bg-base-100"} md:hidden`}
           onClick={() => (editando ? salirDeEdicion() : setEditando(true))}
         >
           {editando ? "Listo" : "Editar planchas"}
@@ -1297,7 +1309,7 @@ export default function NestingPreview({
   );
 
   const aviso = (cambioEnCurso || ultimoCambio) && (
-    <div className="rounded-lg border border-amber-500/50 bg-base-100/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm" role="status">
+    <div className="rounded-lg border border-amber-500/50 bg-base-100/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm" role="status" data-testid="que-cambio">
       {cambioEnCurso ? (
         <span className="flex items-center gap-2">
           <span className="loading loading-spinner loading-xs" />
@@ -1321,59 +1333,18 @@ export default function NestingPreview({
                 {e.aviso && e.estado === "aplicada" && <span className="ml-1 text-amber-700 dark:text-amber-300">{e.aviso}</span>}
               </p>
             ))}
-            <p className="text-base-content/80">
-              {!ultimoCambio.resultado.medido ? (
-                "No se pudo volver a medir el armado: no sabemos si este cambio sirvió."
-              ) : (
-                <>
-                  Cómo quedó:{" "}
-                  {ultimoCambio.resultado.veredicto && (
-                    <>
-                      <b
-                        className={`font-medium ${
-                          GRAVEDAD[ultimoCambio.resultado.veredicto.despues] > GRAVEDAD[ultimoCambio.resultado.veredicto.antes]
-                            ? "text-error"
-                            : ""
-                        }`}
-                      >
-                        la maqueta pasó de {VEREDICTOS[ultimoCambio.resultado.veredicto.antes]} a{" "}
-                        {VEREDICTOS[ultimoCambio.resultado.veredicto.despues]}
-                      </b>
-                      {" · "}
-                    </>
-                  )}
-                  {ultimoCambio.resultado.estadoPieza && !(ultimoCambio.grupos && ultimoCambio.grupos.length > 1) && (
-                    <>
-                      {ultimoCambio.pieza} {ESTADO_DE_PIEZA[ultimoCambio.resultado.estadoPieza] ?? ultimoCambio.resultado.estadoPieza}
-                      {" · "}
-                    </>
-                  )}
-                  {ultimoCambio.resultado.resueltos > 0
-                    ? `resolvió ${ultimoCambio.resultado.resueltos} ${ultimoCambio.resultado.resueltos === 1 ? "lugar" : "lugares"}`
-                    : "no resolvió ningún lugar"}
-                  {" · "}
-                  {ultimoCambio.resultado.nuevos > 0 ? (
-                    <span className="text-error">
-                      {ultimoCambio.resultado.nuevos === 1
-                        ? "apareció 1 unión nueva que no arma"
-                        : `aparecieron ${ultimoCambio.resultado.nuevos} uniones nuevas que no arman`}
-                    </span>
-                  ) : (
-                    "no apareció ninguna unión nueva que no arme"
-                  )}
-                  .
-                </>
-              )}
+            <p className="text-[13px] leading-snug text-base-content">
+              <QuePaso q={ultimoCambio.resultado} />
             </p>
           </div>
           <div className="flex items-center gap-1">
             {ultimoCambio.deshacer && (
               <button
-                className="btn btn-xs btn-ghost border border-base-300 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-h-10"
+                className={`btn btn-sm min-h-10 ${ultimoCambio.resultado.empeoro ? "btn-warning" : "btn-outline"}`}
                 disabled={isRecomputing}
                 onClick={() => {
                   const u = ultimoCambio;
-                  empezarCambio({ grupo: u.grupo, grupos: u.grupos, pieza: u.pieza, etiqueta: `Deshacer: ${u.etiqueta}` });
+                  empezarCambio({ grupo: u.grupo, grupos: u.grupos, pieza: u.pieza, etiqueta: `Deshacer: ${u.etiqueta}`, comparar: { siNada: HECHO_SIN_CAMBIOS } });
                   u.deshacer?.();
                 }}
               >
@@ -1550,12 +1521,6 @@ export default function NestingPreview({
     <div className="fixed top-[var(--flow-top-h)] left-0 right-0 bottom-[var(--flow-bar-h,4.5rem)] z-50 bg-base-100 flex flex-col overflow-y-auto">
       {/* A1: cómo se corta, en qué material y en qué planchas. Siempre a la vista, en una franja. */}
       <div data-tour="planchas-opciones" className="relative flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-base-300 bg-base-200/50 px-3 py-1.5 text-sm">
-        {barraPlegada && (
-          // Con la barra de abajo a la vista, "Volver" ya está ahí.
-          <button className="btn btn-ghost btn-sm px-2" onClick={onBack} title="Volver a revisión">
-            &larr; <span className="hidden sm:inline">Revisión</span>
-          </button>
-        )}
         {compacto ? (
           <>
             <span className="min-w-0 flex-1 truncate text-xs text-base-content/70">
@@ -1659,13 +1624,22 @@ export default function NestingPreview({
         </div>
       )}
 
+      {sinGuardar && !sinGuardarVisto && (
+        <div role="alert" className="flex shrink-0 items-center gap-3 border-b-2 border-warning px-3 py-1.5 text-sm font-medium leading-snug">
+          <span className="flex-1">{sinGuardar}</span>
+          <button type="button" className="btn btn-outline btn-sm min-h-10 [@media(pointer:coarse)]:min-h-11" onClick={() => setSinGuardarVisto(true)}>
+            Entendido
+          </button>
+        </div>
+      )}
+
       {/* C7: el veredicto de la revisión, con sus mismas palabras. */}
       <div className="flex shrink-0 flex-wrap items-center gap-x-2 border-b border-base-300 px-3 py-1 text-sm" data-testid="veredicto-planchas">
         {isRecomputing ? (
           <span className="py-2 text-base-content/70">Volviendo a medir si la maqueta arma…</span>
         ) : (
           <>
-            <b className={`font-semibold ${colorVeredicto(pendientes)}`}>{pendientes.frase}</b>
+            <b className={`font-semibold ${colorVeredicto(pendientes)}`}>{pendientes.fraseSola}</b>
             <button type="button" className="link link-primary min-h-10 [@media(pointer:coarse)]:min-h-11" onClick={volverARevisar}>
               Ver en la revisión
             </button>

@@ -13,6 +13,7 @@ import { useProjectStateAutosave } from "@/hooks/useProjectStateAutosave";
 import { conOperacion, conOperaciones, sinIgnoradas, type Operacion, type OperacionesProyecto } from "@/core/operaciones";
 import { overridesConPiezas, type CambioDePiezas } from "@/core/eliminar-planchas";
 import { guardarSacadas, leerSacadas, piezasSacadas, SIN_SACADAS } from "@/core/piezas-sacadas";
+import { textoSinGuardar } from "@/core/guardado-del-proyecto";
 import type { ErrorEnPlancha } from "@/core/verificacion";
 import type { ClassificationOverride } from "@/core/pipeline";
 import {
@@ -47,6 +48,7 @@ export default function NestingPage() {
   const { token } = useAuth();
   const {
     nestingData,
+    sinGuardar,
     setNestingData,
     phase1Result,
     scale,
@@ -371,6 +373,7 @@ export default function NestingPage() {
       onAbrirInstructivo={handleAbrirInstructivo}
       onAbrirNudo={(grupos) => router.push(`/review?assembly=1&nudo=${grupos.join(",")}`)}
       confirmando={confirmando}
+      sinGuardar={sinGuardar ? textoSinGuardar(Boolean(token)) : null}
     />
   );
 }

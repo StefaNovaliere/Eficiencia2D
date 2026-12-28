@@ -11,6 +11,10 @@ const COLOR_VEREDICTO: Record<Pendientes["nivel"], string> = {
 /** El color de la frase del veredicto, igual en Planchas, en el aviso final y en la Descarga. */
 export const colorVeredicto = (p: Pick<Pendientes, "nivel">) => COLOR_VEREDICTO[p.nivel];
 
+/** Cuántos renglones de detalle se leen acá; todos están en la revisión. */
+const DETALLES = 3;
+const DE_LA_REVISION = /«|acá arriba|más abajo/i;
+
 const LINK = "link link-primary ml-1 text-xs";
 
 /**
@@ -45,8 +49,23 @@ export default function RenglonesPendientes({
           >
             Ver en la revisión
           </button>
-          {/* El texto habla de los botones de la revisión («acá abajo», «Ver»): se dice dónde es. */}
-          {f.queHacer && <span className="block text-xs text-base-content/70">En la revisión: {conComaDecimal(f.queHacer)}</span>}
+          {/* Cuáles son. Con una acción, el detalle habla de su botón, que acá no está. */}
+          {f.accion == null &&
+            f.detalle?.slice(0, DETALLES).map((t, k) => (
+              <span key={k} className="block text-xs">
+                {conComaDecimal(t)}
+              </span>
+            ))}
+          {f.accion == null && (f.detalle?.length ?? 0) > DETALLES && (
+            <span className="block text-xs">y {f.detalle!.length - DETALLES} más, en la revisión.</span>
+          )}
+          {/* Si habla de los botones de la revisión («Ver», «acá arriba»), se dice dónde es. */}
+          {f.queHacer && (
+            <span className="block text-xs text-base-content/70">
+              {DE_LA_REVISION.test(f.queHacer) && "En la revisión: "}
+              {conComaDecimal(f.queHacer)}
+            </span>
+          )}
         </li>
       ))}
       {primeros.length > 0 && (

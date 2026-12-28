@@ -9,7 +9,7 @@ import type { Vec2 } from "./types";
 import type { AristaPieza, NestingSheet, PlacedNestingPanel, SheetConfig } from "./sheet-nester";
 import { rotateEdges } from "./sheet-nester";
 import { aPlancha, claseDe, COLOR_MARCAR, distanciaASegmento, type ElementoPieza, type Operacion } from "./operaciones";
-import type { ErrorEnPlancha, Veredicto } from "./verificacion";
+import type { ErrorEnPlancha } from "./verificacion";
 import type { BordeDePlancha } from "./ediciones-borde";
 import {
   columnasParaEncuadrar,
@@ -328,55 +328,6 @@ export function dondeQuedo(
   }
   return null;
 }
-
-/** Cómo quedó el armado después de un cambio en la plancha. */
-export interface ResultadoDeCambio {
-  /** Lugares que dejaron de tener problema. */
-  /** Sólo si el veredicto de la maqueta cambió: puede empeorar sin que falle ningún encuentro. */
-  veredicto?: { antes: Veredicto; despues: Veredicto };
-  resueltos: number;
-  /** Uniones nuevas que no arman. */
-  nuevos: number;
-  /** El estado de la pieza tocada después del cambio, si se sabe. */
-  estadoPieza: string | null;
-  /** `false`: el reporte nuevo no vino (no se pudo medir). */
-  medido: boolean;
-}
-
-type ResumenMin = { nudos: number; unionesNoArma: number };
-type ReporteMin = {
-  veredicto?: Veredicto;
-  resumen: ResumenMin;
-  piezas: Map<string, { grupo: number; estado: string }>;
-} | null | undefined;
-
-/** Antes y después, con la misma cuenta que el instructivo (`AssemblyWindow`). */
-export function resultadoDeCambio(antes: ReporteMin, despues: ReporteMin, grupo: number): ResultadoDeCambio {
-  if (!despues) return { resueltos: 0, nuevos: 0, estadoPieza: null, medido: false };
-  let estadoPieza: string | null = null;
-  for (const p of despues.piezas.values()) if (p.grupo === grupo) estadoPieza = p.estado;
-  if (!antes) return { resueltos: 0, nuevos: 0, estadoPieza, medido: true };
-  return {
-    ...(antes.veredicto && despues.veredicto && antes.veredicto !== despues.veredicto && {
-      veredicto: { antes: antes.veredicto, despues: despues.veredicto },
-    }),
-    resueltos: Math.max(antes.resumen.nudos - despues.resumen.nudos, 0),
-    nuevos: Math.max(despues.resumen.unionesNoArma - antes.resumen.unionesNoArma, 0),
-    estadoPieza,
-    medido: true,
-  };
-}
-
-/** Para saber si un cambio de veredicto es para peor. */
-export const GRAVEDAD: Record<Veredicto, number> = { listo: 0, revisar: 1, no_arma: 2 };
-
-/** Cómo se lee el estado de una pieza en una frase. */
-export const ESTADO_DE_PIEZA: Record<string, string> = {
-  ok: "encaja",
-  revisar: "queda para revisar",
-  no_arma: "no arma",
-  sin_verificar: "sin uniones medidas",
-};
 
 /** Un elemento cuya operación no es la de siempre: un cambio del usuario. */
 export interface CambioDeOperacion {

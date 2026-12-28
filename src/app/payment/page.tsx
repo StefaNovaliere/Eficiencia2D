@@ -43,6 +43,7 @@ import {
   type ModeloAPagar,
 } from "@/services/pago";
 import ContenidoDescarga from "@/components/ContenidoDescarga";
+import { textoSinGuardar } from "@/core/guardado-del-proyecto";
 import MiniPlanchas from "@/components/MiniPlanchas";
 import Tapete from "@/components/Tapete";
 import { espesorMm, pendientesDelTrabajo, planchasPorTipo, textoMaterial, textoPlanchas } from "@/core/planchas-corte";
@@ -150,6 +151,7 @@ function PaymentPageContent() {
     resetProject,
     setAssemblyGuideData,
     nestingData,
+    sinGuardar,
   } = useProjectContext();
 
   const [isGenerating, setIsGenerating] = useState(false);
@@ -371,6 +373,7 @@ function PaymentPageContent() {
   const handleRevisarEnsamble = useCallback(() => router.push("/review?assembly=1"), [router]);
   const estado = (
     <EstadoAlDescargar
+      sinGuardar={sinGuardar ? textoSinGuardar(Boolean(token)) : null}
       p={pendientes}
       onRevisar={handleRevisarEnsamble}
       onAbrirNudo={(grupos) => router.push(`/review?assembly=1&nudo=${grupos.join(",")}`)}
