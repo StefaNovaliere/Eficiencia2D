@@ -79,7 +79,7 @@ import { pedirElTamano } from "@/core/abrir-tamano";
 import { medidasDelEdificio } from "@/core/medidas-modelo";
 import PreguntaCortar from "@/components/PreguntaCortar";
 import { useRespuestaCortar } from "@/core/use-respuesta-cortar";
-import VerificacionPanel, { piezasQueSaca, TextoConDetalle } from "@/components/VerificacionPanel";
+import VerificacionPanel, { piezasQueSaca, TextoConDetalle, type VerificacionPanelProps } from "@/components/VerificacionPanel";
 import {
   tamañoEnEdificio,
   tamañoEnMaqueta,
@@ -667,6 +667,8 @@ export interface AssemblyWindowProps {
   onQuitarCorreccion?: (par: { grupo: number; contra: number }) => void;
   /** §6.21: deshacer una edición de borde a mano. */
   onQuitarEdicion?: (e: Pick<EdicionDeBorde, "grupo" | "borde">) => void;
+  /** B9: quitar de una vez todas las correcciones que no se aplicaron (un solo cálculo). */
+  onQuitarSinAplicar?: VerificacionPanelProps["onQuitarSinAplicar"];
   /** §7.19: sacar piezas del corte, o recuperarlas, todas de una vez. */
   onSacarPiezas?: (grupos: number[], sacar: boolean) => void;
   /** Con qué se recuerda la respuesta a «¿Las cortamos?» (el id del archivo). */
@@ -732,6 +734,7 @@ export default function AssemblyWindow({
   onDeshacerAccion,
   onQuitarCorreccion,
   onQuitarEdicion,
+  onQuitarSinAplicar,
   onSacarPiezas,
   proyecto = null,
   onPedirEfectos,
@@ -1458,6 +1461,7 @@ export default function AssemblyWindow({
   const yaEnElReporte = new Set(verificacion?.noSeCortan.filter((x) => x.tipo === "sacadas").flatMap((x) => x.grupos) ?? []);
   const recuperarPiezas = (grupos: number[]) => {
     volverArriba.current.pedido = true;
+    setComparacion(null);
     setMirandoLaPregunta(false);
     guardarRespuestaCortar({ sacadas: respuestaCortar.sacadas.filter((p) => !grupos.includes(p.grupo)), cortar: "" });
     onSacarPiezas?.(grupos, false);
@@ -1617,6 +1621,7 @@ export default function AssemblyWindow({
           respondida={firmaPregunta !== "" && respuestaCortar.cortar === firmaPregunta}
           ocupado={loading || enCurso != null}
           onCortar={() => {
+            setComparacion(null);
             setMirandoLaPregunta(false);
             guardarRespuestaCortar({ cortar: firmaPregunta });
           }}
@@ -1624,6 +1629,7 @@ export default function AssemblyWindow({
             const nombre = new Map(preguntaCortar?.grupos.flatMap((g) => g.piezas.map((p) => [p.grupo, p.pieza])) as [number, string][]);
             const quedan = firmaPregunta.split(",").filter((g) => g && !grupos.includes(Number(g)));
             volverArriba.current.pedido = true;
+            setComparacion(null);
             setMirandoLaPregunta(false);
             guardarRespuestaCortar({
               // Las que desmarcó son un «sí, cortalas»: no se vuelven a preguntar.
@@ -2036,6 +2042,14 @@ export default function AssemblyWindow({
                     volverArriba.current.pedido = true;
                     setComparacion(null);
                     onQuitarEdicion(e);
+                  })
+                }
+                onQuitarSinAplicar={
+                  onQuitarSinAplicar &&
+                  ((x) => {
+                    volverArriba.current.pedido = true;
+                    setComparacion(null);
+                    onQuitarSinAplicar(x);
                   })
                 }
                 scrollPropio={false}

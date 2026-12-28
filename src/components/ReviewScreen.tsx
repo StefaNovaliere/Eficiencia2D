@@ -4000,6 +4000,13 @@ export default function ReviewScreen({
             setEdicionesDeBorde(sinEdicion(edicionesDeBorde, e));
             setRecargaVerificacion((n) => n + 1);
           }}
+          onQuitarSinAplicar={({ correcciones, ediciones }) => {
+            // B9: todas las que no se aplicaron, en un solo paso de deshacer y un solo cálculo.
+            pushHistory();
+            setCorreccionesDeBorde(correcciones.reduce(sinCorreccion, correccionesDeBorde));
+            setEdicionesDeBorde(ediciones.reduce(sinEdicion, edicionesDeBorde));
+            setRecargaVerificacion((n) => n + 1);
+          }}
           proyecto={proyecto}
           projectName={projectFileName || phase1.stem || undefined}
           onSacarPiezas={(grupos, sacar) => {
