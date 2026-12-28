@@ -28,6 +28,7 @@ import {
   EnsambleNoArmaError,
   PagoRequeridoError,
 } from "@/services/api";
+import { ErrorDelServidor } from "@/services/api-errors";
 import { extractAssemblyGuideFromZip } from "@/core/assembly-guide";
 import { correccionesParaApi } from "@/core/correcciones-borde";
 import { edicionesParaApi } from "@/core/ediciones-borde";
@@ -46,7 +47,8 @@ import ContenidoDescarga from "@/components/ContenidoDescarga";
 import { textoSinGuardar } from "@/core/guardado-del-proyecto";
 import MiniPlanchas from "@/components/MiniPlanchas";
 import Tapete from "@/components/Tapete";
-import { espesorMm, pendientesDelTrabajo, planchasPorTipo, textoMaterial, textoPlanchas } from "@/core/planchas-corte";
+import { comoSeUne } from "@/core/como-se-une";
+import { espesorMm, listaCorta, pendientesDelTrabajo, planchasPorTipo, textoMaterial, textoPlanchas } from "@/core/planchas-corte";
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
 import { INTENCION_PROBETA, useUIStore } from "@/stores/uiStore";
 
@@ -85,6 +87,71 @@ function EsperaGenerando({ desde, children }: { desde: number; children?: ReactN
         </div>
       </div>
     </Marco>
+  );
+}
+
+/** El servidor no generó: qué dijo y, si lo mandó, en qué piezas y qué se puede hacer. */
+interface FalloAlGenerar {
+  mensaje: string;
+  piezas: string[];
+  queHacer: string | null;
+  /** Con el mismo trabajo va a fallar igual: no se ofrece probar de nuevo. */
+  seRepite: boolean;
+}
+
+function falloDe(e: unknown): FalloAlGenerar {
+  const x = e instanceof ErrorDelServidor ? e : null;
+  const contorno = x?.code === "contorno_abierto";
+  return {
+    mensaje: e instanceof Error && e.message ? e.message : "El servidor no pudo generar los archivos.",
+    piezas: x?.piezas ?? [],
+    queHacer:
+      x?.queHacer ??
+      (contorno
+        ? `Probá con otra escala${x.piezas.length > 0 ? ", o sacá esas piezas con «Editar planchas»," : ""} y volvé a generar.`
+        : null),
+    seRepite: contorno,
+  };
+}
+
+/** A1: qué pasó y por dónde se sigue. Nada de «Para el láser»: no hay ningún archivo. */
+function NoSeGenero({
+  fallo,
+  onPlanchas,
+  onRevision,
+  onDeNuevo,
+}: {
+  fallo: FalloAlGenerar;
+  onPlanchas?: () => void;
+  onRevision: () => void;
+  onDeNuevo: () => void;
+}) {
+  return (
+    <section role="alert" aria-label="No se generó nada" className="max-w-2xl space-y-3 rounded-lg border-2 border-error bg-base-100 px-5 py-4">
+      <p className="text-lg font-bold">No hay nada para bajar ni para mandar a cortar.</p>
+      {fallo.piezas.length > 0 && (
+        <p>
+          El problema está en {fallo.piezas.length === 1 ? "la pieza" : "las piezas"} <b>{listaCorta(fallo.piezas)}</b>.
+        </p>
+      )}
+      {fallo.queHacer && <p>{fallo.queHacer}</p>}
+      <p className="text-sm text-base-content/80">El motivo que dio el servidor: {fallo.mensaje}</p>
+      <div className="flex flex-wrap gap-3 pt-1">
+        {onPlanchas && (
+          <button type="button" className="btn btn-primary min-h-11" onClick={onPlanchas}>
+            Volver a planchas
+          </button>
+        )}
+        <button type="button" className={`btn min-h-11 ${onPlanchas ? "btn-outline" : "btn-primary"}`} onClick={onRevision}>
+          Volver a la revisión
+        </button>
+        {!fallo.seRepite && (
+          <button type="button" className="btn btn-ghost min-h-11 border border-base-300" onClick={onDeNuevo}>
+            Probar de nuevo
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -156,7 +223,9 @@ function PaymentPageContent() {
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [generandoDesde, setGenerandoDesde] = useState(0);
+  /** Del pago. Lo que falla al generar va en `fallo`. */
   const [error, setError] = useState("");
+  const [fallo, setFallo] = useState<FalloAlGenerar | null>(null);
   const [download, setDownload] = useState<{ url: string; name: string } | null>(null);
   /** §7.7: los archivos del .zip (`generated_files`), para listarlos en la descarga. */
   const [archivosZip, setArchivosZip] = useState<string[]>([]);
@@ -174,7 +243,7 @@ function PaymentPageContent() {
     () =>
       pendientesDelTrabajo(
         nestingData,
-        piezasSacadas(savedOverrides, phase1Result?.groups ?? [], leerSacadas(fileId).nombres),
+        piezasSacadas(savedOverrides, phase1Result?.groups ?? [], leerSacadas(fileId)),
       ),
     [nestingData, savedOverrides, phase1Result, fileId],
   );
@@ -242,6 +311,7 @@ function PaymentPageContent() {
     setIsGenerating(true);
     setGenerandoDesde(Date.now());
     setError("");
+    setFallo(null);
     setBloqueo(null);
 
     const stem =
@@ -316,11 +386,7 @@ function PaymentPageContent() {
         return;
       }
       console.error(backendErr);
-      setError(
-        backendErr instanceof Error
-          ? backendErr.message
-          : "Error al generar los planos en el servidor.",
-      );
+      setFallo(falloDe(backendErr));
       setIsGenerating(false);
     }
   }, [
@@ -416,15 +482,21 @@ function PaymentPageContent() {
 
   // Qué se ve ahora; la barra de abajo sale de lo mismo.
   const generando =
-    isGenerating || (!faltaPagar && generarAlLlegar && !error && !(verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma));
-  const vista: "otra" | "lista" | "por_generar" =
+    isGenerating || (!faltaPagar && generarAlLlegar && !error && !fallo && !(verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma));
+  const vista: "otra" | "lista" | "por_generar" | "fallo" =
     isLoadingSession || !phase1Result
       ? "otra"
       : download
         ? "lista"
         : bloqueo || generando || (verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma) || faltaPagar
           ? "otra"
-          : "por_generar";
+          : fallo
+            ? "fallo"
+            : "por_generar";
+  const union = useMemo(() => comoSeUne(nestingData), [nestingData]);
+  const conRanuras = union ? union.cortan.length > 0 : null;
+  /** C1: si la maqueta se pega, la probeta no se ofrece también en la barra; su botón queda en la tarjeta. */
+  const probetaEnBarra = conRanuras !== false;
   const bajarDeNuevo = () => {
     if (!download) return;
     const a = document.createElement("a");
@@ -444,28 +516,45 @@ function PaymentPageContent() {
                 nextLabel: vista === "lista" ? "Descargar de nuevo" : "Descargar .zip",
                 nextIcon: "bajar" as const,
                 onNext: vista === "lista" ? bajarDeNuevo : () => void proceedToGeneration(),
-                secondaryLabel: "Descargar probeta",
-                onSecondary: () => useUIStore.getState().emitIntent(INTENCION_PROBETA),
+                ...(vista === "fallo"
+                  ? { canNext: false }
+                  : probetaEnBarra
+                    ? {
+                        secondaryLabel: "Descargar probeta",
+                        onSecondary: () => useUIStore.getState().emitIntent(INTENCION_PROBETA),
+                      }
+                    : {}),
               }),
         },
   );
   if (isLoadingSession) return null;
   if (!phase1Result) return null;
 
-  if (vista === "lista" || vista === "por_generar") {
+  if (vista === "lista" || vista === "por_generar" || vista === "fallo") {
     const planchas = nestingData ? textoPlanchas(planchasPorTipo(nestingData, combineSheets), nestingData.config) : null;
     return (
-      <main className="flex min-h-screen flex-col pb-[var(--flow-bar-h,4.5rem)] pt-[var(--flow-top-h)] lg:flex-row">
+      <main className="flex min-h-screen flex-col pb-[calc(var(--flow-bar-h,4.5rem)+2.5rem)] pt-[var(--flow-top-h)] lg:flex-row">
         <Tapete className="lg:flex-1">
           <h1 className="mx-5 mt-4 text-3xl font-bold leading-[1.1] md:mx-10 md:mt-8 md:text-[2.5rem]">
             {/* «Están listas» sólo si no queda nada por mirar: si no, contradice al cartel de abajo. */}
-            {pendientes.hayAlgo ? "Tus archivos de corte" : "Tus planchas están listas"}
+            {vista === "fallo" ? "No se generaron los archivos" : pendientes.hayAlgo ? "Tus archivos de corte" : "Tus planchas están listas"}
           </h1>
           <p className="mx-5 mt-2 md:mx-10 md:text-lg">
             {textoMaterial(espesorMm(nestingData?.verificacion))} · escala 1:{scale}
             {planchas && <> · {planchas}</>}
           </p>
           <AvisoPlaca elegida={placaMm} calculada={nestingData?.verificacion?.espesorPlacaMm} />
+          {/* Primero esto, también en el celular: lo de abajo puede ser largo. */}
+          {fallo && (
+            <div className="mx-5 mt-5 md:mx-10">
+              <NoSeGenero
+                fallo={fallo}
+                onPlanchas={nestingData ? () => router.push("/nesting") : undefined}
+                onRevision={handleRevisarEnsamble}
+                onDeNuevo={() => void proceedToGeneration()}
+              />
+            </div>
+          )}
           {/* Antes que el dibujo: con pantallas bajas, abajo quedaba cortado por la barra. */}
           <div className="mx-5 my-5 md:mx-10 md:mb-2">
             {estado}
@@ -476,38 +565,38 @@ function PaymentPageContent() {
             </div>
           )}
         </Tapete>
-        <aside className="flex w-full flex-col gap-5 bg-base-100 px-5 py-7 md:px-9 lg:w-[45%] lg:max-w-[42rem]">
-          {error && (
-            <div className="alert alert-error" role="alert">
-              <span>{error}</span>
-            </div>
-          )}
-          {download && (
-            <div role="status">
-              <p className="text-lg font-bold">¡Listo! El .zip se descargó</p>
-              <p className="text-base-content/60">
-                Si no empezó,{" "}
-                <a href={download.url} download={download.name} className="link">
-                  bajalo de nuevo
-                </a>
-                .
-              </p>
-            </div>
-          )}
-          {/* Antes que los textos: quedaba debajo del borde de la pantalla. */}
-          {download && (
-            <div className="flex flex-wrap gap-3">
-              <button type="button" className="btn btn-outline gap-2" onClick={handleGoToAssembly}>
-                <BookOpen size={18} />
-                Ver el instructivo de armado
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={handleFinish}>
-                Empezar con otro modelo
-              </button>
-            </div>
-          )}
-          {contenido(download?.name, <ProbetaCard token={token} destacada enBarra placaMm={placaMm} />)}
-        </aside>
+        {vista !== "fallo" && (
+          <aside className="flex w-full flex-col gap-5 bg-base-100 px-5 py-7 md:px-9 lg:w-[45%] lg:max-w-[42rem]">
+            {download && (
+              <div role="status">
+                <p className="text-lg font-bold">¡Listo! El .zip se descargó</p>
+                <p className="text-base-content/60">
+                  Si no empezó,{" "}
+                  <a href={download.url} download={download.name} className="link">
+                    bajalo de nuevo
+                  </a>
+                  .
+                </p>
+              </div>
+            )}
+            {/* Antes que los textos: quedaba debajo del borde de la pantalla. */}
+            {download && (
+              <div className="flex flex-wrap gap-3">
+                <button type="button" className="btn btn-outline gap-2" onClick={handleGoToAssembly}>
+                  <BookOpen size={18} />
+                  Ver el instructivo de armado
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={handleFinish}>
+                  Empezar con otro modelo
+                </button>
+              </div>
+            )}
+            {contenido(
+              download?.name,
+              <ProbetaCard token={token} destacada enBarra={probetaEnBarra} placaMm={placaMm} conRanuras={conRanuras} />,
+            )}
+          </aside>
+        )}
       </main>
     );
   }
@@ -545,7 +634,7 @@ function PaymentPageContent() {
   }
 
   // Llegó con "generar" y está por arrancar: la espera se ve desde el primer instante.
-  if (!faltaPagar && generarAlLlegar && !error && !(verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma)) {
+  if (!faltaPagar && generarAlLlegar && !error && !fallo && !(verificacionPrevia?.veredicto === "no_arma" && !aceptoNoArma)) {
     return <EsperaGenerando desde={Date.now()}>{contenido()}</EsperaGenerando>;
   }
 
@@ -617,7 +706,7 @@ function PaymentPageContent() {
         }
         despues={
           <div className="space-y-3">
-            {contenido(undefined, <ProbetaCard token={token} destacada placaMm={placaMm} />)}
+            {contenido(undefined, <ProbetaCard token={token} destacada placaMm={placaMm} conRanuras={conRanuras} />)}
           </div>
         }
       />

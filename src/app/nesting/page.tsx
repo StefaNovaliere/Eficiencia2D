@@ -12,10 +12,10 @@ import type { SheetConfig } from "@/core/types";
 import { useProjectStateAutosave } from "@/hooks/useProjectStateAutosave";
 import { conOperacion, conOperaciones, sinIgnoradas, type Operacion, type OperacionesProyecto } from "@/core/operaciones";
 import { overridesConPiezas, type CambioDePiezas } from "@/core/eliminar-planchas";
-import { guardarSacadas, leerSacadas, piezasSacadas, SIN_SACADAS } from "@/core/piezas-sacadas";
+import { faltantesNuevos, guardarSacadas, leerSacadas, PARTE_DEL_MODELO, piezasSacadas, SIN_SACADAS, type RecuerdoDeSacadas } from "@/core/piezas-sacadas";
 import { textoSinGuardar } from "@/core/guardado-del-proyecto";
 import type { ErrorEnPlancha } from "@/core/verificacion";
-import type { ClassificationOverride } from "@/core/pipeline";
+import type { ClassificationOverride, NestingPreviewData } from "@/core/pipeline";
 import {
   correccionesParaApi,
   fusionarCorrecciones,
@@ -165,12 +165,12 @@ export default function NestingPage() {
         correcciones?: CorreccionDeBorde[];
         ediciones?: EdicionDeBorde[];
       } = {},
-    ) => {
+    ): Promise<NestingPreviewData | null> => {
       const ops = cambios.ops ?? operaciones;
       const correcciones = cambios.correcciones ?? correccionesDeBorde;
       const ediciones = cambios.ediciones ?? edicionesDeBorde;
       const overrides = cambios.overrides ?? savedOverrides;
-      if (!phase1Result || !fileId) return;
+      if (!phase1Result || !fileId) return null;
       setIsRecomputing(true);
       try {
         const nesting = await fetchNestingPreview({
@@ -208,9 +208,11 @@ export default function NestingPage() {
         }, token);
         setNestingData(nesting);
         savePrintSettings(newScale, newConfig, newPaper, newMode, newCombine);
+        return nesting;
       } catch (err: unknown) {
         console.error(err);
         alert(err instanceof Error ? err.message : "No se pudo recalcular el nesting.");
+        return null;
       } finally {
         setIsRecomputing(false);
       }
@@ -281,22 +283,36 @@ export default function NestingPage() {
   const handleCambiarPiezas = useCallback((cambio: CambioDePiezas) => {
     const nombres = new Map(sacadas.nombres);
     const previos = new Map(sacadas.previos);
-    for (const p of cambio.eliminar ?? []) {
+    const faltan = new Map(sacadas.faltan);
+    const sacar = cambio.eliminar ?? [];
+    for (const p of sacar) {
       const antes = savedOverrides.find((o) => o.groupId === p.grupo);
       if (antes && antes.newCategory !== "discard") previos.set(p.grupo, antes);
-      nombres.set(p.grupo, p.nombre);
+      // Volver a sacar una de la que no se sabe el código: el texto de reemplazo no es un código.
+      if (p.nombre !== PARTE_DEL_MODELO) nombres.set(p.grupo, p.nombre);
     }
+    for (const g of [...sacar.map((p) => p.grupo), ...(cambio.restaurar ?? [])]) faltan.delete(g);
+    const recordar = (r: RecuerdoDeSacadas) => {
+      setSacadas(r);
+      guardarSacadas(fileId, r);
+    };
     const overrides = overridesConPiezas(savedOverrides, cambio, previos);
-    setSacadas({ nombres, previos });
-    guardarSacadas(fileId, { nombres, previos });
+    recordar({ ...sacadas, nombres, previos, faltan });
     const ops = cambio.operaciones?.length ? conOperaciones(operaciones, cambio.operaciones) : operaciones;
     setSavedOverrides(overrides);
     if (ops !== operaciones) setOperaciones(ops);
     queuePatch({ overrides: overridesToRecord(overrides), ...(ops !== operaciones ? { operaciones: ops } : {}) });
-    void recompute(scale, sheetConfig, paper, pdfPageMode, combineSheets, { overrides, ops });
-  }, [sacadas, fileId, savedOverrides, setSavedOverrides, operaciones, setOperaciones, queuePatch, recompute, scale, sheetConfig, paper, pdfPageMode, combineSheets]);
+    const antes = nestingData?.verificacion;
+    void recompute(scale, sheetConfig, paper, pdfPageMode, combineSheets, { overrides, ops }).then((nuevo) => {
+      // Sólo sacó: lo que ahora falta y antes no, falta por eso. Si a la vez volvió otra, no se sabe.
+      const claves = sacar.length > 0 && !cambio.restaurar?.length ? faltantesNuevos(antes, nuevo?.verificacion) : [];
+      if (claves.length === 0) return;
+      for (const p of sacar) faltan.set(p.grupo, claves);
+      recordar({ ...sacadas, nombres, previos, faltan: new Map(faltan) });
+    });
+  }, [sacadas, fileId, nestingData, savedOverrides, setSavedOverrides, operaciones, setOperaciones, queuePatch, recompute, scale, sheetConfig, paper, pdfPageMode, combineSheets]);
   const eliminadas = useMemo(
-    () => piezasSacadas(savedOverrides, phase1Result?.groups ?? [], sacadas.nombres),
+    () => piezasSacadas(savedOverrides, phase1Result?.groups ?? [], sacadas),
     [savedOverrides, phase1Result, sacadas],
   );
 
