@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/review" }));
 vi.mock("@/context/ProjectContext", () => ({ useProjectContext: () => ({ phase1Result: null }) }));
@@ -72,6 +72,23 @@ describe("F: la barra de abajo", () => {
     expect(buscador()).toBeNull();
     abrir();
     fireEvent.pointerDown(document.body);
+    expect(buscador()).toBeNull();
+  });
+
+  it("se cierra aunque lo de atrás se quede con la tecla o con el toque, y al elegir cómo se mueve la vista", () => {
+    barra(true);
+    const abrir = () => fireEvent.click(screen.getByRole("button", { name: "Más opciones" }));
+    const frenar = (e: Event) => e.stopPropagation();
+    for (const t of ["keydown", "pointerdown"]) document.body.addEventListener(t, frenar);
+    abrir();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Más opciones" }), { key: "Escape" });
+    expect(buscador()).toBeNull();
+    abrir();
+    fireEvent.pointerDown(document.body);
+    expect(buscador()).toBeNull();
+    for (const t of ["keydown", "pointerdown"]) document.body.removeEventListener(t, frenar);
+    abrir();
+    fireEvent.click(within(screen.getAllByRole("option")[1]).getByRole("button"));
     expect(buscador()).toBeNull();
   });
 

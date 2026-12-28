@@ -52,11 +52,12 @@ export default function OpcionesDeLaVista() {
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape") setAbierto(false);
     };
-    window.addEventListener("pointerdown", afuera);
-    window.addEventListener("keydown", escape);
+    // En la captura: aunque el visor o un cartel se queden con la tecla o con el toque, esto se cierra.
+    window.addEventListener("pointerdown", afuera, true);
+    window.addEventListener("keydown", escape, true);
     return () => {
-      window.removeEventListener("pointerdown", afuera);
-      window.removeEventListener("keydown", escape);
+      window.removeEventListener("pointerdown", afuera, true);
+      window.removeEventListener("keydown", escape, true);
     };
   }, [abierto]);
 
@@ -78,7 +79,7 @@ export default function OpcionesDeLaVista() {
           aria-label="Más opciones"
           className="absolute bottom-full left-0 z-[70] mb-3 flex w-max max-w-[calc(100vw-5rem)] flex-col items-start gap-2 rounded-lg border border-base-300 bg-base-100 p-3 shadow-2xl"
         >
-          <CameraNavigationSelect variant="toolbar-bottom" className="hidden lg:flex" />
+          <CameraNavigationSelect variant="toolbar-bottom" className="hidden lg:flex" onElegido={() => setAbierto(false)} />
           <BotonBuscar largo onAbrir={() => setAbierto(false)} />
           {/* Para volver a verlo sin adivinar cómo se llama en el buscador (G4). */}
           <button

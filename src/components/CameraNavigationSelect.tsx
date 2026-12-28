@@ -58,11 +58,14 @@ export interface CameraNavigationSelectProps {
   /** `settings` = panel de configuración; `toolbar` = barra del visor 3D; `toolbar-bottom` = barra inferior (abre hacia arriba). */
   variant?: "settings" | "toolbar" | "toolbar-bottom";
   className?: string;
+  /** Se eligió un estilo: quien lo contiene se puede cerrar. */
+  onElegido?: () => void;
 }
 
 export default function CameraNavigationSelect({
   variant = "settings",
   className = "",
+  onElegido,
 }: CameraNavigationSelectProps) {
   const { navigationStyle, handleChange, isSaving, navegacionPorOrigen, origenElegidoAMano } = useCameraNavigation();
   const [open, setOpen] = useState(false);
@@ -152,6 +155,7 @@ export default function CameraNavigationSelect({
                   onClick={() => {
                     void handleChange(style);
                     setOpen(false);
+                    onElegido?.();
                   }}
                 >
                   <span className="flex items-center gap-2 w-full">
