@@ -46,9 +46,14 @@ export interface FlowNav {
   busyLabel?: string;
   busyTitle?: string;
   busyDetail?: string;
-  /** Texto contextual mostrado en la barra (p.ej. "N clasificaciones modificadas"). */
+  /**
+   * Qué falta para poder seguir. La barra lo muestra al lado del botón sólo cuando está
+   * apagado (`canNext: false`) y no está trabajando.
+   */
   hint?: string;
-  /** Segunda acción de la pantalla (botón magenta de la barra; en celular va en la pantalla). */
+  /** Modelos de ejemplo, juntos y con el mismo peso (en celular van en la pantalla). */
+  ejemplos?: { titulo: string; detalle: string; onElegir: () => void }[];
+  /** Segunda acción de la pantalla (botón común: el único que brilla es el de seguir; en celular va en la pantalla). */
   secondaryLabel?: string;
   onSecondary?: () => void;
   /** Ícono del botón principal: avanzar (por omisión) o bajar un archivo. */
@@ -109,24 +114,12 @@ export interface UIState {
   setPasoDelRecorrido: (p: UIState["pasoDelRecorrido"]) => void;
 
 
-  /** Barra inferior del flujo plegada (libera alto en planchas/instructivo). */
+  /** Siempre false: la barra no se pliega más, porque escondía «Generar y descargar» (27/12). */
   flowBarCollapsed: boolean;
-  toggleFlowBar: () => void;
 
   /** Instructivo de armado a pantalla completa: oculta la barra del flujo. */
   instructivoOpen: boolean;
   setInstructivoOpen: (open: boolean) => void;
-}
-
-const FLOW_BAR_KEY = "e2dFlowBarCollapsed";
-
-function readFlowBarCollapsed(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return localStorage.getItem(FLOW_BAR_KEY) === "1";
-  } catch {
-    return false;
-  }
 }
 
 export const useUIStore = create<UIState>((set, get) => ({
@@ -169,17 +162,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   setPasoDelRecorrido: (p) => set({ pasoDelRecorrido: p }),
 
 
-  flowBarCollapsed: readFlowBarCollapsed(),
-  toggleFlowBar: () =>
-    set((s) => {
-      const next = !s.flowBarCollapsed;
-      try {
-        localStorage.setItem(FLOW_BAR_KEY, next ? "1" : "0");
-      } catch {
-        /* ignore */
-      }
-      return { flowBarCollapsed: next };
-    }),
+  flowBarCollapsed: false,
 
   instructivoOpen: false,
   setInstructivoOpen: (open) => set({ instructivoOpen: open }),

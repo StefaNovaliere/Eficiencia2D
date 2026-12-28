@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowDown, ArrowLeft, ArrowRight, ChevronUp, Search } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, Search } from "lucide-react";
 import { useUIStore } from "@/stores/uiStore";
 import CameraNavigationSelect from "@/components/CameraNavigationSelect";
 import EsperaProceso, { TextoEsperaEnLinea } from "@/components/EsperaProceso";
@@ -21,6 +21,8 @@ const BAR_H = "clamp(3.5rem, 12dvh, 4.5rem)";
  *   modelo es editable y están las herramientas.
  * - Visible también en el modo Armado de la revisión: es la misma pantalla
  *   (ENTREGA_FRONT §7), y desde ahí se pasa a planchas.
+ * - No se puede esconder: tapaba «Generar y descargar» (27/12). Un solo botón brilla, el
+ *   de seguir; si está apagado, al lado dice qué falta.
  */
 export default function FlowBottomBar() {
   const pathname = usePathname() ?? "";
@@ -28,15 +30,10 @@ export default function FlowBottomBar() {
 
   const nav = useUIStore((s) => s.flowNav);
   const openPalette = useUIStore((s) => s.openPalette);
-  // Sólo se pliega donde hay un dibujo que gana lugar: en Subir y Descarga la flechita
-  // tapaba botones y se tocaba sin querer (pruebas de uso del 21/12).
-  const plegable = isEditablePreview || pathname.startsWith("/nesting");
-  const collapsed = useUIStore((s) => s.flowBarCollapsed) && plegable;
-  const toggleFlowBar = useUIStore((s) => s.toggleFlowBar);
+  const pista = nav.canNext === false && !nav.nextBusy && !nav.backBusy ? nav.hint : undefined;
   const isMac =
     typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-  const hidden = collapsed;
   const { phase1Result } = useProjectContext();
   const superficies = phase1Result ? phase1Result.preSplitFaceCount || phase1Result.faces.length : null;
   // Desde la revisión, "Continuar" arma las planchas (el único paso que hoy marca ocupado).
@@ -49,42 +46,11 @@ export default function FlowBottomBar() {
     : { boton: "Preparando…", titulo: "Preparando el paso siguiente", detalle: undefined };
 
   useEffect(() => {
-    const root = document.documentElement.style;
-    root.setProperty("--flow-bar-h", hidden ? "0rem" : BAR_H);
-    return () => root.setProperty("--flow-bar-h", BAR_H);
-  }, [hidden]);
-
-  if (collapsed) {
-    return (
-      <button
-        type="button"
-        onClick={toggleFlowBar}
-        aria-label="Mostrar barra de navegación"
-        data-flotante
-        title="Mostrar barra"
-        className="fixed bottom-0 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 rounded-t-xl border border-b-0 border-base-300/50 bg-base-100/95 px-3 py-1 text-xs text-base-content/60 shadow-lg backdrop-blur-md transition-colors hover:text-base-content"
-      >
-        <ChevronUp size={13} />
-        <span className="hidden sm:inline">Mostrar barra</span>
-      </button>
-    );
-  }
+    document.documentElement.style.setProperty("--flow-bar-h", BAR_H);
+  }, []);
 
   return (
     <div className="fixed bottom-0 inset-x-0 z-50 h-[var(--flow-bar-h,4.5rem)] border-t border-base-300 bg-base-100 flex items-center justify-between gap-3 px-3 sm:px-6">
-      {plegable && (
-      <button
-        type="button"
-        onClick={toggleFlowBar}
-        aria-label="Ocultar barra de navegación"
-        data-flotante
-        title="Ocultar barra"
-        className="max-sm:hidden absolute -top-6 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-t-lg border border-b-0 border-base-300/50 bg-base-100/95 px-2.5 py-1 text-[11px] text-base-content/50 shadow-sm backdrop-blur-md transition-colors hover:text-base-content"
-      >
-        <ChevronUp size={12} className="rotate-180" />
-      </button>
-      )}
-
       <div className="flex flex-1 items-center gap-3 justify-start min-w-0">
         {nav.onBack && (
           <button
@@ -105,6 +71,23 @@ export default function FlowBottomBar() {
               </>
             )}
           </button>
+        )}
+        {nav.ejemplos && nav.ejemplos.length > 0 && (
+          // En celular no entran: ahí van en la pantalla (`DemoButton`).
+          <div role="group" aria-label="Probar con un ejemplo" className="hidden items-center gap-2 md:flex">
+            <span className="hidden max-w-[7.5rem] text-sm leading-tight lg:inline">¿No tenés un modelo? Probá un ejemplo:</span>
+            {nav.ejemplos.map((e) => (
+              <button
+                key={e.titulo}
+                type="button"
+                onClick={e.onElegir}
+                className="btn btn-outline h-[2.875rem] flex-col items-start justify-center gap-0 px-3 leading-tight"
+              >
+                <span className="whitespace-nowrap">{e.titulo}</span>
+                <span className="whitespace-nowrap text-xs font-normal">{e.detalle}</span>
+              </button>
+            ))}
+          </div>
         )}
         {isEditablePreview && (
           <CameraNavigationSelect variant="toolbar-bottom" className="hidden lg:flex" />
@@ -139,18 +122,23 @@ export default function FlowBottomBar() {
             type="button"
             onClick={nav.onSecondary}
             disabled={nav.nextBusy || nav.backBusy}
-            data-tono="magenta"
             data-tour="flow-secondary"
-            className="e2d-btn-neon hidden md:inline-flex"
+            className="btn btn-outline h-[2.875rem] hidden md:inline-flex"
           >
             {nav.secondaryLabel}
           </button>
+        )}
+        {pista && (
+          <p id="falta-para-seguir" data-testid="falta-para-seguir" className="max-w-[15rem] text-right text-sm font-medium leading-tight text-base-content">
+            {pista}
+          </p>
         )}
         {nav.onNext && (
           <button
             type="button"
             onClick={nav.onNext}
             data-tour="flow-next"
+            aria-describedby={pista ? "falta-para-seguir" : undefined}
             disabled={nav.canNext === false || nav.nextBusy}
             className="e2d-btn-neon inline-flex"
           >

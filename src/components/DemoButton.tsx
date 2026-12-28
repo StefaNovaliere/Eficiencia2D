@@ -1,30 +1,28 @@
 "use client";
 
-import { Play } from "lucide-react";
-
-export interface DemoButtonProps {
-  onEdificio: () => void;
-  onCasa: () => void;
-}
+import { EJEMPLOS, type Ejemplo } from "@/core/ejemplos";
 
 /**
- * Los dos ejemplos. El principal, en la computadora, está en la barra de abajo: acá
- * sólo se ve en celular.
+ * Los dos ejemplos en el celular, donde no entran en la barra de abajo. En la computadora
+ * están ahí (`FlowNav.ejemplos`): juntos, con el mismo peso y siempre a la vista.
  */
-export default function DemoButton({ onEdificio, onCasa }: DemoButtonProps) {
+export default function DemoButton({ onElegir }: { onElegir: (ejemplo: Ejemplo) => void }) {
   return (
-    <div className="mt-4">
-      <button type="button" onClick={onEdificio} className="btn btn-outline mb-3 w-full gap-2 md:hidden">
-        <Play className="w-3.5 h-3.5" />
-        Probar con un ejemplo
-      </button>
-      <p className="text-sm text-base-content/70">
-        El ejemplo es un edificio de cinco plantas. También podés{" "}
-        <button type="button" onClick={onCasa} className="link text-base-content">
-          probar con una casa más chica
-        </button>{" "}
-        que ya cortamos en láser y encajó.
-      </p>
+    <div role="group" aria-label="Probar con un ejemplo" className="mt-4 md:hidden">
+      <p className="mb-2 text-sm font-semibold">¿No tenés un modelo? Probá con un ejemplo:</p>
+      <div className="grid grid-cols-2 gap-2.5">
+        {EJEMPLOS.map((e) => (
+          <button
+            key={e.ruta}
+            type="button"
+            onClick={() => onElegir(e)}
+            className="btn btn-outline h-auto min-h-14 flex-col items-start justify-center gap-0 px-3 py-2 text-left leading-tight"
+          >
+            <span>{e.titulo}</span>
+            <span className="text-xs font-normal">{e.detalle}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

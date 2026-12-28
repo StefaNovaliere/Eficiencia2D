@@ -5,7 +5,6 @@ import { ChevronDown, Info } from "lucide-react";
 import { useCameraNavigation } from "@/context/CameraNavigationContext";
 import {
   OPCIONES_DEL_SELECTOR,
-  REGLAS_COMUNES,
   opcionDe,
   programaPorId,
   textoExportaObj,
@@ -15,8 +14,9 @@ import {
 } from "@/core/programa-origen";
 
 /**
- * Pasos para exportar a .obj de una estrategia: sus pasos, sus opciones a cuidar
- * y las tres reglas comunes. Si el programa no exporta .obj, sólo sus límites.
+ * Pasos para exportar a .obj de una estrategia: cómo dejar afuera lo que no se corta, sus
+ * pasos y sus opciones a cuidar. Lo que vale para todos está en el cartel `SoloLoQueCortas`
+ * y acá no se repite. Si el programa no exporta .obj, sólo sus límites.
  */
 export function GuiaExportar({ programa }: { programa: ProgramaDeOrigen }) {
   if (programa.exportaObj === "no") {
@@ -36,6 +36,7 @@ export function GuiaExportar({ programa }: { programa: ProgramaDeOrigen }) {
         <p className="text-base-content/55">{textoExportaObj(programa)}</p>
       )}
       <ol className="list-decimal pl-5 space-y-0.5">
+        {programa.dejarAfuera && <li>{programa.dejarAfuera}</li>}
         {programa.pasosParaExportar.map((p) => (
           <li key={p}>{p}</li>
         ))}
@@ -50,7 +51,6 @@ export function GuiaExportar({ programa }: { programa: ProgramaDeOrigen }) {
           </ul>
         </div>
       )}
-      <ReglasComunes />
       <p className="text-base-content/45">Los nombres de los menús pueden variar según la versión y el idioma.</p>
     </div>
   );
@@ -84,34 +84,6 @@ export function AvisoOtroFormato({
         </div>
       )}
       <p className="text-xs text-base-content/55 mt-2">No se subió nada. Cuando tengas el .obj, arrastralo acá.</p>
-    </div>
-  );
-}
-
-/** Las tres reglas, siempre a la vista debajo del recuadro para subir (26/12). Las tres se comprueban al subir (contrato §7.20). */
-export function ReglasParaSubir() {
-  return (
-    <section aria-label="Antes de subir" data-testid="reglas-para-subir" className="text-sm leading-relaxed">
-      <p className="font-semibold text-base-content">Antes de subirlo</p>
-      <ol className="mt-1 list-decimal space-y-1 pl-5 text-base-content/70">
-        {REGLAS_COMUNES.map((r) => (
-          <li key={r}>{r}</li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-/** Lista de las tres reglas que valen para cualquier programa. */
-function ReglasComunes() {
-  return (
-    <div>
-      <p className="font-semibold text-base-content/70">Para cualquier programa</p>
-      <ul className="list-disc pl-5 space-y-0.5">
-        {REGLAS_COMUNES.map((r) => (
-          <li key={r}>{r}</li>
-        ))}
-      </ul>
     </div>
   );
 }
@@ -187,7 +159,8 @@ export function EnlaceGuiaExportar() {
     <div data-testid="enlace-guia">
       <button
         type="button"
-        className="link link-hover text-sm text-base-content/60 inline-flex items-center gap-1"
+        // El área para tocar mide 40 px; el renglón, 20.
+        className="link -my-2.5 inline-flex items-center gap-1 py-2.5 text-sm text-base-content/85"
         aria-expanded={abierta}
         onClick={() => setAbierta((v) => !v)}
       >
@@ -195,7 +168,7 @@ export function EnlaceGuiaExportar() {
         <ChevronDown size={12} className={`transition-transform ${abierta ? "rotate-180" : ""}`} />
       </button>
       {abierta && (
-        <div className="mt-2 rounded-xl border border-base-300/70 bg-base-200/30 p-3 text-left space-y-2.5" data-testid="guia-abierta">
+        <div className="mt-3 rounded-xl border border-base-300/70 bg-base-200/30 p-3 text-left space-y-2.5" data-testid="guia-abierta">
           <p className="text-xs text-base-content/70">Elegí tu programa para ver los pasos:</p>
           <SelectorProgramas
             elegido={programa}
@@ -203,13 +176,7 @@ export function EnlaceGuiaExportar() {
             ariaLabel="Programa para ver cómo exportar"
             conVariantes
           />
-          {programa ? (
-            <GuiaExportar programa={programa} />
-          ) : (
-            <div className="text-xs leading-relaxed text-base-content/80">
-              <ReglasComunes />
-            </div>
-          )}
+          {programa && <GuiaExportar programa={programa} />}
         </div>
       )}
     </div>
