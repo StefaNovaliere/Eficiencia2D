@@ -262,7 +262,7 @@ describe("lo mismo que dice la revisión, en Planchas y en Descarga", () => {
   it("la línea de arriba no termina en dos puntos si no lista nada debajo", async () => {
     proyecto.actual.nestingData = conTapada({ veredicto: "revisar" });
     planchas();
-    expect(screen.getByTestId("veredicto-planchas").textContent).toContain("Arma, pero hay cosas para mirar antes de cortar");
+    expect(screen.getByTestId("veredicto-planchas").textContent).toContain("Arma. Hay cosas para revisar antes de cortar: nada de esto impide armar.");
     expect((await generar()).textContent).toContain("Arma. Revisá esto antes de cortar: nada de esto impide armar.");
   });
 

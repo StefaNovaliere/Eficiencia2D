@@ -134,7 +134,11 @@ export function veredictoUnico(v: Verificacion, alLado: DatosDeAlLado = {}): Ver
           : "Arma, pero hay algo para mirar antes de cortar";
     return armar(
       { nivel: "mirar", frase, impiden: 0, paraMirar, falta: false },
-      corregir > 0 ? pedido : renglones > 0 ? "Arma, pero hay cosas para mirar antes de cortar" : frase,
+      corregir > 0
+        ? pedido
+        : renglones > 0
+          ? `Arma. Hay cosas para revisar antes de cortar: nada de ${sinComprobar ? "lo que medimos" : "esto"} impide armar.`
+          : frase,
     );
   }
   return armar({ nivel: "arma", frase: "Arma: podés cortar", impiden: 0, paraMirar: 0, falta: false });

@@ -38,7 +38,7 @@ describe("un solo veredicto (A3)", () => {
     const u = veredictoUnico(v);
     expect(u.nivel).toBe("mirar");
     expect(u.frase).toBe("Arma. Revisá esto antes de cortar: nada de esto impide armar.");
-    expect(u.fraseSola).toBe("Arma, pero hay cosas para mirar antes de cortar");
+    expect(u.fraseSola).toBe("Arma. Hay cosas para revisar antes de cortar: nada de esto impide armar.");
   });
 
   it("§2.6: si sólo quedan rendijas a la vista, lo dice y el botón que las cierra es el principal", () => {
