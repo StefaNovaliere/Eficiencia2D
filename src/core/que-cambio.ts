@@ -10,11 +10,12 @@ import {
   avisoImpide,
   avisosMenores,
   faltantesSinDecir,
+  huecosSinRepetir,
   lugaresNoArma,
   pedazosYaListados,
   type Lugar,
 } from "./cuentas-del-reporte";
-import { ENCUENTROS, FRAGILES } from "./lo-importante";
+import { contarTema, ENCUENTROS } from "./lo-importante";
 import { cambioDeMedida, queFalta, veredictoUnico } from "./revision-resumen";
 import { problemasSinNudo, type AberturasCerradas, type Verificacion } from "./verificacion";
 
@@ -62,9 +63,25 @@ const claveDeGrupos = (xs: number[]) => [...xs].sort((a, b) => a - b).join(",");
 const tipoDe = (x: Lugar) => ("tipos" in x ? "" : x.tipo);
 const esEncuentro = (x: Lugar) => "tipos" in x || ENCUENTROS.includes(x.tipo);
 const lugares = (v: Verificacion): Lugar[] => [...v.nudos, ...problemasSinNudo(v)];
-const deTipo = (v: Verificacion, ...tipos: string[]) => problemasSinNudo(v).filter((p) => tipos.includes(p.tipo)).length;
 const sacadas = (v: Verificacion) =>
   suma(v.noSeCortan.filter((x) => x.tipo === "sacadas").map((x) => Math.max(x.cantidad, x.grupos.length)));
+const gruposSacados = (v: Verificacion) => new Set(v.noSeCortan.filter((x) => x.tipo === "sacadas").flatMap((x) => x.grupos));
+
+/**
+ * De lo que la persona sacó entre un reporte y otro, cuántas eran piezas con su código. El reporte cuenta
+ * partes del modelo, y una lama pueden ser tres.
+ */
+function piezasQueSalieron(antes: Verificacion, despues: Verificacion): number {
+  const ya = gruposSacados(antes);
+  const nuevos = new Set([...gruposSacados(despues)].filter((g) => !ya.has(g)));
+  return [...antes.piezas.values()].filter((p) => nuevos.has(p.grupo)).length;
+}
+
+/** "11 piezas", si todas lo eran; si no, "195 partes del modelo (61 piezas)". */
+function queSalio(n: number, piezas: number): string {
+  if (piezas === n) return cuantos(n, "pieza", "piezas");
+  return `${cuantos(n, "parte del modelo", "partes del modelo")}${piezas > 0 ? ` (${cuantos(piezas, "pieza", "piezas")})` : ""}`;
+}
 
 interface Cuenta {
   de: (v: Verificacion) => number;
@@ -88,7 +105,7 @@ const cuenta = (de: Cuenta["de"], uno: string, varios: string, cola = "", pesa =
 const CUENTAS: Cuenta[] = [
   {
     de: (v) =>
-      lugaresNoArma(v).filter((x) => !esEncuentro(x) && !FRAGILES.includes(tipoDe(x))).length +
+      lugaresNoArma(v).filter((x) => !esEncuentro(x)).length +
       agruparAvisos(v.avisosDelModelo.filter(avisoImpide)).length,
     menos: (n) => cuantos(n, "cosa menos que impide armar", "cosas menos que impiden armar"),
     mas: (n) => aparecio(n, "cosa que impide armar", "cosas que impiden armar"),
@@ -114,29 +131,31 @@ const CUENTAS: Cuenta[] = [
     pesa: true,
   },
   {
-    de: (v) => deTipo(v, ...FRAGILES),
+    de: (v) => contarTema(v, "en_pedazos"),
+    menos: (n) => cuantos(n, "pieza menos que sale en pedazos separados", "piezas menos que salen en pedazos separados"),
+    mas: (n) => (n === 1 ? "ahora 1 pieza más sale en pedazos separados" : `ahora ${n} piezas más salen en pedazos separados`),
+    pesa: true,
+  },
+  {
+    de: (v) => contarTema(v, "fragil"),
     menos: (n) => cuantos(n, "pieza menos que se puede romper", "piezas menos que se pueden romper"),
     mas: (n) => aparecio(n, "pieza que se puede romper", "piezas que se pueden romper"),
     pesa: true,
   },
-  cuenta((v) => deTipo(v, "sin_verificar"), "pieza", "piezas", " sin comprobar", true),
+  cuenta((v) => contarTema(v, "sin_comprobar"), "pieza", "piezas", " sin comprobar", true),
   {
     de: (v) => v.edicionesDeBorde.filter((e) => e.estado !== "aplicada").length + v.correccionesDeBorde.filter((c) => !c.aplicada).length,
     menos: (n) => cuantos(n, "corrección tuya menos sin aplicar", "correcciones tuyas menos sin aplicar"),
     mas: (n) => (n === 1 ? "1 corrección tuya no se aplicó" : `${n} correcciones tuyas no se aplicaron`),
     pesa: true,
   },
-  cuenta((v) => v.huecos.length, "hueco", "huecos"),
+  cuenta((v) => huecosSinRepetir(v).length, "hueco", "huecos"),
   cuenta((v) => v.inventado.length, "pieza", "piezas", " con material que tu modelo no tiene"),
   cuenta((v) => agruparAvisos(v.avisosDelModelo.filter((a) => avisoGrave(a) && !avisoImpide(a))).length, "error", "errores", " del modelo para corregir"),
   cuenta((v) => v.sinMedir.length, "parte", "partes", " del control sin medir"),
   cuenta((v) => v.curvados.length, "pieza curvada", "piezas curvadas", " sin comprobar"),
   // Lo que no cae en ninguna otra cuenta: una ranura sin cortar, un tipo que no conocemos.
-  cuenta(
-    (v) =>
-      problemasSinNudo(v).filter((x) => x.estado !== "no_arma" && x.pedazoQueFalta == null && !esEncuentro(x) && ![...FRAGILES, "sin_verificar"].includes(x.tipo)).length,
-    "cosa", "cosas", " para mirar",
-  ),
+  cuenta((v) => contarTema(v, "otro"), "cosa", "cosas", " para mirar"),
   cuenta((v) => avisosMenores(v).modelo + avisosMenores(v).terminacion, "aviso menor", "avisos menores"),
   { ...cuenta((v) => v.preguntas.length, "pregunta", "preguntas", " para contestar"), neutra: true },
   {
@@ -265,9 +284,9 @@ export function queCambio(
         true,
       );
     }
-    const mayor = (v: Verificacion) => Math.max(0, ...v.huecos.map((h) => h.medidaMm));
+    const mayor = (v: Verificacion) => Math.max(0, ...huecosSinRepetir(v).map((h) => h.medidaMm));
     const [h0, h1] = [mayor(antes), mayor(despues)];
-    if (antes.huecos.length === despues.huecos.length && Math.abs(h0 - h1) >= 0.05) {
+    if (huecosSinRepetir(antes).length === huecosSinRepetir(despues).length && Math.abs(h0 - h1) >= 0.05) {
       poner(`el hueco más grande pasó ${deA(h0, h1)}`, h1 > h0 ? "peor" : "mejor");
     }
   }
@@ -285,15 +304,17 @@ export function queCambio(
   }
 
   const quitadas = sacadas(despues) - sacadas(antes);
-  const piezas = despues.piezas.size - antes.piezas.size + quitadas;
+  const salieron = piezasQueSalieron(antes, despues);
+  const volvieron = piezasQueSalieron(despues, antes);
+  const piezas = despues.piezas.size - antes.piezas.size + salieron - volvieron;
   if (piezas !== 0 && !(saco && quitadas === 0)) {
     poner(cuantos(Math.abs(piezas), `pieza ${piezas > 0 ? "más" : "menos"} para cortar`, `piezas ${piezas > 0 ? "más" : "menos"} para cortar`), "neutro");
   }
 
   // Lo que hizo la persona va primero: sacar una pieza no es que ahora encaje.
   const hizo: Segmento[] = [];
-  if (quitadas > 0) hizo.push({ texto: quitadas === 1 ? "ya no se corta 1 pieza" : `ya no se cortan ${quitadas} piezas`, tono: "neutro" });
-  else if (quitadas < 0) hizo.push({ texto: quitadas === -1 ? "vuelve a cortarse 1 pieza" : `vuelven a cortarse ${-quitadas} piezas`, tono: "neutro" });
+  if (quitadas > 0) hizo.push({ texto: `${quitadas === 1 ? "ya no se corta" : "ya no se cortan"} ${queSalio(quitadas, salieron)}`, tono: "neutro" });
+  else if (quitadas < 0) hizo.push({ texto: `${quitadas === -1 ? "vuelve a cortarse" : "vuelven a cortarse"} ${queSalio(-quitadas, volvieron)}`, tono: "neutro" });
   else if (saco) hizo.push({ texto: "ya no se corta", tono: "neutro" });
 
   const veredicto = cambioDeVeredicto(antes, despues, saco);

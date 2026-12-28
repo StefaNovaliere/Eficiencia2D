@@ -13,6 +13,7 @@ import {
   type Verificacion,
 } from "./verificacion";
 import {
+  avisoGrave,
   avisoImpide,
   avisosMenores,
   faltantesSinDecir,
@@ -73,7 +74,8 @@ export function veredictoUnico(v: Verificacion, alLado: DatosDeAlLado = {}): Ver
   const avisosNoArman = agruparAvisos(v.avisosDelModelo.filter(avisoImpide));
   const impiden = noArman.length + avisosNoArman.length;
   const falta = queFalta(v);
-  const renglones = loImportante(v, alLado).length;
+  const filas = loImportante(v, alLado);
+  const renglones = filas.length;
   const { modelo, terminacion } = avisosMenores(v);
   const menores = modelo + terminacion;
   const armar = (u: Omit<VeredictoUnico, "renglones" | "menores" | "fraseSola">, fraseSola = u.frase): VeredictoUnico => ({
@@ -117,16 +119,22 @@ export function veredictoUnico(v: Verificacion, alLado: DatosDeAlLado = {}): Ver
       falta: true,
     });
   if (v.veredicto === "revisar" || paraMirar > 0) {
-    // Sin número: lo que importa está justo debajo, desplegado, y mezclarlo con lo menor confundía.
+    // Que diga si lo de abajo es obligatorio: los errores del modelo se corrigen; el resto se revisa.
+    const corregir = agruparAvisos(v.avisosDelModelo.filter(avisoGrave)).length;
+    const pedido = `Arma, pero antes corregí ${cosas(corregir)} de tu modelo`;
+    // De lo que no se midió no se afirma que «no impide armar».
+    const sinComprobar = filas.some((f) => f.marca === "sin_comprobar");
     const frase =
-      renglones > 0
-        ? "Arma. Antes de cortar, mirá esto:"
+      corregir > 0
+        ? `${pedido}:`
+        : renglones > 0
+          ? `Arma. Revisá esto antes de cortar: nada de ${sinComprobar ? "lo que medimos" : "esto"} impide armar.`
         : modelo > 0
           ? `Arma. ${menores === 1 ? "Queda" : "Quedan"} ${textoMenores(menores)} para mirar`
           : "Arma, pero hay algo para mirar antes de cortar";
     return armar(
       { nivel: "mirar", frase, impiden: 0, paraMirar, falta: false },
-      renglones > 0 ? "Arma, pero hay cosas para mirar antes de cortar" : frase,
+      corregir > 0 ? pedido : renglones > 0 ? "Arma, pero hay cosas para mirar antes de cortar" : frase,
     );
   }
   return armar({ nivel: "arma", frase: "Arma: podés cortar", impiden: 0, paraMirar: 0, falta: false });
@@ -137,27 +145,35 @@ export type MarcaGrupo = "impide" | "corregir" | "falta" | "mirar" | "info";
 
 export const TEXTO_MARCA: Record<MarcaGrupo, string> = {
   impide: "Impide armar",
-  corregir: "Corregilo antes de cortar",
+  corregir: "Corregir antes de cortar",
   falta: "Falta en la maqueta",
   mirar: "Para mirar, no impide armar",
   info: "No impide armar",
 };
 
-/** La marca de un grupo de lugares: impide si alguno no arma. */
-export function marcaDeLugares(xs: Array<{ estado: string }>): MarcaGrupo {
-  return xs.some((x) => x.estado === "no_arma") ? "impide" : "mirar";
+/** La marca de un lugar: impide si no arma. */
+export function marcaDeLugar(x: { estado: string }): MarcaGrupo {
+  return x.estado === "no_arma" ? "impide" : "mirar";
+}
+
+/** Lo que dice el título de una sección: una etiqueta si es todo igual; si no, cuántos hay de cada una. */
+export function marcasContadas(marcas: MarcaGrupo[]): Array<{ marca: MarcaGrupo; texto: string }> {
+  const distintas = [...new Set(marcas)];
+  if (distintas.length < 2) return distintas.map((marca) => ({ marca, texto: TEXTO_MARCA[marca] }));
+  return (["impide", "corregir", "falta", "mirar", "info"] as const)
+    .filter((m) => distintas.includes(m))
+    .map((marca) => {
+      const n = marcas.filter((m) => m === marca).length;
+      const que = { impide: n === 1 ? "impide armar" : "impiden armar", corregir: "para corregir", falta: n === 1 ? "falta" : "faltan", mirar: "para mirar", info: "para saber" }[marca];
+      return { marca, texto: `${n} ${que}` };
+    });
 }
 
 /** B7: la etiqueta de un aviso del modelo. */
-export function marcaDeAviso(a: Pick<AvisoDelModelo, "estado" | "gravedad">): MarcaGrupo {
-  return avisoImpide(a) ? "impide" : a.gravedad === "impide" ? "corregir" : "mirar";
+export function marcaDeAviso(a: AvisoDelModelo): MarcaGrupo {
+  return avisoImpide(a) ? "impide" : avisoGrave(a) ? "corregir" : "mirar";
 }
 
-/** B7: la de un grupo de avisos es la peor que tiene adentro. */
-export function marcaDeAvisos(xs: Array<Pick<AvisoDelModelo, "estado" | "gravedad">>): MarcaGrupo {
-  const marcas = xs.map(marcaDeAviso);
-  return marcas.includes("impide") ? "impide" : marcas.includes("corregir") ? "corregir" : "mirar";
-}
 
 // ---------------------------------------------------------------------------
 // Nombres y medidas

@@ -5,7 +5,7 @@ import VerificacionPanel, { piezasQueSaca } from "@/components/VerificacionPanel
 import PreguntaCortar from "@/components/PreguntaCortar";
 import { loImportante } from "@/core/lo-importante";
 import { avisosMenores, huecosSinRepetir } from "@/core/cuentas-del-reporte";
-import { marcaDeAvisos, paraRevisarEnTexto, veredictoUnico } from "@/core/revision-resumen";
+import { marcasContadas, marcaDeAviso, paraRevisarEnTexto, veredictoUnico } from "@/core/revision-resumen";
 import { claveHueco, claveNudo, parseAberturasCerradas, parseVerificacion, type FocoVerificacion } from "@/core/verificacion";
 import pruebaApp from "./fixtures/verificacion-prueba-app-100-recortado.json";
 import curva from "./fixtures/verificacion-casa-curva-100.json";
@@ -83,7 +83,7 @@ describe("«Primero, esto» completo (B4, B5)", () => {
   it("un renglón por tema, sin tope, del que más cambia la maqueta al que menos", () => {
     const filas = loImportante(leer());
     expect(filas.map((f) => f.tipo)).toEqual([
-      "sin_medir", "parte", "no_se_corta", "sacadas", "fragil", "sin_aplicar", "inventado", "juego", "huecos", "curvado",
+      "sin_medir", "parte", "en_pedazos", "no_se_corta", "sacadas", "sin_aplicar", "inventado", "juego", "huecos", "curvado",
     ]);
     const titulo = (t: string) => filas.find((f) => f.tipo === t)!.titulo;
     expect(titulo("parte")).toBe("Faltan 9 partes del modelo, unos 12 m²");
@@ -166,10 +166,10 @@ describe("«Primero, esto» completo (B4, B5)", () => {
 describe("la frase de arriba (C1, C2)", () => {
   it("con renglones: sin número, y los menores aparte", () => {
     const u = veredictoUnico(leer());
-    expect(u).toMatchObject({ nivel: "mirar", frase: "Arma. Antes de cortar, mirá esto:", renglones: 10, menores: 13 });
+    expect(u).toMatchObject({ nivel: "mirar", frase: "Arma. Revisá esto antes de cortar: nada de lo que medimos impide armar.", renglones: 10, menores: 13 });
     render(<VerificacionPanel verificacion={leer()} />);
     const arriba = document.querySelector('[data-tour="armado-veredicto"]')!;
-    expect(arriba.textContent).toMatch(/Además hay 13 avisos menores, más abajo\./);
+    expect(screen.getByTestId("lo-importante").textContent).toMatch(/^Primero, estoAdemás hay 13 avisos menores, más abajo\./);
     expect(arriba.textContent).not.toMatch(/podés cortar|cosas para mirar/i);
   });
 
@@ -186,7 +186,9 @@ describe("la frase de arriba (C1, C2)", () => {
     expect(veredictoUnico(listo).frase).toBe("Arma: podés cortar");
     render(<VerificacionPanel verificacion={listo} />);
     const caja = screen.getByTestId("lo-importante");
-    expect(caja.textContent).toMatch(/^Para tener en cuenta.*No se corta 1 escalera.*Escalera: no se corta\./);
+    expect(caja.textContent).toMatch(/^Para tener en cuenta.*No se corta 1 escalera/);
+    fireEvent.click(within(caja).getByRole("button", { name: "Ver cuáles" }));
+    expect(caja.textContent).toMatch(/Escalera: no se corta\./);
     expect(veredictoUnico(leer({ veredicto: "no_arma", nudos: [nudo(0, { estado: "no_arma" })] })).frase).toBe("Todavía no arma: 1 unión para resolver");
   });
 });
@@ -223,12 +225,12 @@ describe("sacar una pieza no es un arreglo (B3)", () => {
 });
 
 describe("grupos y medidas (B7, C5)", () => {
-  it("la etiqueta del grupo dice lo peor que tiene adentro", () => {
+  it("la etiqueta del grupo dice lo que tiene adentro, y lo que es para mirar no va con los errores", () => {
     const v = leer({ avisos_del_modelo: [aviso(0), aviso(1, { tipo: "abierto", gravedad: "impide", titulo: "A Agrupar le faltan caras" })] });
-    expect(marcaDeAvisos(v.avisosDelModelo)).toBe("corregir");
+    expect(marcasContadas(v.avisosDelModelo.map(marcaDeAviso)).map((m) => m.texto)).toEqual(["1 para corregir", "1 para mirar"]);
     render(<VerificacionPanel verificacion={v} />);
     const grupo = screen.getByLabelText("Errores del modelo 3D");
-    expect(within(grupo).getAllByRole("button")[0].textContent).toMatch(/Corregilo antes de cortar/);
+    expect(within(grupo).getAllByRole("button")[0].textContent).toMatch(/\(1\)Corregir antes de cortar/);
     expect(grupo.textContent).not.toMatch(/no impide armar/);
     // Y lo que falta de la maqueta no se rotula «no impide armar» (B4).
     expect(screen.getByText(/Partes del modelo que no quedaron/).closest("section")!.textContent).toMatch(/Falta en la maqueta/);
@@ -319,7 +321,11 @@ describe("la pantalla entera", () => {
   it("sin «Primero, esto», la lista de correcciones queda debajo del veredicto", () => {
     render(<VerificacionPanel verificacion={leer({ ...vacio, avisos_del_modelo: [aviso(1)] })} />);
     expect(screen.queryByTestId("lo-importante")).toBeNull();
-    expect(document.querySelector('[data-tour="armado-veredicto"]')!.textContent).toContain("Descargar lista de correcciones");
+    siguen([
+      document.querySelector("[data-veredicto]")!,
+      screen.getByRole("button", { name: /Descargar lista de correcciones/ }),
+      document.querySelector('[data-tour="armado-avisos"]')!,
+    ]);
   });
 
   it("la lista de piezas viene plegada con su cantidad; «Color» queda a la vista; elegir en el 3D la abre", async () => {

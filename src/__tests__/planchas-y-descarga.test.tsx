@@ -257,7 +257,7 @@ describe("lo mismo que dice la revisión, en Planchas y en Descarga", () => {
     proyecto.actual.nestingData = conTapada({ veredicto: "revisar" });
     planchas();
     expect(screen.getByTestId("veredicto-planchas").textContent).toContain("Arma, pero hay cosas para mirar antes de cortar");
-    expect((await generar()).textContent).toContain("Arma. Antes de cortar, mirá esto:");
+    expect((await generar()).textContent).toContain("Arma. Revisá esto antes de cortar: nada de esto impide armar.");
   });
 
   it("lo que se sacó se dice una sola vez, con su código", async () => {

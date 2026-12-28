@@ -91,7 +91,8 @@ describe("§6.15 avisos del modelo", () => {
     fireEvent.click(screen.getByText(/El modelo 3D trae estos errores/));
     expect(bloque.textContent).toMatch(/El modelo 3D trae estos errores/);
     expect(bloque.textContent).toMatch(/Impide armar/);
-    expect(bloque.textContent).toMatch(/Para mirar/);
+    // Lo que sólo es para mirar va con los avisos menores, no abajo de «errores».
+    expect(bloque.textContent).not.toMatch(/Para mirar/);
     const todo = document.body.textContent ?? "";
     expect(todo.indexOf("El modelo 3D trae estos errores")).toBeLessThan(todo.indexOf(hueco.piezas[0]));
 
@@ -121,9 +122,10 @@ describe("avisos sin comprobar (§2.10, 26/12)", () => {
       avisos_del_modelo_texto: "El modelo 3D trae una cosa para mirar.",
     })!;
     render(<VerificacionPanel verificacion={v} seleccion={null} />);
-    fireEvent.click(screen.getByText(/El modelo 3D trae estos errores/));
+    fireEvent.click(screen.getByText(/^Detalles de tu modelo/));
     fireEvent.click(screen.getByText(/^Para mirar en tu modelo/));
-    const errores = screen.getByLabelText("Errores del modelo 3D");
+    expect(screen.queryByLabelText("Errores del modelo 3D")).toBeNull();
+    const errores = screen.getByLabelText("Detalles del modelo 3D");
     const dudas = screen.getByLabelText("Para mirar en tu modelo");
     expect(errores.textContent).toContain("Muro_1");
     expect(errores.textContent).not.toContain("Muro_2");
