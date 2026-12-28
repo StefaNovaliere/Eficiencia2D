@@ -185,7 +185,7 @@ export const PASOS: Record<AlcanceDelRecorrido, TourStep[]> = {
       pantalla: "planchas",
       target: "planchas-visor",
       title: "Tus planchas",
-      body: "Cada rectángulo es una placa de verdad, con las piezas ya acomodadas. La regla de arriba está en centímetros. Acercate con la rueda o con dos dedos, y arrastrá para moverte.",
+      body: "Cada rectángulo es una placa de verdad, con las piezas ya acomodadas. La regla de arriba está en centímetros. Acercate con la rueda o con dos dedos, y arrastrá para mover la vista.",
       placement: "right",
     },
     {
@@ -225,7 +225,7 @@ export const PASOS: Record<AlcanceDelRecorrido, TourStep[]> = {
       pantalla: "planchas",
       target: "flow-next",
       title: "Lo que sigue: la descarga",
-      body: "Con «Generar y descargar» te mostramos primero lo que queda por mirar. En la pantalla siguiente bajás los archivos para el láser, el instructivo y una probeta para hacer antes una prueba de corte.",
+      body: "Con «Generar y descargar» te mostramos primero lo que queda por mirar. En la pantalla siguiente bajás los archivos para el láser y los que dicen el nombre de cada pieza, para armar. El instructivo no se baja: se abre desde ahí, en la app.",
       placement: "top",
     },
   ],
