@@ -189,6 +189,25 @@ describe("B5: que entren los títulos", () => {
     expect(fila.getAllByRole("listitem")).toHaveLength(6);
   });
 
+  it("«más» sale sólo si hay algo cortado, medido en pantalla", () => {
+    const alto = (visible: number, total: number) => {
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(visible);
+      vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(total);
+    };
+    const v = leer({ problemas: [1, 2, 3, 4, 5, 6].map((i) => problema(i, "pieza_fina")) });
+    const mas = () => within(document.querySelector<HTMLElement>('[data-fila="fragil"]')!).queryByRole("button", { name: /^(Más|Menos) sobre/ });
+    alto(32, 32);
+    render(<VerificacionPanel verificacion={v} />);
+    expect(mas()).toBeNull();
+    cleanup();
+    alto(32, 48);
+    render(<VerificacionPanel verificacion={v} />);
+    fireEvent.click(mas()!);
+    // Abierto ya no hay nada cortado, pero se tiene que poder volver a plegar.
+    expect(mas()!.textContent).toBe("menos");
+    vi.restoreAllMocks();
+  });
+
   it("lo que hay que leer antes de tocar un botón va primero, no detrás de «más»", () => {
     render(<VerificacionPanel verificacion={leer({ huecos: [hueco(0, 4)], cerrar_huecos: { ...CERRAR, aviso: "A4 crece hasta 6 cm." } })} onAplicar={vi.fn()} />);
     const fila = document.querySelector<HTMLElement>('[data-fila="huecos"]')!;

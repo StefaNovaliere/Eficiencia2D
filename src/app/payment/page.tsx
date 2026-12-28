@@ -13,6 +13,7 @@ import VerificacionPanel from "@/components/VerificacionPanel";
 import ProbetaCard from "@/components/ProbetaCard";
 import EstadoAlDescargar from "@/components/EstadoAlDescargar";
 import { leerSacadas, piezasSacadas } from "@/core/piezas-sacadas";
+import { recordarRanurasQueFallan } from "@/core/ranuras-que-fallan";
 import type { Verificacion } from "@/core/verificacion";
 import {
   base64ToBlob,
@@ -365,6 +366,7 @@ function PaymentPageContent() {
       const guideJson = await extractAssemblyGuideFromZip(backendRes.zip_base64);
       setAssemblyGuideData(guideJson);
 
+      recordarRanurasQueFallan(fileId, null);
       triggerDownload(
         base64ToBlob(backendRes.zip_base64),
         backendRes.zip_filename ?? `${stem}_planos.zip`,
@@ -384,6 +386,8 @@ function PaymentPageContent() {
       }
       console.error(backendErr);
       setFallo(falloDe(backendErr));
+      // Se tocan en Planchas: allá se marcan.
+      recordarRanurasQueFallan(fileId, backendErr instanceof ErrorDelServidor ? backendErr.elementos : null);
       setIsGenerating(false);
     }
   }, [

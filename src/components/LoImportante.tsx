@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Info, XCircle } from "lucide-react";
 import { TEXTO_MARCA_FILA, type FilaImportante, type MarcaDeFila } from "@/core/lo-importante";
 import { comaDecimal } from "@/core/revision-resumen";
@@ -8,7 +8,7 @@ import type { AccionProblema } from "@/core/verificacion";
 
 export const CLAVE_LO_IMPORTANTE = "importante:";
 
-/** Hasta acá entra en dos líneas en el panel de 480 px; con un botón al lado, menos. Pasado eso va «más». */
+/** Lo que entra en dos líneas en el panel de 480 px, mientras no se puede medir; con un botón al lado, menos. */
 const ENTRA = 85;
 const ENTRA_CON_BOTON = 55;
 
@@ -93,7 +93,20 @@ function Fila({ f, seleccion, onSeleccionar, onAplicar, onRecuperar, quitarSinAp
     ) : null;
 
   const largo = [ojo ?? "", ...detalle, queHacer].join(" ").length;
-  const hayMas = largo > (arreglar ? ENTRA_CON_BOTON : ENTRA);
+  // «más» sólo si de verdad hay algo cortado: por la cuenta de letras salía también cuando ya se leía todo.
+  const cuerpo = useRef<HTMLDivElement>(null);
+  const [cortado, setCortado] = useState<boolean | null>(null);
+  useEffect(() => {
+    const el = cuerpo.current;
+    if (!el || todo) return;
+    const medir = () => el.clientHeight > 0 && setCortado(el.scrollHeight > el.clientHeight + 1);
+    medir();
+    if (typeof ResizeObserver === "undefined") return;
+    const ojoAlAncho = new ResizeObserver(medir);
+    ojoAlAncho.observe(el);
+    return () => ojoAlAncho.disconnect();
+  }, [todo, cerrada, largo]);
+  const hayMas = todo || (cortado ?? largo > (arreglar ? ENTRA_CON_BOTON : ENTRA));
   // Cuáles son va antes de qué hacer sólo si es un dato corto: «A6 y A7», «En A16 · Norte».
   const cuales = !f.accion && detalle.length === 1 && detalle[0].length <= 60 ? detalle[0] : null;
 
@@ -109,7 +122,7 @@ function Fila({ f, seleccion, onSeleccionar, onAplicar, onRecuperar, quitarSinAp
   );
   const texto = !cerrada && (
     <div className={`flex min-w-0 flex-1 items-end gap-1 text-xs leading-snug text-base-content/80 ${arreglar ? "max-sm:basis-full" : ""}`}>
-      <div className={`min-w-0 flex-1 ${todo ? "" : "line-clamp-2"}`}>
+      <div ref={cuerpo} className={`min-w-0 flex-1 ${todo ? "" : "line-clamp-2"}`}>
         {ojo && <span className="text-base-content">Ojo: {comaDecimal(ojo)} </span>}
         {cuales && <span className="text-base-content/90">{comaDecimal(cuales)}. </span>}
         <b className="font-semibold">Qué hacer:</b> {queHacer}

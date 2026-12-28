@@ -628,6 +628,7 @@ const CLAVE_VANOS = "vanos";
 const CLAVE_ESCALERAS = "escaleras";
 const CLAVE_CARAS = "cara:";
 const CLAVE_ESCALA = "escala";
+const CLAVE_SACAR = "sacar";
 /** Los únicos botones de «Primero, esto» que cortan algo que faltaba. */
 /** Lo que la persona elige, no un arreglo: se hizo aunque el reporte diga lo mismo. */
 const CLAVES_DE_LO_QUE_SE_ELIGE = [CLAVE_VANOS, CLAVE_ESCALERAS, CLAVE_CARAS];
@@ -1459,11 +1460,24 @@ export default function AssemblyWindow({
   };
   /** Las que el reporte ya cuenta como sacadas están en «Primero, esto»; las otras (todavía recalculando), en el cartel. */
   const yaEnElReporte = new Set(verificacion?.noSeCortan.filter((x) => x.tipo === "sacadas").flatMap((x) => x.grupos) ?? []);
+  /** Sacar o recuperar desde el panel contesta igual que los demás botones: qué cambió, y «Deshacer». */
+  const esperarElCambio = (etiqueta: string, saco: boolean) =>
+    setEnCurso({
+      clave: CLAVE_SACAR,
+      indice: -1,
+      etiqueta,
+      saco,
+      resumen: verificacion?.resumen ?? null,
+      grupos: [],
+      aberturas: aberturasCerradas,
+      reporte: verificacion,
+    });
   const recuperarPiezas = (grupos: number[]) => {
     volverArriba.current.pedido = true;
     setComparacion(null);
     setMirandoLaPregunta(false);
     guardarRespuestaCortar({ sacadas: respuestaCortar.sacadas.filter((p) => !grupos.includes(p.grupo)), cortar: "" });
+    esperarElCambio(grupos.length === 1 ? "Recuperar 1 pieza" : `Recuperar ${grupos.length} piezas`, false);
     onSacarPiezas?.(grupos, false);
   };
   /** B3: cuánto pesa sacar una pieza entera. */
@@ -1636,6 +1650,7 @@ export default function AssemblyWindow({
               cortar: quedan.join(","),
               sacadas: [...sacadasDelCartel, ...grupos.map((g) => ({ grupo: g, nombre: nombre.get(g) ?? "" }))],
             });
+            esperarElCambio(grupos.length === 1 ? "Sacar 1 pieza" : `Sacar ${grupos.length} piezas`, true);
             onSacarPiezas(grupos, true);
           }}
           onRecuperar={recuperarPiezas}

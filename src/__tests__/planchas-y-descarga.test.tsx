@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { leerRanurasQueFallan } from "@/core/ranuras-que-fallan";
 import NestingPage from "@/app/nesting/page";
 import PaymentPage from "@/app/payment/page";
 import ContenidoDescarga from "@/components/ContenidoDescarga";
@@ -433,6 +434,16 @@ describe("A1: el servidor no pudo generar", () => {
     expect(push).toHaveBeenLastCalledWith("/nesting");
     fireEvent.click(within(a).getByRole("button", { name: "Volver a la revisión" }));
     expect(push).toHaveBeenLastCalledWith("/review?assembly=1");
+  });
+
+  it("recuerda qué ranuras son, para marcarlas en Planchas", async () => {
+    await falla({ detail: MOTIVO, code: "contorno_abierto", piezas: ["A1"], que_hacer: "x", elementos: [{ pieza: "A1", elemento: "ranura@1,1" }, { mal: 1 }] });
+    expect(leerRanurasQueFallan("f1")).toEqual([{ pieza: "A1", elemento: "ranura@1,1" }]);
+    expect(leerRanurasQueFallan("otro")).toEqual([]);
+    cleanup();
+    // Otro error, sin ranuras: no queda el aviso viejo.
+    await falla({ detail: MOTIVO });
+    expect(leerRanurasQueFallan("f1")).toEqual([]);
   });
 
   it("si el servidor manda sólo el texto, anda igual y se puede probar de nuevo", async () => {

@@ -451,7 +451,7 @@ describe("la pantalla entera", () => {
   it("lo sacado se recupera desde «Primero, esto», con el nombre que tenía", async () => {
     poner({ no_se_cortan: [] });
     const sacar = vi.fn();
-    const p = props({ onSacarPiezas: sacar, proyecto: "casa" });
+    const p = props({ onSacarPiezas: sacar, proyecto: "casa", onDeshacerAccion: vi.fn().mockResolvedValue(true) });
     const { rerender } = render(<AssemblyWindow {...p} />);
     fireEvent.click(screen.getByRole("button", { name: "Sacarlas" }));
     expect(sacar).toHaveBeenLastCalledWith([5, 6], true);
@@ -463,6 +463,11 @@ describe("la pantalla entera", () => {
     rerender(<AssemblyWindow {...con} />);
     // Dicho una sola vez.
     expect(screen.queryByTestId("pregunta-cortar")).toBeNull();
+    // Contesta como los demás botones: qué cambió, con su «Deshacer» (28/12: no decía nada).
+    const cartel = screen.getByTestId("que-cambio");
+    expect(cartel.textContent).toContain("Sacar 2 piezas");
+    expect(cartel.textContent).toMatch(/ya no se cortan 2/i);
+    expect(within(cartel).getByRole("button", { name: "Deshacer" })).toBeTruthy();
     const fila = document.querySelector<HTMLElement>('[data-fila="sacadas"]')!;
     expect(fila.textContent).toMatch(/Sacaste 2 piezas: no se cortan.*A5 y A6/);
     fireEvent.click(within(fila).getByRole("button", { name: "Recuperarlas" }));

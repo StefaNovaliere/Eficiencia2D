@@ -66,6 +66,7 @@ import {
 } from "@/core/eliminar-planchas";
 import { comoSeUne, textoComoSeUne } from "@/core/como-se-une";
 import { faltantesNuevos, PARTE_DEL_MODELO, type PiezaSacada } from "@/core/piezas-sacadas";
+import { ranurasPorResolver, type RanuraQueFalla } from "@/core/ranuras-que-fallan";
 import { erroresEnPlancha, type ErrorEnPlancha } from "@/core/verificacion";
 import { ACCIONES_DE_BORDE, type CorreccionDeBorde } from "@/core/correcciones-borde";
 import {
@@ -158,11 +159,15 @@ export interface NestingPreviewProps {
   confirmando?: boolean;
   /** El modelo no se pudo guardar en este navegador (`textoSinGuardar`). */
   sinGuardar?: string | null;
+  /** Las ranuras por las que no se pudo generar la última vez: se marcan acá. */
+  ranurasQueFallan?: RanuraQueFalla[];
 }
 
 const NINGUNA: PiezaSacada[] = [];
 
 const PAPER_OPTIONS = ["A4", "A3", "A2", "A1"];
+
+const SIN_RANURAS: RanuraQueFalla[] = [];
 
 /** Saca de un texto los identificadores internos de elementos ("abertura@-2833,577" → "abertura"). */
 export function sinIds(texto: string): string {
@@ -170,7 +175,6 @@ export function sinIds(texto: string): string {
 }
 
 /** Ya se le dijo dónde está la ayuda: el renglón que lo cuenta sale una sola vez. */
-const CLAVE_AYUDA_VISTA = "e2d-planchas-ayuda-vista";
 
 const SCALE_OPTIONS = PRINT_SCALE_OPTIONS;
 
@@ -572,6 +576,7 @@ export default function NestingPreview({
   onAbrirNudo,
   confirmando = false,
   sinGuardar = null,
+  ranurasQueFallan = SIN_RANURAS,
 }: NestingPreviewProps) {
   const [sinGuardarVisto, setSinGuardarVisto] = useState(false);
   const { theme } = useTheme();
@@ -610,6 +615,10 @@ export default function NestingPreview({
   const todasLasPlanchas = useMemo(
     () => resultadosDePlanchas(nesting).flatMap((r) => r.sheets),
     [nesting],
+  );
+  const porResolver = useMemo(
+    () => (onOperacion ? ranurasPorResolver(todasLasPlanchas, ranurasQueFallan) : []),
+    [onOperacion, todasLasPlanchas, ranurasQueFallan],
   );
   // La selección sobrevive a un recálculo (los elementos tienen id estable):
   // así se ve cómo quedaron. Lo que ya no existe se descarta.
@@ -902,8 +911,16 @@ export default function NestingPreview({
 
   // §6.12: los errores del instructivo, por pieza.
   const errores = useMemo(() => erroresEnPlancha(nesting.verificacion ?? null), [nesting.verificacion]);
-  const listaDeErrores = useMemo(() => [...errores.values()].flat(), [errores]);
-  const encuentros = useMemo(() => erroresPorEncuentro(listaDeErrores), [listaDeErrores]);
+  // Acá sólo los que se ven en el dibujo: de los que no se pudieron ubicar en ninguna de sus
+  // piezas no hay nada que mirar en la plancha, y ya están en la revisión y en el control final.
+  const encuentros = useMemo(
+    () => erroresPorEncuentro([...errores.values()].flat()).filter((enc) => enc.lados.some((l) => l.tramos.length > 0)),
+    [errores],
+  );
+  const listaDeErrores = useMemo(() => encuentros.flatMap((enc) => enc.lados), [encuentros]);
+  const enMagenta = new Set(listaDeErrores.filter((e) => e.tramos.length > 0).map((e) => e.pieza)).size;
+  /** «Con problema» sólo si alguno impide armar: si no, contradice al veredicto de arriba. */
+  const deLosEncuentros = listaDeErrores.some((e) => e.estado === "no_arma") ? "con problema" : "para mirar";
   const ignoradas = nesting.operacionesIgnoradas ?? [];
   // Los textos nunca muestran identificadores internos ("abertura@-2833,577").
   const textoDeIgnorada = (x: (typeof ignoradas)[number]): string => {
@@ -938,23 +955,9 @@ export default function NestingPreview({
   }, [sheetConfig.widthM, sheetConfig.heightM]);
   const [showConfirm, setShowConfirm] = useState(false);
 
-  // E5: la ayuda no se abre sola (tapaba los datos y los errores). La primera
-  // vez, un renglón dice dónde está.
+  // E5: la ayuda no se abre sola (tapaba los datos y los errores): está en el «?».
   const [ayuda, setAyuda] = useState(false);
-  const [dondeAyuda, setDondeAyuda] = useState(false);
-  useEffect(() => {
-    try {
-      if (localStorage.getItem(CLAVE_AYUDA_VISTA)) return;
-      setDondeAyuda(true);
-      localStorage.setItem(CLAVE_AYUDA_VISTA, "1");
-    } catch {
-      /* sin almacenamiento: no se muestra */
-    }
-  }, []);
-  const cerrarAyuda = () => {
-    setAyuda(false);
-    setDondeAyuda(false);
-  };
+  const cerrarAyuda = () => setAyuda(false);
   // El recorrido explica lo mismo: la ayuda no se le encima ni aparece al terminar.
   const recorriendo = useUIStore((s) => s.recorrido?.fase === "andando");
   useEffect(() => {
@@ -1143,6 +1146,13 @@ export default function NestingPreview({
   );
   const encuadreKey = `${displayScale}|${pageMode}|${plancha.widthM}|${plancha.heightM}|${combineSheets}`;
   const coloresVisor = canvasColors;
+  /** Las deja elegidas y a la vista, con su «No sale» en la ficha: sacarlas lo decide la persona. */
+  const elegirLasQueFallan = () => {
+    setEditando(true);
+    elegirBorde(null);
+    setSeleccion(porResolver);
+    setEnfoque((e) => ({ grupos: [...new Set(porResolver.flatMap((r) => (r.groupId == null ? [] : [r.groupId])))], seq: (e?.seq ?? 0) + 1 }));
+  };
   const salirDeEdicion = () => {
     setEditando(false);
     limpiarSeleccion();
@@ -1631,13 +1641,14 @@ export default function NestingPreview({
         )}
       </div>
 
-      {dondeAyuda && !ayuda && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-base-300 px-3 py-0.5 text-xs" data-testid="donde-ayuda">
-          <span className="flex-1">
-            ¿No sabés qué es algo de esta pantalla? La ayuda está en el «?» de arriba a la derecha.
+      {porResolver.length > 0 && !isRecomputing && (
+        <div role="alert" data-testid="ranuras-que-fallan" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b-2 border-error px-3 py-1.5 text-sm leading-snug">
+          <span className="min-w-[16rem] flex-1">
+            <b className="font-semibold">No se pudieron generar los archivos</b> por {porResolver.length === 1 ? "una ranura" : `${porResolver.length} ranuras`} de{" "}
+            {listaDeNombres([...new Set(porResolver.map((r) => r.panelId))])}. {porResolver.length === 1 ? "Elegila" : "Elegilas"}, tocá «No sale» y volvé a generar.
           </span>
-          <button className="btn btn-ghost btn-sm h-10 min-h-10" aria-label="Cerrar este aviso" onClick={() => setDondeAyuda(false)}>
-            ✕
+          <button type="button" className="btn btn-primary btn-sm h-10 min-h-10 [@media(pointer:coarse)]:h-11" onClick={elegirLasQueFallan}>
+            {porResolver.length === 1 ? "Elegir esa ranura" : `Elegir esas ${porResolver.length} ranuras`}
           </button>
         </div>
       )}
@@ -2055,9 +2066,9 @@ export default function NestingPreview({
               {listaDeErrores.length > 0 && (
                 <details className="text-xs" open>
                   <summary className="cursor-pointer font-semibold text-base-content/70">
-                    {encuentros.length === 1 ? "1 encuentro con problema" : `${encuentros.length} encuentros con problema`}{" "}
+                    {encuentros.length === 1 ? "1 encuentro" : `${encuentros.length} encuentros`} {deLosEncuentros}{" "}
                     <span className="font-normal text-base-content/60">
-                      ({new Set(listaDeErrores.map((e) => e.pieza)).size} piezas en magenta)
+                      ({enMagenta === 1 ? "1 pieza" : `${enMagenta} piezas`} en magenta)
                     </span>
                   </summary>
                   <ul className="mt-1.5 max-h-64 space-y-1.5 overflow-y-auto">

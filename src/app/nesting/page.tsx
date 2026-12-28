@@ -13,6 +13,7 @@ import { useProjectStateAutosave } from "@/hooks/useProjectStateAutosave";
 import { conOperacion, conOperaciones, sinIgnoradas, type Operacion, type OperacionesProyecto } from "@/core/operaciones";
 import { overridesConPiezas, type CambioDePiezas } from "@/core/eliminar-planchas";
 import { faltantesNuevos, guardarSacadas, leerSacadas, PARTE_DEL_MODELO, piezasSacadas, SIN_SACADAS, type RecuerdoDeSacadas } from "@/core/piezas-sacadas";
+import { leerRanurasQueFallan, type RanuraQueFalla } from "@/core/ranuras-que-fallan";
 import { textoSinGuardar } from "@/core/guardado-del-proyecto";
 import type { ErrorEnPlancha } from "@/core/verificacion";
 import type { ClassificationOverride, NestingPreviewData } from "@/core/pipeline";
@@ -280,6 +281,8 @@ export default function NestingPage() {
   // llame igual al volver de la Descarga.
   const [sacadas, setSacadas] = useState(SIN_SACADAS);
   useEffect(() => setSacadas(leerSacadas(fileId)), [fileId]);
+  const [ranurasQueFallan, setRanurasQueFallan] = useState<RanuraQueFalla[]>([]);
+  useEffect(() => setRanurasQueFallan(leerRanurasQueFallan(fileId)), [fileId]);
   const handleCambiarPiezas = useCallback((cambio: CambioDePiezas) => {
     const nombres = new Map(sacadas.nombres);
     const previos = new Map(sacadas.previos);
@@ -389,6 +392,7 @@ export default function NestingPage() {
       onAbrirInstructivo={handleAbrirInstructivo}
       onAbrirNudo={(grupos) => router.push(`/review?assembly=1&nudo=${grupos.join(",")}`)}
       confirmando={confirmando}
+      ranurasQueFallan={ranurasQueFallan}
       sinGuardar={sinGuardar ? textoSinGuardar(Boolean(token)) : null}
     />
   );
