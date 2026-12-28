@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import VerificacionPanel from "@/components/VerificacionPanel";
 import { claveFaltante, claveInventado, claveNoSeCorta, parseVerificacion } from "@/core/verificacion";
 import curva from "./fixtures/verificacion-casa-curva-100.json";
@@ -21,12 +21,11 @@ describe("panel de verificación: lo que no es una unión", () => {
     render(<VerificacionPanel verificacion={v} onSeleccionar={onSeleccionar} />);
 
     // A3 / E1: una frase arriba y, aparte, qué se comparó con el modelo.
-    expect(screen.getByText("Arma. Revisá esto antes de cortar: nada de lo que medimos impide armar.")).toBeTruthy();
-    expect(screen.getByText(/^Faltan 8 partes del modelo, unos \d+ m²$/)).toBeTruthy();
-    const abajo = within(document.querySelector<HTMLElement>('[data-tour="armado-avisos"]')!);
-    expect(abajo.queryByText(/no tiene ninguna unión con otra pieza/)).toBeNull();
+    expect(screen.getByText(/^Arma, pero hay \d+ cosas para mirar antes de cortar$/)).toBeTruthy();
+    expect(screen.getByText(/faltan 8 partes del modelo/)).toBeTruthy();
+    expect(screen.queryByText(/no tiene ninguna unión con otra pieza/)).toBeNull();
     abrirGrupos();
-    expect(abajo.getAllByText(/no tiene ninguna unión con otra pieza/)).toHaveLength(3);
+    expect(screen.getAllByText(/no tiene ninguna unión con otra pieza/)).toHaveLength(3);
 
     expect(screen.getByText(/Partes del modelo que no quedaron en ninguna pieza/)).toBeTruthy();
     const muro = screen.getByText(/Muro curvo \(59 caras\)/);
@@ -46,9 +45,10 @@ describe("panel de verificación: lo que no es una unión", () => {
     const v = parseVerificacion(dosPlantas)!;
     const onSeleccionar = vi.fn();
     render(<VerificacionPanel verificacion={v} onSeleccionar={onSeleccionar} />);
-    expect(within(screen.getByTestId("lo-importante")).getByText(/^No se corta/)).toBeTruthy();
+    expect(screen.getAllByText(/Escalera de 16 peldaños/)).toHaveLength(1);
     fireEvent.click(screen.getByText(/Objetos del modelo que no se cortan/));
-    fireEvent.click(screen.getByText(/Escalera de 16 peldaños/));
+    const [, enLaLista] = screen.getAllByText(/Escalera de 16 peldaños/);
+    fireEvent.click(enLaLista);
     expect(onSeleccionar).toHaveBeenCalledWith(claveNoSeCorta(0));
   });
 

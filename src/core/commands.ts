@@ -10,7 +10,6 @@
  */
 
 import type { ToolId } from "@/stores/uiStore";
-import { TEXTO_GIRAR_EDIFICIO } from "./avisos-herramientas";
 
 export type FlowStep = "review" | "nesting" | "payment" | "other";
 
@@ -72,10 +71,6 @@ export const COMMANDS: Command[] = [
   { id: "tool.markLine", title: "Marcar con líneas rojas (grabar)", group: "Herramientas", hotkey: "R",
     keywords: ["marcar", "linea roja", "grabar", "rojo", "anotar", "dibujar linea", "trazo"], when: inReview,
     perform: (a) => a.setActiveTool("markLine") },
-  { id: "model.rotate", title: TEXTO_GIRAR_EDIFICIO, group: "Herramientas",
-    keywords: ["girar", "rotar", "acostado", "parado", "vertical", "de punta", "eje", "rotar eje", "dar vuelta",
-      "de costado", "tumbado", "para arriba"],
-    when: inReview, perform: (a) => a.emitIntent("rotate") },
 
   // ─────────── Vista / cámara / edición ───────────
   { id: "view.frame", title: "Encuadrar (selección o todo)", group: "Vista", hotkey: "Z",
@@ -107,9 +102,6 @@ export const COMMANDS: Command[] = [
     perform: (a) => a.emitIntent("redo") },
 
   // ─────────── Selección / clasificación (requieren selección) ───────────
-  { id: "sel.similar", title: "Elegir las de la misma medida", group: "Selección",
-    keywords: ["parecidas", "iguales", "repetidas", "todas", "lamas", "parasoles", "varias"], when: inReview,
-    enabled: (c) => c.selectionCount === 1, requirement: REQ_1, perform: (a) => a.emitIntent("similares") },
   { id: "sel.floor", title: "Clasificar como Piso", group: "Selección",
     keywords: ["piso", "suelo", "horizontal", "clasificar", "categoria"], when: inReview,
     enabled: hasSel, requirement: REQ_1, perform: (a) => a.emitIntent("cat.floor") },
@@ -117,7 +109,7 @@ export const COMMANDS: Command[] = [
     keywords: ["pared", "muro", "vertical", "clasificar", "categoria"], when: inReview,
     enabled: hasSel, requirement: REQ_1, perform: (a) => a.emitIntent("cat.wall") },
   { id: "sel.discard", title: "Descartar componente", group: "Selección",
-    keywords: ["descartar", "sacar", "ignorar", "borrar", "quitar", "no cortar", "excluir"], when: inReview,
+    keywords: ["descartar", "ignorar", "borrar", "quitar", "no cortar", "excluir"], when: inReview,
     enabled: hasSel, requirement: REQ_1, perform: (a) => a.emitIntent("cat.discard") },
   { id: "sel.merge", title: "Fusionar paredes", group: "Selección",
     keywords: ["fusionar", "unir", "juntar", "combinar", "merge"], when: inReview,
@@ -151,15 +143,9 @@ export const COMMANDS: Command[] = [
     keywords: ["continuar", "siguiente", "avanzar", "next", "seguir"], perform: (a) => a.flowNext() },
   { id: "nav.back", title: "Volver al paso anterior", group: "Navegación",
     keywords: ["volver", "atras", "anterior", "back", "regresar"], perform: (a) => a.flowBack() },
-  { id: "help.tour", title: "Recorrido guiado (ayuda)", group: "Navegación",
-    keywords: ["recorrido", "tutorial", "tour", "ayuda", "guia", "aprender", "primeros pasos", "como se usa"],
+  { id: "help.tour", title: "Tutorial guiado del visor (tour)", group: "Navegación",
+    keywords: ["tutorial", "tour", "ayuda", "guia", "aprender", "primeros pasos", "onboarding"],
     when: inReview, perform: (a) => a.emitIntent("tour") },
-  { id: "help.tour.herramientas", title: "Recorrido de las herramientas (ayuda)", group: "Navegación",
-    keywords: ["recorrido", "tutorial", "tour", "ayuda", "guia", "modelo"],
-    when: inReview, perform: (a) => a.emitIntent("tour.herramientas") },
-  { id: "help.tour.planchas", title: "Recorrido de las planchas (ayuda)", group: "Navegación",
-    keywords: ["recorrido", "tutorial", "tour", "ayuda", "guia"],
-    when: (c) => c.step === "nesting", perform: (a) => a.emitIntent("tour.planchas") },
 ];
 
 /** Normaliza para búsqueda: minúsculas y sin acentos. */

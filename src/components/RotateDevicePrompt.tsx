@@ -10,15 +10,15 @@ import { RotateCcw, Smartphone } from "lucide-react";
  * una franja donde no se puede ni seleccionar una pared. En vez de degradar la
  * herramienta, proponemos la orientación en la que sí se usa.
  *
- * NO es un bloqueo: ocupa sólo el lugar del dibujo (las solapas Armado / Modelo quedan a la
- * vista, H3) y quien quiera sigue en vertical.
+ * NO es un bloqueo: quien insista puede seguir en vertical. Es una sugerencia
+ * con una salida clara, no una pared.
  */
-/** La elección "seguir en vertical" se recuerda en este celular: se pregunta una sola vez. */
+/** C1: la elección "seguir en vertical" vale para toda la sesión (no se pregunta en cada pantalla). */
 export const CLAVE_SEGUIR_VERTICAL = "e2d.seguirEnVertical";
 
 function yaEligioVertical(): boolean {
   try {
-    return typeof window !== "undefined" && window.localStorage.getItem(CLAVE_SEGUIR_VERTICAL) === "1";
+    return typeof window !== "undefined" && window.sessionStorage.getItem(CLAVE_SEGUIR_VERTICAL) === "1";
   } catch {
     return false;
   }
@@ -31,7 +31,7 @@ export default function RotateDevicePrompt({ onDismiss }: { onDismiss?: () => vo
 
   return (
     <div
-      className="absolute inset-0 z-[70] flex flex-col items-center justify-center gap-5 overflow-y-auto px-8 py-4 text-center bg-base-100"
+      className="absolute inset-0 z-[70] flex flex-col items-center justify-center gap-6 px-8 text-center bg-base-100/95 backdrop-blur-md"
       role="dialog"
       aria-label="Girá el celular para usar el visor 3D"
     >
@@ -52,17 +52,18 @@ export default function RotateDevicePrompt({ onDismiss }: { onDismiss?: () => vo
 
       <div className="space-y-2">
         <h2 className="text-lg font-bold tracking-tight">Girá el celular</h2>
-        <p className="text-sm text-base-content/85 leading-relaxed max-w-xs">
-          Acostado, el dibujo se ve más grande y es más fácil tocar cada pieza.
+        <p className="text-sm text-base-content/60 leading-relaxed max-w-xs">
+          El visor 3D necesita pantalla ancha para que puedas seleccionar y editar
+          los componentes. Poné el teléfono en horizontal.
         </p>
       </div>
 
       <button
         type="button"
-        className="btn btn-primary min-h-12 shrink-0 px-6 text-base"
+        className="btn btn-primary rounded-xl px-6"
         onClick={() => {
           try {
-            window.localStorage.setItem(CLAVE_SEGUIR_VERTICAL, "1");
+            window.sessionStorage.setItem(CLAVE_SEGUIR_VERTICAL, "1");
           } catch {
             /* sin almacenamiento: se pregunta de nuevo, nada más */
           }
@@ -70,7 +71,7 @@ export default function RotateDevicePrompt({ onDismiss }: { onDismiss?: () => vo
           onDismiss?.();
         }}
       >
-        Seguir en vertical
+        Seguir en vertical igual
       </button>
     </div>
   );

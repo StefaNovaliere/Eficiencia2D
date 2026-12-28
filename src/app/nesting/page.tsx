@@ -2,7 +2,7 @@
 
 import { decisionesPorPar } from "@/core/decisiones-por-par";
 import { faltaElTamano } from "@/core/medidas-modelo";
-import { useEffect, useCallback, useMemo, useState } from "react";
+import { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useProjectContext, type PdfPageMode } from "@/context/ProjectContext";
 import { useAuth } from "@/context/AuthContext";
@@ -11,12 +11,9 @@ import { fetchNestingPreview, resolveOriginalFilename, userCutsForApi, flexForAp
 import type { SheetConfig } from "@/core/types";
 import { useProjectStateAutosave } from "@/hooks/useProjectStateAutosave";
 import { conOperacion, conOperaciones, sinIgnoradas, type Operacion, type OperacionesProyecto } from "@/core/operaciones";
-import { overridesConPiezas, type CambioDePiezas } from "@/core/eliminar-planchas";
-import { faltantesNuevos, guardarSacadas, leerSacadas, PARTE_DEL_MODELO, piezasSacadas, SIN_SACADAS, type RecuerdoDeSacadas } from "@/core/piezas-sacadas";
-import { leerRanurasQueFallan, type RanuraQueFalla } from "@/core/ranuras-que-fallan";
-import { textoSinGuardar } from "@/core/guardado-del-proyecto";
+import { overridesConPiezas, piezasEliminadas, type CambioDePiezas } from "@/core/eliminar-planchas";
 import type { ErrorEnPlancha } from "@/core/verificacion";
-import type { ClassificationOverride, NestingPreviewData } from "@/core/pipeline";
+import type { ClassificationOverride } from "@/core/pipeline";
 import {
   correccionesParaApi,
   fusionarCorrecciones,
@@ -49,7 +46,6 @@ export default function NestingPage() {
   const { token } = useAuth();
   const {
     nestingData,
-    sinGuardar,
     setNestingData,
     phase1Result,
     scale,
@@ -166,12 +162,12 @@ export default function NestingPage() {
         correcciones?: CorreccionDeBorde[];
         ediciones?: EdicionDeBorde[];
       } = {},
-    ): Promise<NestingPreviewData | null> => {
+    ) => {
       const ops = cambios.ops ?? operaciones;
       const correcciones = cambios.correcciones ?? correccionesDeBorde;
       const ediciones = cambios.ediciones ?? edicionesDeBorde;
       const overrides = cambios.overrides ?? savedOverrides;
-      if (!phase1Result || !fileId) return null;
+      if (!phase1Result || !fileId) return;
       setIsRecomputing(true);
       try {
         const nesting = await fetchNestingPreview({
@@ -209,11 +205,9 @@ export default function NestingPage() {
         }, token);
         setNestingData(nesting);
         savePrintSettings(newScale, newConfig, newPaper, newMode, newCombine);
-        return nesting;
       } catch (err: unknown) {
         console.error(err);
         alert(err instanceof Error ? err.message : "No se pudo recalcular el nesting.");
-        return null;
       } finally {
         setIsRecomputing(false);
       }
@@ -277,46 +271,27 @@ export default function NestingPage() {
 
   // Eliminar o recuperar piezas (y líneas) desde la plancha: un descarte
   // (`overrides`) más las decisiones por línea, en un solo recálculo. Lo que cada
-  // pieza tenía antes y su código se recuerdan para poder recuperarla y para que se
-  // llame igual al volver de la Descarga.
-  const [sacadas, setSacadas] = useState(SIN_SACADAS);
-  useEffect(() => setSacadas(leerSacadas(fileId)), [fileId]);
-  const [ranurasQueFallan, setRanurasQueFallan] = useState<RanuraQueFalla[]>([]);
-  useEffect(() => setRanurasQueFallan(leerRanurasQueFallan(fileId)), [fileId]);
+  // pieza tenía antes y su nombre se recuerdan para poder recuperarla.
+  const previos = useRef(new Map<number, ClassificationOverride>());
+  const [nombresEliminadas, setNombresEliminadas] = useState<ReadonlyMap<number, string>>(new Map());
   const handleCambiarPiezas = useCallback((cambio: CambioDePiezas) => {
-    const nombres = new Map(sacadas.nombres);
-    const previos = new Map(sacadas.previos);
-    const faltan = new Map(sacadas.faltan);
-    const sacar = cambio.eliminar ?? [];
-    for (const p of sacar) {
+    for (const p of cambio.eliminar ?? []) {
       const antes = savedOverrides.find((o) => o.groupId === p.grupo);
-      if (antes && antes.newCategory !== "discard") previos.set(p.grupo, antes);
-      // Volver a sacar una de la que no se sabe el código: el texto de reemplazo no es un código.
-      if (p.nombre !== PARTE_DEL_MODELO) nombres.set(p.grupo, p.nombre);
+      if (antes && antes.newCategory !== "discard") previos.current.set(p.grupo, antes);
     }
-    for (const g of [...sacar.map((p) => p.grupo), ...(cambio.restaurar ?? [])]) faltan.delete(g);
-    const recordar = (r: RecuerdoDeSacadas) => {
-      setSacadas(r);
-      guardarSacadas(fileId, r);
-    };
-    const overrides = overridesConPiezas(savedOverrides, cambio, previos);
-    recordar({ ...sacadas, nombres, previos, faltan });
+    if (cambio.eliminar?.length) {
+      setNombresEliminadas((m) => new Map([...m, ...cambio.eliminar!.map((p) => [p.grupo, p.nombre] as const)]));
+    }
+    const overrides = overridesConPiezas(savedOverrides, cambio, previos.current);
     const ops = cambio.operaciones?.length ? conOperaciones(operaciones, cambio.operaciones) : operaciones;
     setSavedOverrides(overrides);
     if (ops !== operaciones) setOperaciones(ops);
     queuePatch({ overrides: overridesToRecord(overrides), ...(ops !== operaciones ? { operaciones: ops } : {}) });
-    const antes = nestingData?.verificacion;
-    void recompute(scale, sheetConfig, paper, pdfPageMode, combineSheets, { overrides, ops }).then((nuevo) => {
-      // Sólo sacó: lo que ahora falta y antes no, falta por eso. Si a la vez volvió otra, no se sabe.
-      const claves = sacar.length > 0 && !cambio.restaurar?.length ? faltantesNuevos(antes, nuevo?.verificacion) : [];
-      if (claves.length === 0) return;
-      for (const p of sacar) faltan.set(p.grupo, claves);
-      recordar({ ...sacadas, nombres, previos, faltan: new Map(faltan) });
-    });
-  }, [sacadas, fileId, nestingData, savedOverrides, setSavedOverrides, operaciones, setOperaciones, queuePatch, recompute, scale, sheetConfig, paper, pdfPageMode, combineSheets]);
+    void recompute(scale, sheetConfig, paper, pdfPageMode, combineSheets, { overrides, ops });
+  }, [savedOverrides, setSavedOverrides, operaciones, setOperaciones, queuePatch, recompute, scale, sheetConfig, paper, pdfPageMode, combineSheets]);
   const eliminadas = useMemo(
-    () => piezasSacadas(savedOverrides, phase1Result?.groups ?? [], sacadas),
-    [savedOverrides, phase1Result, sacadas],
+    () => piezasEliminadas(savedOverrides, phase1Result?.groups ?? [], nombresEliminadas),
+    [savedOverrides, phase1Result, nombresEliminadas],
   );
 
   // §6.14: una corrección de borde cambia la pieza: se guarda y se vuelve a
@@ -392,8 +367,6 @@ export default function NestingPage() {
       onAbrirInstructivo={handleAbrirInstructivo}
       onAbrirNudo={(grupos) => router.push(`/review?assembly=1&nudo=${grupos.join(",")}`)}
       confirmando={confirmando}
-      ranurasQueFallan={ranurasQueFallan}
-      sinGuardar={sinGuardar ? textoSinGuardar(Boolean(token)) : null}
     />
   );
 }

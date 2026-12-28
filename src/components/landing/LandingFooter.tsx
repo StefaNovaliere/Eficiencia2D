@@ -1,5 +1,4 @@
 import Link from "next/link";
-import NeonThemeSwitch from "@/components/NeonThemeSwitch";
 
 export default function LandingFooter() {
   return (
@@ -32,15 +31,11 @@ export default function LandingFooter() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-x-4 text-sm text-base-content/70">
-          <span className="flex min-h-11 items-center gap-2 text-xs">
-            Colores:
-            <NeonThemeSwitch />
-          </span>
-          <Link href="/settings" className="inline-flex min-h-11 items-center hover:text-primary">
+        <div className="flex gap-4 text-xs text-base-content/45">
+          <Link href="/settings" className="hover:text-primary">
             Configuración
           </Link>
-          <Link href="/login" className="inline-flex min-h-11 items-center hover:text-primary">
+          <Link href="/login" className="hover:text-primary">
             Ingresar
           </Link>
         </div>

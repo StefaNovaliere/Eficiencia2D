@@ -19,10 +19,10 @@ describe("modelos de ejemplo", () => {
   it("cada opción abre lo suyo", () => {
     const edificio = vi.fn();
     const casa = vi.fn();
-    render(<DemoButton onElegir={(e) => (e === CASA ? casa() : edificio())} />);
-    fireEvent.click(screen.getByRole("button", { name: /Edificio de cinco plantas/ }));
+    render(<DemoButton onEdificio={edificio} onCasa={casa} />);
+    fireEvent.click(screen.getByRole("button", { name: "Probar con un ejemplo" }));
     expect([edificio.mock.calls.length, casa.mock.calls.length]).toEqual([1, 0]);
-    fireEvent.click(screen.getByRole("button", { name: /Casa chica/ }));
+    fireEvent.click(screen.getByRole("button", { name: "probar con una casa más chica" }));
     expect(casa).toHaveBeenCalledOnce();
   });
 });

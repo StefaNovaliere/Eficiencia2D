@@ -70,7 +70,7 @@ function LandingPlans() {
 
       <div className="landing-plans-inner">
         <div ref={headerRef} className="landing-plans-header">
-          <p className="landing-plans-kicker">05 · precios</p>
+          <p className="landing-plans-kicker">07 · precios</p>
           <h2 className="text-2xl md:text-4xl font-extrabold tracking-tight e2d-title-glow">
             Pagás por maqueta, sin suscripción
           </h2>

@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import { ChevronDown } from "lucide-react";
-import Tecla from "./Tecla";
 import type { LucideIcon } from "lucide-react";
 import { useUIStore } from "@/stores/uiStore";
 
@@ -105,7 +104,7 @@ export default function ToolMenu({
                   {item.icon && <item.icon size={14} className="shrink-0" />}
                   <span className="truncate">{item.label}</span>
                 </span>
-                {item.hotkey && <Tecla className="kbd-xs shrink-0">{item.hotkey}</Tecla>}
+                {item.hotkey && <kbd className="kbd kbd-xs shrink-0">{item.hotkey}</kbd>}
               </button>
             </div>
           ))}

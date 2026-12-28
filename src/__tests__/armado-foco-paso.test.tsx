@@ -129,7 +129,7 @@ describe("armado: lugar elegido vs paso a paso (A1, A2)", () => {
     rerender(visor({ foco: hueco, onSalir }));
     fireEvent.click(screen.getByRole("button", { name: /Ver todo el edificio/ }));
     rerender(visor({ foco: null, onSalir }));
-    expect(screen.getByText("Así queda armada")).toBeTruthy();
+    expect(screen.getByText("Maqueta terminada")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Seguir en el paso 2/ }));
     expect(screen.getByText("Paso 2 de 5")).toBeTruthy();
   });

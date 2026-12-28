@@ -197,9 +197,7 @@ describe("lo hecho: verificacion.ediciones_de_borde", () => {
     expect(mala.edicionesDeBorde[0]).toMatchObject({ estado: "rechazada", motivo: "contorno_se_cruza" });
 
     render(<VerificacionPanel verificacion={mala} onQuitarEdicion={vi.fn()} />);
-    // También arriba, en «Primero, esto»: la persona cree que la corrigió.
-    expect(within(screen.getByTestId("lo-importante")).getByText("1 corrección tuya no se aplicó")).toBeTruthy();
-    const fila = screen.getAllByText(mala.edicionesDeBorde[0].texto).map((e) => e.closest("li")!).find((li) => within(li).queryByRole("button", { name: "Quitar" }))!;
+    const fila = screen.getByText(mala.edicionesDeBorde[0].texto).closest("li")!;
     expect(fila.className).toMatch(/amber/);
     expect(within(fila).getByRole("button", { name: "Quitar" })).toBeTruthy();
   });

@@ -20,7 +20,7 @@ import BackgroundSymbols from "@/components/BackgroundSymbols";
 beforeEach(() => {
   cleanup();
   pathname = "/review";
-  useUIStore.setState({ flowNav: {} });
+  useUIStore.setState({ flowBarCollapsed: false, flowNav: {} });
 });
 
 describe("FlowBottomBar", () => {

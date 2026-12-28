@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Search } from "lucide-react";
 import { useUIStore } from "@/stores/uiStore";
-import Tecla from "@/components/toolbar/Tecla";
 import { COMMANDS, rankCommands, isEnabled, type CommandContext, type FlowStep } from "@/core/commands";
 
 function stepFromPath(pathname: string): FlowStep {
@@ -101,10 +100,10 @@ export default function CommandPalette() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Buscar acción…  (por ejemplo, «medir» o «girar»)"
+            placeholder="Buscar acción…  (p.ej. 'curvar madera', 'reforzar')"
             className="flex-1 bg-transparent outline-none text-sm placeholder:text-base-content/40"
           />
-          <Tecla className="kbd-sm hidden sm:inline-flex">esc</Tecla>
+          <kbd className="kbd kbd-sm hidden sm:inline-flex">esc</kbd>
         </div>
 
         <ul className="max-h-[50vh] overflow-y-auto py-1.5">
@@ -142,7 +141,7 @@ export default function CommandPalette() {
                         {cmd.requirement}
                       </span>
                     )}
-                    {cmd.hotkey && enabled && <Tecla>{cmd.hotkey}</Tecla>}
+                    {cmd.hotkey && enabled && <kbd className="kbd kbd-xs">{cmd.hotkey}</kbd>}
                   </span>
                 </button>
               </li>

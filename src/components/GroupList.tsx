@@ -251,8 +251,8 @@ export default function GroupList({
                   )}
                 </div>
                 <p className="text-[11px] text-base-content/45 mt-0.5 pl-4 tabular-nums">
-                  {group.totalArea.toFixed(1).replace(".", ",")} m² · {group.faceIndices.length} caras
-                  {group.thickness != null && ` · ${(group.thickness * 100).toFixed(1).replace(".", ",")} cm`}
+                  {group.totalArea.toFixed(1)} m² · {group.faceIndices.length} caras
+                  {group.thickness != null && ` · ${(group.thickness * 100).toFixed(1)} cm`}
                 </p>
               </div>
 

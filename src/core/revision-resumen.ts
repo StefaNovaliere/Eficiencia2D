@@ -10,20 +10,11 @@ import { agruparAvisos, medidasDelGrupo } from "./avisos-agrupados";
 import {
   problemasSinNudo,
   type AvisoDelModelo,
+  type HuecoVerificacion,
+  type NudoVerificacion,
+  type ProblemaVerificacion,
   type Verificacion,
 } from "./verificacion";
-import {
-  avisoGrave,
-  avisoImpide,
-  avisosMenores,
-  faltantesSinDecir,
-  huecosSinRepetir,
-  lugaresNoArma,
-  pedazosYaListados,
-} from "./cuentas-del-reporte";
-import { loImportante, type DatosDeAlLado } from "./lo-importante";
-
-export { avisoImpide, huecosSinRepetir, lugaresNoArma, pedazosYaListados };
 
 const nf = (n: number, dec = 1) => n.toLocaleString("es-AR", { maximumFractionDigits: dec });
 
@@ -44,16 +35,7 @@ export interface VeredictoUnico {
   paraMirar: number;
   /** §7.22: falta un piso, un techo o una pared grande. Nunca se dice que "arma". */
   falta: boolean;
-  /** Cuántos renglones trae «Primero, esto». */
-  renglones: number;
-  /** Lo que no está en «Primero, esto»: avisos del modelo que no impiden y de terminación. */
-  menores: number;
-  /** La frase para una pantalla que no pone los renglones debajo: no termina en dos puntos. */
-  fraseSola: string;
 }
-
-/** "1 aviso menor" / "12 avisos menores". */
-export const textoMenores = (n: number) => (n === 1 ? "1 aviso menor" : `${n} avisos menores`);
 
 /** "falta un piso o un techo", o `null`. Con varias cosas, la que más pesa. */
 export function queFalta(v: Verificacion): string | null {
@@ -63,31 +45,53 @@ export function queFalta(v: Verificacion): string | null {
   return x.entero ? `falta ${que}` : `falta parte de ${que}`;
 }
 
+/** Un aviso del modelo impide armar si el backend lo deja en `no_arma` (el veredicto sale de ahí). */
+export function avisoImpide(a: Pick<AvisoDelModelo, "estado">): boolean {
+  return a.estado === "no_arma";
+}
+
+/**
+ * Huecos que no repiten un lugar ya listado (§2.6 y §2.2): un hueco entre dos
+ * piezas que ya figuran juntas en un nudo es la MISMA cosa contada dos veces.
+ */
+export function huecosSinRepetir(v: Verificacion): HuecoVerificacion[] {
+  const nudos = v.nudos.map((n) => new Set(n.grupos));
+  return v.huecos.filter(
+    (h) => h.grupos.length === 0 || !nudos.some((g) => h.grupos.every((x) => g.has(x))),
+  );
+}
+
+/** Lo que se lista como lugar que no arma: nudos y problemas sueltos en `no_arma`. */
+export function lugaresNoArma(v: Verificacion): Array<NudoVerificacion | ProblemaVerificacion> {
+  return [...v.nudos, ...problemasSinNudo(v)].filter((x) => x.estado === "no_arma");
+}
+
+/**
+ * §7.23: los faltantes que ya se cuentan como "falta un pedazo de pared entre A y B": es la
+ * misma cosa, no dos.
+ */
+export function pedazosYaListados(v: Verificacion): Set<number> {
+  return new Set(
+    [...v.nudos, ...problemasSinNudo(v)].map((x) => x.pedazoQueFalta).filter((id): id is number => id != null),
+  );
+}
+
 /**
  * El encabezado de la revisión, en tres niveles, SALIENDO del veredicto del
- * backend. `alLado` son los mismos datos que se le pasan a `loImportante`. Lo único que el front agrega es no decir "podés cortar" mientras
+ * backend. Lo único que el front agrega es no decir "podés cortar" mientras
  * haya algo listado para mirar (por ejemplo huecos chicos, que no cambian el
  * veredicto pero se listan con "revisalos antes de cortar").
  */
-export function veredictoUnico(v: Verificacion, alLado: DatosDeAlLado = {}): VeredictoUnico {
+export function veredictoUnico(v: Verificacion): VeredictoUnico {
   const noArman = lugaresNoArma(v);
   const avisosNoArman = agruparAvisos(v.avisosDelModelo.filter(avisoImpide));
   const impiden = noArman.length + avisosNoArman.length;
   const falta = queFalta(v);
-  const filas = loImportante(v, alLado);
-  const renglones = filas.length;
-  const { modelo, terminacion } = avisosMenores(v);
-  const menores = modelo + terminacion;
-  const armar = (u: Omit<VeredictoUnico, "renglones" | "menores" | "fraseSola">, fraseSola = u.frase): VeredictoUnico => ({
-    ...u,
-    renglones,
-    menores,
-    fraseSola,
-  });
+  const yaDichos = new Set([...v.loQueFalta.flatMap((x) => x.faltantes), ...pedazosYaListados(v)]);
   const paraMirar =
     [...v.nudos, ...problemasSinNudo(v)].filter((x) => x.estado !== "no_arma").length +
     agruparAvisos(v.avisosDelModelo.filter((a) => !avisoImpide(a))).length +
-    faltantesSinDecir(v).length +
+    v.faltantes.filter((f) => !yaDichos.has(f.id)).length +
     v.inventado.length +
     v.sinMedir.length +
     huecosSinRepetir(v).length +
@@ -102,82 +106,51 @@ export function veredictoUnico(v: Verificacion, alLado: DatosDeAlLado = {}): Ver
       noArman.every((x) => "tipos" in x || ["luz", "choque", "superpuestas"].includes(x.tipo));
     const n = Math.max(impiden, 1);
     const que = soloUniones ? (n === 1 ? "1 unión" : `${n} uniones`) : cosas(n);
-    return armar({
+    return {
       nivel: "no_arma",
       frase: `${impiden > 0 ? `Todavía no arma: ${que} para resolver` : "Todavía no arma"}${falta ? `, y ${falta}` : ""}`,
       impiden,
       paraMirar,
       falta: falta !== null,
-    });
+    };
   }
   if (falta)
-    return armar({
+    return {
       nivel: "mirar",
       frase: `${falta[0].toUpperCase()}${falta.slice(1)}: no la cortes todavía`,
       impiden: 0,
       paraMirar,
       falta: true,
-    });
+    };
   if (v.veredicto === "revisar" || paraMirar > 0) {
-    // Que diga si lo de abajo es obligatorio: los errores del modelo se corrigen; el resto se revisa.
-    const corregir = agruparAvisos(v.avisosDelModelo.filter(avisoGrave)).length;
-    const pedido = `Arma, pero antes corregí ${cosas(corregir)} de tu modelo`;
-    // De lo que no se midió no se afirma que «no impide armar».
-    const sinComprobar = filas.some((f) => f.marca === "sin_comprobar");
-    const frase =
-      corregir > 0
-        ? `${pedido}:`
-        : renglones > 0
-          ? `Arma. Revisá esto antes de cortar: nada de ${sinComprobar ? "lo que medimos" : "esto"} impide armar.`
-        : modelo > 0
-          ? `Arma. ${menores === 1 ? "Queda" : "Quedan"} ${textoMenores(menores)} para mirar`
-          : "Arma, pero hay algo para mirar antes de cortar";
-    return armar(
-      { nivel: "mirar", frase, impiden: 0, paraMirar, falta: false },
-      corregir > 0
-        ? pedido
-        : renglones > 0
-          ? `Arma. Hay cosas para revisar antes de cortar: nada de ${sinComprobar ? "lo que medimos" : "esto"} impide armar.`
-          : frase,
-    );
+    return {
+      nivel: "mirar",
+      frase:
+        paraMirar > 0
+          ? `Arma, pero hay ${cosas(paraMirar)} para mirar antes de cortar`
+          : "Arma, pero hay algo para mirar antes de cortar",
+      impiden: 0,
+      paraMirar,
+      falta: false,
+    };
   }
-  return armar({ nivel: "arma", frase: "Arma: podés cortar", impiden: 0, paraMirar: 0, falta: false });
+  return { nivel: "arma", frase: "Arma: podés cortar", impiden: 0, paraMirar: 0, falta: false };
 }
 
 /** Qué dice el título de un grupo: si lo de adentro impide armar o es para mirar. */
-export type MarcaGrupo = "impide" | "corregir" | "falta" | "mirar" | "info";
+export type MarcaGrupo = "impide" | "falta" | "mirar" | "info";
 
 export const TEXTO_MARCA: Record<MarcaGrupo, string> = {
   impide: "Impide armar",
-  corregir: "Corregir antes de cortar",
   falta: "Falta en la maqueta",
   mirar: "Para mirar, no impide armar",
   info: "No impide armar",
 };
 
-/** La marca de un lugar: impide si no arma. */
-export function marcaDeLugar(x: { estado: string }): MarcaGrupo {
-  return x.estado === "no_arma" ? "impide" : "mirar";
+/** La marca de un grupo de lugares: impide si alguno no arma. */
+export function marcaDeLugares(xs: Array<{ estado: string }>): MarcaGrupo {
+  return xs.some((x) => x.estado === "no_arma") ? "impide" : "mirar";
 }
-
-/** Lo que dice el título de una sección: una etiqueta si es todo igual; si no, cuántos hay de cada una. */
-export function marcasContadas(marcas: MarcaGrupo[]): Array<{ marca: MarcaGrupo; texto: string }> {
-  const distintas = [...new Set(marcas)];
-  if (distintas.length < 2) return distintas.map((marca) => ({ marca, texto: TEXTO_MARCA[marca] }));
-  return (["impide", "corregir", "falta", "mirar", "info"] as const)
-    .filter((m) => distintas.includes(m))
-    .map((marca) => {
-      const n = marcas.filter((m) => m === marca).length;
-      const que = { impide: n === 1 ? "impide armar" : "impiden armar", corregir: "para corregir", falta: n === 1 ? "falta" : "faltan", mirar: "para mirar", info: "para saber" }[marca];
-      return { marca, texto: `${n} ${que}` };
-    });
-}
-
-/** B7: la etiqueta de un aviso del modelo. */
-export function marcaDeAviso(a: AvisoDelModelo): MarcaGrupo {
-  return avisoImpide(a) ? "impide" : avisoGrave(a) ? "corregir" : "mirar";
-}
-
 
 // ---------------------------------------------------------------------------
 // Nombres y medidas
@@ -443,7 +416,7 @@ export interface RenglonParaRevisar {
 export function paraRevisarEnTexto(v: Verificacion): RenglonParaRevisar[] {
   // §7.22: lo grande que falta, primero; no se repite más abajo.
   const out: RenglonParaRevisar[] = v.loQueFalta.map((x) => ({ texto: x.titulo, impide: false }));
-  for (const x of v.sinMedir) out.push({ texto: x.texto || `No pudimos revisar ${x.parte}`, impide: false });
+  const yaDichos = new Set([...v.loQueFalta.flatMap((x) => x.faltantes), ...pedazosYaListados(v)]);
   for (const g of agruparAvisos(v.avisosDelModelo)) {
     const medida = g.avisos.length > 1 ? null : medidaDeAviso(g.peor);
     out.push({ texto: `${g.titulo}${medida ? ` (${medida})` : ""}`, impide: avisoImpide(g.peor) });
@@ -453,9 +426,7 @@ export function paraRevisarEnTexto(v: Verificacion): RenglonParaRevisar[] {
     out.push({ texto: lugarEnTexto(v, x), impide: x.estado === "no_arma" });
   }
   for (const h of huecosSinRepetir(v)) out.push({ texto: h.texto, impide: false });
-  for (const f of faltantesSinDecir(v)) out.push({ texto: f.texto || f.etiqueta, impide: false });
-  // Lo que no va a estar en la caja de piezas: quien arma con la hoja en la mano lo tiene que saber.
-  for (const x of v.noSeCortan) if (x.tipo !== "acetato") out.push({ texto: x.texto, impide: false });
+  for (const f of v.faltantes) if (!yaDichos.has(f.id)) out.push({ texto: f.texto || f.etiqueta, impide: false });
   for (const i of v.inventado) out.push({ texto: i.texto, impide: false });
   for (const c of v.curvados) out.push({ texto: c.texto || `${c.pieza}: pieza curvada, sin evaluar`, impide: false });
   return out.map((r) => ({ ...r, texto: comaDecimal(r.texto) }));

@@ -7,7 +7,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowRight } from "lucide-react";
 import { revealOnSectionLand, scheduleLandingScrollRefresh } from "./landingScroll";
 import LandingFooter from "./LandingFooter";
-import { CTA_EJEMPLO, CTA_HREF, CTA_PRINCIPAL, EJEMPLO_HREF } from "./HeroIntro";
+import { CTA_HREF, CTA_PRINCIPAL } from "./HeroIntro";
 
 function LandingCta() {
   const sectionRef = useRef<HTMLElement>(null);
@@ -69,24 +69,21 @@ function LandingCta() {
         <div className="landing-cta-content">
           <div
             ref={innerRef}
-            className="landing-cta-inner max-w-xl mx-auto text-center p-6 md:p-12 rounded-3xl border border-primary/30 bg-gradient-to-br from-primary/12 via-base-100/80 to-secondary/10 shadow-[0_0_60px_color-mix(in_oklch,var(--color-primary)_12%,transparent)]"
+            className="landing-cta-inner max-w-xl mx-auto text-center p-10 md:p-12 rounded-3xl border border-primary/30 bg-gradient-to-br from-primary/12 via-base-100/80 to-secondary/10 shadow-[0_0_60px_color-mix(in_oklch,var(--color-primary)_12%,transparent)]"
           >
             <h2 className="text-2xl md:text-3xl font-extrabold mb-3 e2d-title-glow">
               Empezá con tu modelo
             </h2>
             <p className="text-base-content/65 mb-8 leading-relaxed">
-              Subí tu .obj, mirá si la maqueta arma y bajá los archivos para el láser. Podés probarlo sin cuenta.
-              Con una cuenta, además, guardás tus proyectos.
+              Subí un .obj, recorré el visor 3D y llegá a tus planchas cuando estés listo.
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <Link href={CTA_HREF} className="e2d-btn-neon inline-flex">
-                {CTA_PRINCIPAL}
-                <ArrowRight size={18} aria-hidden />
-              </Link>
-              <Link href={EJEMPLO_HREF} className="btn btn-outline min-h-11">
-                {CTA_EJEMPLO}
-              </Link>
-            </div>
+            <Link
+              href={CTA_HREF}
+              className="e2d-btn-neon inline-flex"
+            >
+              {CTA_PRINCIPAL}
+              <ArrowRight size={18} />
+            </Link>
           </div>
         </div>
       </div>

@@ -104,20 +104,6 @@ export function textoMedidasMaqueta(m: MedidasEdificio, escala: number): string 
   return `${cm(m.planta[0])} × ${cm(m.planta[1])} cm de planta y ${cm(m.alto)} cm de alto`;
 }
 
-/** Lado más largo de la maqueta a partir del cual se pregunta si está bien: no entra en una mesa. */
-export const MAQUETA_ENORME_CM = 150;
-/** Y por debajo del cual es más chica que una pieza que se pueda manejar. */
-export const MAQUETA_DIMINUTA_CM = 3;
-
-/** D2: "¿Seguro? Así la maqueta mediría 4,7 m de largo…", o `null` si la medida es de maqueta. No frena. */
-export function avisoMedidaMaqueta(m: MedidasEdificio, escala: number): string | null {
-  const esAlto = m.alto > m.planta[0];
-  const cm = (Math.max(m.planta[0], m.alto) / Math.max(escala, 1)) * 100;
-  if (cm >= MAQUETA_DIMINUTA_CM && cm <= MAQUETA_ENORME_CM) return null;
-  const medida = cm > MAQUETA_ENORME_CM ? `${num(cm / 100, 1)} m` : cm < 1 ? `${num(cm * 10, 1)} mm` : `${num(cm, 1)} cm`;
-  return `¿Seguro? Así la maqueta mediría ${medida} de ${esAlto ? "alto" : "largo"}. Fijate la medida del edificio o la escala.`;
-}
-
 /**
  * ¿La medida parece de otra unidad? (E2). Un edificio de menos de 2 m o de más de
  * 500 m de lado casi seguro se leyó mal; también si el backend tuvo que "ajustar"

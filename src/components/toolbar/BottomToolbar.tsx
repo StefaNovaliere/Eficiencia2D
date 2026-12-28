@@ -49,10 +49,6 @@ import type { ActiveCutShapeKind } from "@/core/user-cuts";
 import type { MeasureShapeKind } from "@/core/measure-tool";
 import type { Phase1Result } from "@/core/pipeline";
 import ConfigButtom from "./ConfigButtom";
-import Tecla from "./Tecla";
-import { useEsTactil } from "./ToolHint";
-import { useViewportKind } from "@/hooks/useViewportKind";
-import { TEXTO_GIRAR_EDIFICIO } from "@/core/avisos-herramientas";
 
 // ─── Public props ─────────────────────────────────────────────────────────────
 
@@ -162,9 +158,7 @@ function saveVisible(v: Record<GroupId, boolean>) {
 const TAB = "inline-flex shrink-0 items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors select-none";
 const TAB_ON     = "bg-primary/15 text-primary";
 // V9: en el celular los grupos van ícono + rótulo corto, apilados, para que entren los cuatro.
-// Acostado el ancho de la pantalla engaña: el panel se lleva un tercio. Ahí también van así.
-const TAB_APRETADA = "relative flex-col! justify-center gap-0.5! h-10! px-1! pointer-coarse:h-11!";
-const TAB_CELULAR = "pointer-coarse:h-11 max-sm:relative max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:h-10 max-sm:px-1";
+const TAB_CELULAR = "max-sm:relative max-sm:flex-col max-sm:justify-center max-sm:gap-0.5 max-sm:h-10 max-sm:px-1";
 const ROTULO_CORTO: Record<GroupId, string> = {
   visibility: "Capas",
   nav: "Cámara",
@@ -176,7 +170,7 @@ const TAB_ACTIVE = "text-primary/80 ring-1 ring-primary/35 hover:bg-primary/8";
 const TAB_OFF    = "text-base-content/65 hover:bg-base-200/70 hover:text-base-content";
 
 // Ribbon item button (inside flyout)
-const RIB = "inline-flex shrink-0 items-center gap-1.5 h-8 pointer-coarse:h-11 px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap";
+const RIB = "inline-flex shrink-0 items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap";
 const RIB_ON  = "bg-primary/15 text-primary ring-1 ring-primary/25";
 const RIB_OFF = "text-base-content/70 hover:bg-base-200/70 hover:text-base-content";
 
@@ -235,13 +229,17 @@ function VisibilityRibbon({ stats, visibleCategories, onToggle, hiddenCount, onS
 /** Cámara — todo lo que mueve u orienta la cámara respecto al espacio. */
 function NavRibbon({
   walkMode, onToggleWalk, onFrameCamera, selectedGroupIds,
-}: Pick<BottomToolbarProps, "walkMode"|"onToggleWalk"|"onFrameCamera"|"selectedGroupIds">) {
+  phase1, onRotateAxis, isRecomputing, isGenerating,
+}: Pick<BottomToolbarProps,
+  "walkMode"|"onToggleWalk"|"onFrameCamera"|"selectedGroupIds"|
+  "phase1"|"onRotateAxis"|"isRecomputing"|"isGenerating"
+>) {
   return (
     <>
       <button type="button" onClick={() => onFrameCamera(selectedGroupIds.size > 0 ? "frameSelection" : "frameAll")} className={`${RIB} ${RIB_OFF}`}>
         <Crosshair size={13} />
         {selectedGroupIds.size > 0 ? "Encuadrar selección" : "Encuadrar todo"}
-        <Tecla>Z</Tecla>
+        <kbd className="kbd kbd-xs">Z</kbd>
       </button>
       <button type="button" onClick={() => onFrameCamera("reset")} className={`${RIB} ${RIB_OFF}`}>
         <Maximize size={13} /> Vista general
@@ -249,6 +247,14 @@ function NavRibbon({
       <VDivider />
       <button type="button" onClick={onToggleWalk} className={`${RIB} ${walkMode ? RIB_ON : RIB_OFF}`}>
         <Footprints size={13} /> Caminar
+      </button>
+      <VDivider />
+      <button type="button" onClick={onRotateAxis} disabled={isRecomputing || isGenerating} className={`${RIB} ${RIB_OFF}`}>
+        {isRecomputing ? <span className="loading loading-spinner loading-xs" /> : <Rotate3D size={13} />}
+        Rotar eje
+        <span className="badge badge-xs badge-ghost font-mono">
+          {phase1.appliedAxis === "Y" ? "Y↑" : "Z↑"}
+        </span>
       </button>
     </>
   );
@@ -292,14 +298,12 @@ function ToolsRibbon({
   angleMeasureMode, onSetAngleMeasureMode,
   canMerge, onMerge, mergeTitle,
   canSplit, onSplit, splitTitle,
-  onRotateAxis, isRecomputing, isGenerating,
 }: Pick<BottomToolbarProps,
   "activeTool"|"onSelectTool"|"markLineMode"|"onMarkLineModeChange"|
   "measureShapeKind"|"onMeasureShapeChange"|"measureLabelScale"|"onMeasureScaleChange"|
   "measureCount"|"onClearMeasures"|"cutShapeKind"|"onCutShapeChange"|
   "cutCount"|"edgeSnap"|"onToggleEdgeSnap"|"angleMeasureMode"|"onSetAngleMeasureMode"|
-  "canMerge"|"onMerge"|"mergeTitle"|"canSplit"|"onSplit"|"splitTitle"|
-  "onRotateAxis"|"isRecomputing"|"isGenerating"
+  "canMerge"|"onMerge"|"mergeTitle"|"canSplit"|"onSplit"|"splitTitle"
 >) {
   const t = (tool: typeof activeTool) =>
     activeTool === tool
@@ -311,10 +315,10 @@ function ToolsRibbon({
     <>
       {/* Selection */}
       <button type="button" onClick={() => onSelectTool("cursor")} className={t("cursor")}>
-        <MousePointer2 size={13} /> Cursor <Tecla>V</Tecla>
+        <MousePointer2 size={13} /> Cursor <kbd className="kbd kbd-xs">V</kbd>
       </button>
       <button type="button" onClick={() => onSelectTool("box")} className={t("box")}>
-        <Lasso size={13} /> Selección área <Tecla>S</Tecla>
+        <Lasso size={13} /> Selección área <kbd className="kbd kbd-xs">S</kbd>
       </button>
       <VDivider />
       {/* Unir / Dividir (mismos atajos F / D) */}
@@ -325,7 +329,7 @@ function ToolsRibbon({
         title={mergeTitle ?? (canMerge ? "Unir paredes seleccionadas (F)" : "Elegí dos o más paredes del mismo plano que se toquen")}
         className={`${RIB} ${canMerge ? RIB_OFF : "opacity-40 cursor-help"}`}
       >
-        <Link2 size={13} /> Unir <Tecla>F</Tecla>
+        <Link2 size={13} /> Unir <kbd className="kbd kbd-xs">F</kbd>
       </button>
       <button
         type="button"
@@ -334,36 +338,23 @@ function ToolsRibbon({
         title={splitTitle ?? (canSplit ? "Dividir fusión (D)" : "Elegí una pieza que hayas formado con Unir")}
         className={`${RIB} ${canSplit ? RIB_OFF : "opacity-40 cursor-help"}`}
       >
-        <SquareSplitHorizontal size={13} /> Dividir <Tecla>D</Tecla>
+        <SquareSplitHorizontal size={13} /> Dividir <kbd className="kbd kbd-xs">D</kbd>
       </button>
       <VDivider />
       {/* Drawing */}
       <button type="button" onClick={() => onSelectTool("cut")} className={t("cut")}>
-        <Scissors size={13} /> Cortes <Tecla>C</Tecla>
+        <Scissors size={13} /> Cortes <kbd className="kbd kbd-xs">C</kbd>
       </button>
       <button type="button" onClick={() => onSelectTool("measure")} className={t("measure")}>
-        <Ruler size={13} /> Medir <Tecla>M</Tecla>
+        <Ruler size={13} /> Medir <kbd className="kbd kbd-xs">M</kbd>
       </button>
       <button type="button" onClick={() => onSelectTool("markLine")} className={t("markLine")}>
-        <PenLine size={13} /> Marcas rojas <Tecla>R</Tecla>
+        <PenLine size={13} /> Marcas rojas <kbd className="kbd kbd-xs">R</kbd>
       </button>
       <button type="button" onClick={() => onSelectTool("angle")} className={t("angle")}>
         <Tangent size={13} />
         {activeTool === "angle" && angleMeasureMode === "panels" ? "Transportador (2P)" : "Transportador"}
-        <Tecla>T</Tecla>
-      </button>
-
-      <VDivider />
-      {/* D1: estaba en «Cámara» como «Rotar eje». No mueve la cámara: cambia cómo se lee el modelo. */}
-      <button
-        type="button"
-        onClick={onRotateAxis}
-        disabled={isRecomputing || isGenerating}
-        title="Cambia qué lado del modelo va para arriba y vuelve a leer las piezas"
-        className={`${RIB} ${RIB_OFF}`}
-      >
-        {isRecomputing ? <span className="loading loading-spinner loading-xs" /> : <Rotate3D size={13} />}
-        {TEXTO_GIRAR_EDIFICIO}
+        <kbd className="kbd kbd-xs">T</kbd>
       </button>
 
       {/* ── Active tool sub-modes ── */}
@@ -476,9 +467,7 @@ function ConfigPanel({
   minAreaM2, onMinAreaChange, minAreaOptions, formatMinAreaOption,
   isRecomputing, isGenerating,
   pinTools, onPinToolsChange,
-  apretada,
 }: {
-  apretada: boolean;
   minAreaM2: number;
   onMinAreaChange: (v: number) => void;
   minAreaOptions: number[];
@@ -498,7 +487,6 @@ function ConfigPanel({
       isGenerating={isGenerating}
       pinTools={pinTools}
       onPinToolsChange={onPinToolsChange}
-      apretada={apretada}
     />
   );
 }
@@ -646,7 +634,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
     measureLabelScale, onMeasureScaleChange, measureCount, onClearMeasures,
     cutShapeKind, onCutShapeChange, cutCount, edgeSnap, onToggleEdgeSnap,
     hiddenCount, onShowAllHidden,
-    onRotateAxis, isRecomputing, isGenerating,
+    phase1, onRotateAxis, isRecomputing, isGenerating,
     showCenterAxes, onToggleCenterAxes, isSolid, onToggleSolid,
     hideSidebar, onToggleSidebar, hideToolbar, onToggleToolbar,
     minAreaM2, onMinAreaChange, minAreaOptions, formatMinAreaOption,
@@ -658,8 +646,6 @@ export default function BottomToolbar(props: BottomToolbarProps) {
 
   const [openGroups, setOpenGroups] = useState<Set<GroupId>>(new Set());
   const [visible,    setVisible]    = useState<Record<GroupId, boolean>>(loadVisible);
-  const tactil = useEsTactil();
-  const { compact: apretada } = useViewportKind();
   const rootRef = useRef<HTMLDivElement>(null);
   const ribbonRef = useRef<HTMLDivElement>(null);
   const [masALaDerecha, setMasALaDerecha] = useState(false);
@@ -721,6 +707,8 @@ export default function BottomToolbar(props: BottomToolbarProps) {
         <NavRibbon
           walkMode={walkMode} onToggleWalk={onToggleWalk}
           onFrameCamera={onFrameCamera} selectedGroupIds={selectedGroupIds}
+          phase1={phase1} onRotateAxis={onRotateAxis}
+          isRecomputing={isRecomputing} isGenerating={isGenerating}
         />
       );
       case "visualizacion": return (
@@ -743,39 +731,12 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           angleMeasureMode={angleMeasureMode} onSetAngleMeasureMode={onSetAngleMeasureMode}
           canMerge={canMerge} onMerge={onMerge} mergeTitle={mergeTitle}
           canSplit={canSplit} onSplit={onSplit} splitTitle={splitTitle}
-          onRotateAxis={onRotateAxis} isRecomputing={isRecomputing} isGenerating={isGenerating}
         />
       );
     }
   };
 
   const toolsOpen = openGroups.has("tools");
-
-  /**
-   * H3: con el dedo, el menú abierto tapa el dibujo y el toque siguiente caía en él: al elegir
-   * algo se cierra. Las formas de la herramienta quedan en su cartel, a la derecha. «Capas» no,
-   * porque ahí se prenden y apagan varias; tampoco un selector ni un botón apagado.
-   */
-  const alElegir = (e: React.MouseEvent) => {
-    if (!tactil) return;
-    const boton = (e.target as HTMLElement).closest("button");
-    if (!boton || boton.getAttribute("aria-disabled") === "true" || boton.closest("[data-queda-abierto]")) return;
-    setOpenGroups(new Set());
-  };
-
-  /** Con el dedo, tocar afuera cierra el menú (con mouse queda abierto: se trabaja con él a la vista). */
-  const seCierraAfuera = tactil && anyOpen;
-  useEffect(() => {
-    if (!seCierraAfuera) return;
-    const alTocar = (e: PointerEvent) => {
-      const t = e.target as Element | null;
-      // El telón se cierra con su propio toque: si se fuera antes, el dedo elegiría la pieza de atrás.
-      if (rootRef.current?.contains(t) || t?.closest?.("[data-telon-del-menu]")) return;
-      setOpenGroups(new Set());
-    };
-    window.addEventListener("pointerdown", alTocar, true);
-    return () => window.removeEventListener("pointerdown", alTocar, true);
-  }, [seCierraAfuera]);
 
   // Re-medir cuando cambia lo que hay en la fila o el ancho de la pantalla.
   useEffect(() => {
@@ -790,15 +751,6 @@ export default function BottomToolbar(props: BottomToolbarProps) {
 
   return (
     <>
-    {seCierraAfuera && (
-      <div
-        data-telon-del-menu
-        data-viewer-chrome
-        aria-hidden
-        className="absolute inset-0 z-[39]"
-        onClick={() => setOpenGroups(new Set())}
-      />
-    )}
     <div
       ref={rootRef}
       data-viewer-chrome
@@ -813,7 +765,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           onClick={onUndo}
           disabled={!canUndo}
           title="Deshacer (Ctrl Z)"
-          className={`${TAB} justify-center px-2 max-sm:px-1 pointer-coarse:h-11 pointer-coarse:min-w-9 ${canUndo ? TAB_OFF : "opacity-30 cursor-not-allowed"}`}
+          className={`${TAB} px-2 max-sm:px-1 ${canUndo ? TAB_OFF : "opacity-30 cursor-not-allowed"}`}
         >
           <ArrowLeft size={14} />
         </button>
@@ -822,7 +774,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           onClick={onRedo}
           disabled={!canRedo}
           title="Rehacer (Ctrl Y)"
-          className={`${TAB} justify-center px-2 max-sm:px-1 pointer-coarse:h-11 pointer-coarse:min-w-9 ${canRedo ? TAB_OFF : "opacity-30 cursor-not-allowed"}`}
+          className={`${TAB} px-2 max-sm:px-1 ${canRedo ? TAB_OFF : "opacity-30 cursor-not-allowed"}`}
         >
           <ArrowRight size={14} />
         </button>
@@ -853,23 +805,21 @@ export default function BottomToolbar(props: BottomToolbarProps) {
                 onClick={() => toggle(g.id)}
                 aria-label={g.label}
                 title={g.label}
-                className={`${TAB} ${apretada ? TAB_APRETADA : TAB_CELULAR} ${isOpen ? TAB_ON : isActive ? TAB_ACTIVE : TAB_OFF}`}
+                className={`${TAB} ${TAB_CELULAR} ${isOpen ? TAB_ON : isActive ? TAB_ACTIVE : TAB_OFF}`}
               >
                 <Icon size={14} />
-                {!apretada && (
-                  <span className="hidden sm:inline">
-                    {g.id === "tools" ? toolLabel : g.label}
-                  </span>
-                )}
+                <span className="hidden sm:inline">
+                  {g.id === "tools" ? toolLabel : g.label}
+                </span>
                 {/* V9: en el celular, rótulo corto debajo del ícono (antes sólo
                     íconos y "Herramientas" quedaba fuera de la pantalla). */}
-                <span className={`text-[10px] leading-none ${apretada ? "" : "sm:hidden"}`}>{ROTULO_CORTO[g.id]}</span>
+                <span className="sm:hidden text-[9px] leading-none">{ROTULO_CORTO[g.id]}</span>
                 {badge !== undefined && (
                   <span className="ml-0.5 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-primary text-primary-content text-[9px] font-bold tabular-nums max-sm:absolute max-sm:top-0 max-sm:right-0">
                     {badge}
                   </span>
                 )}
-                {!apretada && <ChevronDown size={11} className={`hidden sm:inline opacity-40 transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`} />}
+                <ChevronDown size={11} className={`hidden sm:inline opacity-40 transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`} />
                 {/* Separator after each visible group */}
                 {i < GROUP_DEFS.length - 1 && <span className="hidden sm:inline" />}
               </button>
@@ -888,7 +838,6 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           isGenerating={isGenerating}
           pinTools={pinTools}
           onPinToolsChange={onPinToolsChange}
-          apretada={apretada}
         />
 
         {/* Toolbar collapse chevron — always visible at far right */}
@@ -910,7 +859,6 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           ref={ribbonRef}
           data-tour="toolbar-ribbon"
           onScroll={medirDesliza}
-          onClick={alElegir}
           className="relative flex flex-wrap items-center gap-x-0.5 gap-y-1 px-2 py-1.5 rounded-2xl bg-base-100/95 backdrop-blur-xl border border-base-300/45 shadow-lg shadow-base-content/8 max-h-[45vh] overflow-y-auto"
         >
 
@@ -918,7 +866,7 @@ export default function BottomToolbar(props: BottomToolbarProps) {
             const content = renderRibbon(id);
             if (!content) return null;
             return (
-              <div key={id} className="contents" data-queda-abierto={id === "visibility" ? "" : undefined}>
+              <div key={id} className="contents">
                 {idx > 0 && <VDivider />}
                 {/* Section label */}
                 <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide self-center px-0.5 text-base-content/35">

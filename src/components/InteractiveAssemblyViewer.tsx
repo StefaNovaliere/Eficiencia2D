@@ -1092,27 +1092,8 @@ export interface InteractiveAssemblyViewerProps {
   partesDelModelo?: Array<{ id: number; positions: number[] }>;
   /** Montado pero sin dibujar (el modo Modelo está a la vista). */
   pausado?: boolean;
-  /** Avisa si se está armando de a una pieza (en el celular, el 3D pide más alto). */
-  onPasoAPaso?: (activo: boolean) => void;
-  /** Un botón para la pieza elegida, al lado de «Ver todo el edificio» (sólo en la computadora). */
-  accionDePieza?: { texto: string; onClick: () => void };
   className?: string;
 }
-
-/** Qué quiere decir cada color que resalta algo, con las mismas palabras que en el panel. */
-const TEXTO_DE_ESTADO: Record<string, string> = {
-  no_arma: "no arma",
-  revisar: "para mirar",
-  sin_verificar: "sin comprobar",
-  ok: "encaja",
-};
-const TEXTO_DE_TONO: Record<keyof typeof TONO_MODELO, string> = {
-  faltante: "falta en la maqueta",
-  curva: "curva: todavía no se corta",
-  no_se_corta: "no se corta",
-  aviso_modelo: "error del modelo 3D",
-};
-const enHex = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
 
 /** El rótulo del cartel de arriba para un lugar elegido. */
 function rotuloDeLugar(f: FocoVerificacion): string {
@@ -1146,8 +1127,6 @@ export default function InteractiveAssemblyViewer({
   acetato = [],
   partesDelModelo = [],
   pausado = false,
-  onPasoAPaso,
-  accionDePieza,
   className = "",
 }: InteractiveAssemblyViewerProps) {
   /**
@@ -1174,8 +1153,6 @@ export default function InteractiveAssemblyViewer({
 
   const hayLugar = problemaActivo != null;
   const modo = modoVisorArmado(pasoAPaso, hayLugar);
-  const armandoDeAUna = modo === "paso";
-  useEffect(() => onPasoAPaso?.(armandoDeAUna), [armandoDeAUna, onPasoAPaso]);
 
   /** A1: moverse por el paso a paso sale del lugar elegido. */
   const vuelveAlPaso = useRef(false);
@@ -1344,33 +1321,6 @@ export default function InteractiveAssemblyViewer({
     });
   }, [verificacion, porZonas, problemaActivo, piezasVisiblesKey]);
 
-  /** La leyenda: sólo los colores que se están viendo. Lo que encaja va en madera y no la necesita. */
-  const leyenda = useMemo(() => {
-    const filas = new Map<string, string>();
-    const sumar = (texto: string, color: string) => {
-      if (!filas.has(texto)) filas.set(texto, color);
-    };
-    if (armandoDeAUna) sumar("la pieza de este paso", colores.destacada);
-    if (usaVerificacion) {
-      for (const estado of ["no_arma", "revisar", "sin_verificar", "ok"] as const) {
-        const color = colores[estado];
-        const seVe =
-          visiblePieces.some((p) => !pintado.atenuada(p.id) && pintado.color(p.id) === color) ||
-          zonas.some((z) => z.estado === estado) ||
-          segmentos.some((s) => s.estado === estado);
-        if (seVe) sumar(TEXTO_DE_ESTADO[estado], color);
-      }
-    } else if (visiblePieces.some((p) => pintado.color(p.id) !== null)) {
-      sumar("choca con otra pieza", enHex(CONFLICT_COLOR));
-    }
-    if (problemaActivo?.gruposModelo.length && partesDelModelo.length > 0) {
-      const tono = problemaActivo.tono ?? "faltante";
-      sumar(TEXTO_DE_TONO[tono], enHex(TONO_MODELO[tono]));
-    }
-    if (visiblePieces.some((p) => (p.lifted?.slots?.length ?? 0) >= 9)) sumar("ranura", enHex(SLOT_COLOR));
-    return [...filas];
-  }, [armandoDeAUna, colores, usaVerificacion, visiblePieces, pintado, zonas, segmentos, problemaActivo, partesDelModelo]);
-
   // Centro y tamaño de la maqueta ENTERA, fijos para todos los pasos: si
   // dependieran de lo visible, la escena se correría en cada "Siguiente".
   const bounds = useMemo(() => computeSequenceBounds(renderPieces), [renderPieces]);
@@ -1474,7 +1424,7 @@ export default function InteractiveAssemblyViewer({
   const acetatoVisible =
     problemaActivo?.soloEstas ? [] : modo === "paso" && !atEnd ? [] : acetato;
 
-  /** A6: las marcas de apoyo existen sólo si el servidor manda apoyos. Sin ellos, el botón no haría nada: no va. */
+  /** A6: las marcas de apoyo existen sólo donde el backend manda juntas de placa. */
   const hayMarcasDeApoyo = useMemo(
     () => renderPieces.some((p) => (p.lifted?.supportMarks?.length ?? 0) >= 9),
     [renderPieces],
@@ -1594,7 +1544,7 @@ export default function InteractiveAssemblyViewer({
 
       {/* A10: en el celular el cartel va compacto, a la izquierda, sin tapar los botones de la derecha. */}
       <div
-        className={`absolute top-0 inset-x-0 z-10 pointer-events-none p-2 sm:p-3 flex flex-row flex-wrap items-start sm:flex-col sm:items-center gap-1.5 ${
+        className={`absolute top-0 inset-x-0 z-10 pointer-events-none p-2 sm:p-3 flex flex-col items-start sm:items-center gap-1.5 ${
           hayMarcasDeApoyo ? "pr-36 sm:pr-3" : ""
         }`}
       >
@@ -1616,7 +1566,7 @@ export default function InteractiveAssemblyViewer({
           ) : modo === "terminada" ? (
             <>
               <p className="text-[10px] font-semibold uppercase tracking-widest text-primary/70 mb-0.5">
-                Así queda armada
+                Maqueta terminada
               </p>
               <h2 className="text-xs sm:text-base font-bold text-base-content leading-tight">
                 {renderPieces.length} piezas · {steps.length} pasos de armado
@@ -1654,29 +1604,6 @@ export default function InteractiveAssemblyViewer({
             <X className="w-3.5 h-3.5" />
             Ver todo el edificio
           </button>
-        )}
-        {accionDePieza && (
-          <button
-            type="button"
-            className="btn btn-sm btn-neutral pointer-events-auto shadow-lg max-md:hidden"
-            onClick={accionDePieza.onClick}
-          >
-            {accionDePieza.texto}
-          </button>
-        )}
-        {leyenda.length > 0 && (
-          <ul
-            data-testid="leyenda-colores"
-            aria-label="Qué quiere decir cada color"
-            className="flex w-fit max-w-full flex-wrap gap-x-3 gap-y-0.5 rounded-lg border border-base-300/40 bg-base-100/90 px-2.5 py-1 text-xs text-base-content shadow-lg"
-          >
-            {leyenda.map(([texto, color]) => (
-              <li key={texto} className="flex items-center gap-1.5">
-                <span aria-hidden className="h-3 w-3 shrink-0 rounded-[2px]" style={{ backgroundColor: color }} />
-                {texto}
-              </li>
-            ))}
-          </ul>
         )}
       </div>
 

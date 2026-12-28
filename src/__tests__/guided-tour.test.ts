@@ -2,13 +2,12 @@ import fs from "node:fs";
 import { describe, it, expect, beforeEach } from "vitest";
 import {
   computeTooltipPosition,
-  anclaDelPaso,
+  hasSeenReviewTour,
+  markReviewTourSeen,
   anclaVisible,
-  marcarRecorridoVisto,
-  PASOS,
+  PASOS_DEL_RECORRIDO,
   pasosDelRecorrido,
-  recorridoDeLaPantalla,
-  yaVioElRecorrido,
+  siguientePantalla,
   REVIEW_TOUR_SEEN_KEY,
   unionRects,
 } from "@/core/guided-tour";
@@ -57,64 +56,47 @@ describe("computeTooltipPosition", () => {
   });
 });
 
-describe("cada recorrido se ofrece una sola vez", () => {
-  beforeEach(() => localStorage.clear());
+describe("persistencia de primera visita", () => {
+  beforeEach(() => localStorage.removeItem(REVIEW_TOUR_SEEN_KEY));
 
-  it("ver uno no da por visto el otro; el de entrada conserva la marca de siempre", () => {
-    expect(yaVioElRecorrido("entrada")).toBe(false);
-    marcarRecorridoVisto("entrada");
-    expect(yaVioElRecorrido("entrada")).toBe(true);
+  it("no visto → visto tras marcar", () => {
+    expect(hasSeenReviewTour()).toBe(false);
+    markReviewTourSeen();
+    expect(hasSeenReviewTour()).toBe(true);
     expect(localStorage.getItem(REVIEW_TOUR_SEEN_KEY)).toBe("1");
-    expect(yaVioElRecorrido("herramientas")).toBe(false);
-    expect(yaVioElRecorrido("planchas")).toBe(false);
   });
 });
 
-const TODOS = Object.values(PASOS).flat();
-const fuentes = fs
-  .readdirSync("src/components", { recursive: true, encoding: "utf8" })
-  .filter((f) => f.endsWith(".tsx") && !f.includes("tour/"))
-  .map((f) => fs.readFileSync(`src/components/${f}`, "utf8"))
-  .join("\n");
-
 describe("pasos del recorrido", () => {
   it("cada ancla y acompañante existe en el código", () => {
+    const fuentes = fs
+      .readdirSync("src/components", { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".tsx") && !f.includes("tour/"))
+      .map((f) => fs.readFileSync(`src/components/${f}`, "utf8"))
+      .join("\n");
     // Las solapas de la barra arman el suyo con el id del grupo.
     const hay = (a: string) =>
-      new RegExp(`data-(tour|testid)=[^>\\n]*"${a}"`).test(fuentes) ||
+      new RegExp(`data-tour=[^>\\n]*"${a}"`).test(fuentes) ||
       (a.startsWith("toolbar-") && fuentes.includes(`id: "${a.slice(8)}"`));
-    const anclas = TODOS.flatMap((p) => [p.target, ...(p.alternativa ? [p.alternativa] : []), ...(p.companions ?? [])]);
+    const anclas = PASOS_DEL_RECORRIDO.flatMap((p) => [p.target, ...(p.companions ?? [])]);
     expect(anclas.filter((a) => !hay(a))).toEqual([]);
   });
 
-  it("lo que un cartel nombra entre «comillas» está escrito así en la pantalla", () => {
-    const nombrados = TODOS.flatMap((p) => [...p.body.matchAll(/«([^»]+)»/g)].map((m) => m[1]));
-    // «recorrido» es lo que se escribe en el buscador.
-    const faltan = nombrados.filter((n) => n !== "recorrido" && !new RegExp(`[>"\\s]${n.replace("?", "\\?")}[<"\\s:,. {]`).test(fuentes));
-    expect(faltan).toEqual([]);
+  it("las pantallas van en orden y sin volver atrás", () => {
+    const orden = PASOS_DEL_RECORRIDO.map((p) => p.pantalla).filter((p, i, l) => p !== l[i - 1]);
+    expect(orden).toEqual(["armado", "modelo", "planchas"]);
   });
 
-  it("el de entrada es corto, sigue el camino de quien corta y termina en lo que sigue", () => {
-    expect(PASOS.entrada.map((p) => p.id)).toEqual(["veredicto", "primero-esto", "ver-en-3d", "paso-a-paso", "continuar"]);
-    expect(PASOS.entrada.every((p) => p.pantalla === "armado")).toBe(true);
-    const ultimo = PASOS.entrada[PASOS.entrada.length - 1];
-    expect(ultimo.title).toMatch(/planchas y descarga/);
-    expect(ultimo.body).toMatch(/Generar y descargar/);
-    expect(TODOS.some((p) => /Eso es todo/.test(p.body))).toBe(false);
+  it("en un modelo propio no entra planchas; en pantalla angosta no van los pasos sin lugar", () => {
+    expect(pasosDelRecorrido("revision", true).some((p) => p.pantalla === "planchas")).toBe(false);
+    expect(pasosDelRecorrido("completo", false).some((p) => p.soloAncha)).toBe(false);
+    expect(pasosDelRecorrido("completo", true)).toHaveLength(PASOS_DEL_RECORRIDO.length);
   });
 
-  it("los del modo Modelo y los de Planchas van aparte, cada uno en su pantalla", () => {
-    expect(PASOS.herramientas.every((p) => p.pantalla === "modelo")).toBe(true);
-    expect(PASOS.planchas.every((p) => p.pantalla === "planchas")).toBe(true);
-    expect(recorridoDeLaPantalla("/review", true)).toBe("entrada");
-    expect(recorridoDeLaPantalla("/review", false)).toBe("herramientas");
-    expect(recorridoDeLaPantalla("/nesting", false)).toBe("planchas");
-    expect(recorridoDeLaPantalla("/payment", false)).toBeNull();
-  });
-
-  it("en pantalla angosta no van los pasos sin lugar", () => {
-    expect(pasosDelRecorrido("herramientas", false).some((p) => p.soloAncha)).toBe(false);
-    expect(pasosDelRecorrido("herramientas", true)).toHaveLength(PASOS.herramientas.length);
+  it("saltar lleva al primer paso de la pantalla que sigue", () => {
+    const pasos = PASOS_DEL_RECORRIDO;
+    expect(pasos[siguientePantalla(pasos, 0)!].id).toBe("modelo");
+    expect(siguientePantalla(pasos, pasos.length - 1)).toBeNull();
   });
 });
 
@@ -124,17 +106,6 @@ describe("anclaVisible", () => {
     expect(anclaVisible("x")).toBeNull();
     document.getElementById("visible")!.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10);
     expect(anclaVisible("x")?.id).toBe("visible");
-    document.body.innerHTML = "";
-  });
-
-  it("si lo del paso no está, señala su alternativa", () => {
-    const paso = PASOS.entrada.find((p) => p.alternativa)!;
-    document.body.innerHTML = `<i data-tour="${paso.alternativa}" id="otra"></i><i data-testid="${paso.target}" id="suya"></i>`;
-    const ver = (id: string) => (document.getElementById(id)!.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10));
-    ver("otra");
-    expect(anclaDelPaso(paso)?.id).toBe("otra");
-    ver("suya");
-    expect(anclaDelPaso(paso)?.id).toBe("suya");
     document.body.innerHTML = "";
   });
 });
@@ -164,9 +135,4 @@ describe("unionRects", () => {
     const pos = computeTooltipPosition(box, CARD, VIEWPORT, "bottom");
     expect(pos.top).toBeGreaterThanOrEqual(box.top + box.height);
   });
-});
-
-it("el recorrido de Planchas no promete bajar el instructivo", () => {
-  const paso = pasosDelRecorrido("planchas", true).find((p) => p.id === "descargar")!;
-  expect(paso.body).toContain("El instructivo no se baja");
 });

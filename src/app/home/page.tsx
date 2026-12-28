@@ -19,11 +19,7 @@ export default function AppHomePage() {
           Te decimos si la maqueta arma antes de que cortes, y te damos los archivos listos para cortar.
         </p>
         <div className="hidden flex-1 items-center justify-center px-10 pb-6 lg:flex">
-          <figure className="flex w-full max-w-[500px] flex-col items-start">
-            {/* Con una cota adentro, parecía la casa de quien mira. */}
-            <figcaption className="rounded border border-base-content/60 px-2 py-0.5 text-sm font-bold">Ejemplo</figcaption>
-            <img src="/images/maqueta.svg" alt="" width={550} height={525} className="h-auto max-h-[56dvh] w-full" />
-          </figure>
+          <img src="/images/maqueta.svg" alt="" width={550} height={525} className="h-auto max-h-[56dvh] w-full max-w-[500px]" />
         </div>
       </Tapete>
 
@@ -32,8 +28,8 @@ export default function AppHomePage() {
         <ProbetaCard key={placaMm} compacta placaMm={placaMm} />
         <p className="mt-8 text-sm text-base-content/60">
           {cobra
-            ? "Hace falta una cuenta para descargar los archivos de corte y para guardar tus proyectos."
-            : "Creá una cuenta si querés guardar tus proyectos y seguir desde otro dispositivo."}
+            ? "No necesitás cuenta para revisar tu modelo. Hace falta para descargar los archivos de corte y para guardar tus proyectos."
+            : "No necesitás cuenta para generar tus planos. Creá una sólo si querés guardar tus proyectos y seguir desde otro dispositivo."}
         </p>
       </section>
     </main>

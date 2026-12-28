@@ -81,17 +81,6 @@ export function whenLandingSectionsReady(ids: string[], callback: () => void): (
   };
 }
 
-/** Baja a la primera etapa. El inicio y el recorrido son la misma sección: un `#recorrido` a secas no se mueve. */
-export function irAlRecorrido() {
-  const seccion = document.getElementById("recorrido");
-  if (!seccion) return;
-  const sinAnimar = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  window.scrollTo({
-    top: seccion.getBoundingClientRect().top + window.scrollY + window.innerHeight,
-    behavior: sinAnimar ? "auto" : "smooth",
-  });
-}
-
 /** Revela al entrar en pantalla (once, sin reverse). */
 export function revealOnEnter(
   target: gsap.TweenTarget,

@@ -15,12 +15,6 @@ import type { AlcanceDelRecorrido, EfectoDelRecorrido, PantallaDelRecorrido } fr
 export const INTENCION_EMPEZAR_ARMADO = "empezar-armado";
 /** Pedido de la barra a la tarjeta de la probeta. */
 export const INTENCION_PROBETA = "descargar-probeta";
-/** Pedidos del buscador: abrir un recorrido. */
-export const INTENCION_RECORRIDO: Record<AlcanceDelRecorrido, string> = {
-  entrada: "tour",
-  herramientas: "tour.herramientas",
-  planchas: "tour.planchas",
-};
 
 export type ToolId =
   | "cursor"
@@ -52,14 +46,9 @@ export interface FlowNav {
   busyLabel?: string;
   busyTitle?: string;
   busyDetail?: string;
-  /**
-   * Qué falta para poder seguir. La barra lo muestra al lado del botón sólo cuando está
-   * apagado (`canNext: false`) y no está trabajando.
-   */
+  /** Texto contextual mostrado en la barra (p.ej. "N clasificaciones modificadas"). */
   hint?: string;
-  /** Modelos de ejemplo, juntos y con el mismo peso (en celular van en la pantalla). */
-  ejemplos?: { titulo: string; detalle: string; onElegir: () => void }[];
-  /** Segunda acción de la pantalla (botón común: el único que brilla es el de seguir; en celular va en la pantalla). */
+  /** Segunda acción de la pantalla (botón magenta de la barra; en celular va en la pantalla). */
   secondaryLabel?: string;
   onSecondary?: () => void;
   /** Ícono del botón principal: avanzar (por omisión) o bajar un archivo. */
@@ -110,10 +99,9 @@ export interface UIState {
   armadoEnCurso: boolean | null;
   setArmadoEnCurso: (enCurso: boolean | null) => void;
 
-  /** Recorrido guiado: ofrecido (`ejemplo`: con el modelo de ejemplo) o en marcha. */
-  recorrido: { fase: "oferta" | "andando"; alcance: AlcanceDelRecorrido; ejemplo?: boolean } | null;
-  /** Sin decir cuál, es el de entrada con el modelo de ejemplo. */
-  ofrecerRecorrido: (alcance?: AlcanceDelRecorrido) => void;
+  /** Recorrido guiado: ofrecido (con el modelo de ejemplo) o en marcha. */
+  recorrido: { fase: "oferta" | "andando"; alcance: AlcanceDelRecorrido } | null;
+  ofrecerRecorrido: () => void;
   iniciarRecorrido: (alcance: AlcanceDelRecorrido) => void;
   cerrarRecorrido: () => void;
   /** Lo que el paso actual le pide a la pantalla (cada una mira lo suyo). */
@@ -121,12 +109,24 @@ export interface UIState {
   setPasoDelRecorrido: (p: UIState["pasoDelRecorrido"]) => void;
 
 
-  /** Siempre false: la barra no se pliega más, porque escondía «Generar y descargar» (27/12). */
+  /** Barra inferior del flujo plegada (libera alto en planchas/instructivo). */
   flowBarCollapsed: boolean;
+  toggleFlowBar: () => void;
 
   /** Instructivo de armado a pantalla completa: oculta la barra del flujo. */
   instructivoOpen: boolean;
   setInstructivoOpen: (open: boolean) => void;
+}
+
+const FLOW_BAR_KEY = "e2dFlowBarCollapsed";
+
+function readFlowBarCollapsed(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(FLOW_BAR_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 export const useUIStore = create<UIState>((set, get) => ({
@@ -162,15 +162,24 @@ export const useUIStore = create<UIState>((set, get) => ({
   setArmadoEnCurso: (enCurso) => set({ armadoEnCurso: enCurso }),
 
   recorrido: null,
-  ofrecerRecorrido: (alcance) =>
-    set({ recorrido: { fase: "oferta", alcance: alcance ?? "entrada", ejemplo: !alcance }, pasoDelRecorrido: null }),
+  ofrecerRecorrido: () => set({ recorrido: { fase: "oferta", alcance: "completo" }, pasoDelRecorrido: null }),
   iniciarRecorrido: (alcance) => set({ recorrido: { fase: "andando", alcance }, pasoDelRecorrido: null }),
   cerrarRecorrido: () => set({ recorrido: null, pasoDelRecorrido: null }),
   pasoDelRecorrido: null,
   setPasoDelRecorrido: (p) => set({ pasoDelRecorrido: p }),
 
 
-  flowBarCollapsed: false,
+  flowBarCollapsed: readFlowBarCollapsed(),
+  toggleFlowBar: () =>
+    set((s) => {
+      const next = !s.flowBarCollapsed;
+      try {
+        localStorage.setItem(FLOW_BAR_KEY, next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return { flowBarCollapsed: next };
+    }),
 
   instructivoOpen: false,
   setInstructivoOpen: (open) => set({ instructivoOpen: open }),

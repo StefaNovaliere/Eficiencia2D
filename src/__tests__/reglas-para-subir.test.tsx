@@ -1,15 +1,16 @@
 import { afterEach, expect, it } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
-import SoloLoQueCortas from "@/components/SoloLoQueCortas";
+import { cleanup, render, screen } from "@testing-library/react";
+import { ReglasParaSubir } from "@/components/PreguntaProgramaOrigen";
 
 afterEach(cleanup);
 
-it("lo que hay que cuidar al exportar está en el cartel, sin pedir que rehagan el modelo", () => {
-  render(<SoloLoQueCortas />);
-  const items = within(screen.getByRole("list", { name: "Al exportar" })).getAllByRole("listitem").map((li) => li.textContent);
-  expect(items).toHaveLength(2);
+it("las tres reglas están a la vista, en orden y sin pedir que rehagan el modelo", () => {
+  render(<ReglasParaSubir />);
+  const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+  expect(items).toHaveLength(3);
   expect(items[0]).toMatch(/página que convierte/);
-  expect(items[1]).toMatch(/Export Two-Sided Faces/);
+  expect(items[1]).toMatch(/terreno, árboles, autos/);
+  expect(items[2]).toMatch(/Export Two-Sided Faces/);
   // Las dos maquetas ya cortadas estaban trianguladas: no es una regla.
   expect(items.join(" ")).not.toMatch(/triang/i);
 });

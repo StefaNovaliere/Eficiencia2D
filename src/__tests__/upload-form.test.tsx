@@ -106,12 +106,10 @@ describe("Subir: escala de la maqueta y unidad (B1)", () => {
     expect(screen.getByRole("button", { name: "1:50" })).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("muestra el peso en KB, no '0.0 MB'", async () => {
-    // El archivo queda a la vista cuando hay algo para contestar de él, o si falló.
-    uploadModelFile.mockRejectedValue(new Error("No se pudo conectar al servidor."));
+  it("muestra el peso en KB, no '0.0 MB'", () => {
     render(<Harness initial={{}} />);
     const f = new File(["x".repeat(31_092)], "casa.obj", { type: "text/plain" });
-    await act(async () => { fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } }); });
+    fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } });
     expect(screen.getByText("31 KB")).toBeInTheDocument();
     expect(screen.queryByText(/0\.0 MB/)).not.toBeInTheDocument();
   });
@@ -140,7 +138,7 @@ describe("Subir: cuánto mide el edificio (contrato §7.17)", () => {
     expect(screen.queryByText(/El edificio mide/)).not.toBeInTheDocument();
   });
 
-  it("al elegir, el backend vuelve a leer el archivo y NO salta a la revisión (27/12)", async () => {
+  it("al elegir, el backend vuelve a leer el archivo y se sigue a la revisión", async () => {
     push.mockClear();
     elegirUnidad.mockResolvedValueOnce({
       file_id: "f1", preview_obj: "", topology: { ...PHASE1, unidad: { ...UNIDAD, unidad: "mm", dudosa: false, elegida: true, largoM: 5.9 } },
@@ -148,7 +146,7 @@ describe("Subir: cuánto mide el edificio (contrato §7.17)", () => {
     render(<Harness initial={cargado(UNIDAD)} />);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^5,9 m/ })); });
     expect(elegirUnidad.mock.calls[0][0]).toMatchObject({ file_id: "f1", unidad: "mm" });
-    expect(push).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith("/review");
   });
 
   it("pregunta SIEMPRE, también si el backend está seguro, y no adelanta su respuesta (27/12)", () => {
@@ -175,8 +173,8 @@ describe("Subir: cuánto mide el edificio (contrato §7.17)", () => {
     });
     render(<Harness initial={{}} />);
     const f = new File(["v 0 0 0"], "casa.obj", { type: "text/plain" });
-    await act(async () => { fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } }); });
-    expect(uploadModelFile).toHaveBeenCalledTimes(1);
+    fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Continuar/ })); });
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -190,7 +188,7 @@ describe("Subir: cuánto mide el edificio (contrato §7.17)", () => {
     expect(elegirUnidad).not.toHaveBeenCalled();
     expect(ctx.resetProject).not.toHaveBeenCalled();
     expect(ctx.setPhase1Result).toHaveBeenCalledWith({ ...PHASE1, unidad: elegida });
-    expect(push).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith("/review");
   });
 
   it("la casa de ejemplo es nuestra: no se pregunta", async () => {
@@ -201,7 +199,7 @@ describe("Subir: cuánto mide el edificio (contrato §7.17)", () => {
     confirmarUnidad.mockResolvedValueOnce({ ...topology.unidad, elegida: true });
     const setPhase1Result = vi.fn();
     render(<Harness initial={{ setPhase1Result }} />);
-    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: /Casa chica/ })[0]); });
+    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: /Probar con un ejemplo/ })[0]); });
     expect(confirmarUnidad.mock.calls[0][0]).toMatchObject({ file_id: "f9", unidad: "cm" });
     expect(setPhase1Result.mock.calls[0][0].unidad.elegida).toBe(true);
     expect(push).toHaveBeenCalledWith("/review");
@@ -250,7 +248,10 @@ describe("Subir: medida de control (E2)", () => {
     uploadModelFile.mockResolvedValue({ file_id: "f1", topology: chico, preview_obj: "" });
     render(<Harness initial={{}} />);
     const f = new File(["v 0 0 0"], "casa.obj", { type: "text/plain" });
-    await act(async () => { fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } }); });
+    fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
+    });
     expect(push).not.toHaveBeenCalled();
   });
 });
@@ -262,9 +263,8 @@ describe("Subir: ¿cómo va parado? (contrato §7.18, 27/12)", () => {
   ];
   const subir = async () => {
     render(<Harness initial={{}} />);
-    await act(async () => {
-      fireEvent.change(document.getElementById("file-input")!, { target: { files: [new File(["v 0 0 0"], "casa.obj")] } });
-    });
+    fireEvent.change(document.getElementById("file-input")!, { target: { files: [new File(["v 0 0 0"], "casa.obj")] } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Continuar/ })); });
   };
   const seguir = async () => act(async () => { fireEvent.click(screen.getByRole("button", { name: /Continuar|Seguir con este archivo/ })); });
   const LISTO = { file_id: "f1", topology: PHASE1, preview_obj: "", nombre: "casa.obj" };
@@ -324,26 +324,21 @@ describe("Subir: ¿cómo va parado? (contrato §7.18, 27/12)", () => {
     uploadModelFile.mockRejectedValueOnce(new RevisarArchivoError([], POSICIONES)).mockResolvedValueOnce(LISTO);
     await subir();
     fireEvent.click(screen.getByRole("button", { name: /posición 2/ }));
-    await act(async () => {
-      fireEvent.change(document.getElementById("file-input")!, { target: { files: [new File(["v 1 1 1"], "otra.obj")] } });
-    });
+    fireEvent.change(document.getElementById("file-input")!, { target: { files: [new File(["v 1 1 1"], "otra.obj")] } });
     expect(screen.queryByTestId("elegir-posicion")).not.toBeInTheDocument();
+    await seguir();
     expect(uploadModelFile.mock.calls[1].slice(3)).toEqual([true, null]);
   });
 });
 
 describe("Subir: espera y paso siguiente (B6, B11)", () => {
-  it("al elegir el archivo empieza solo; y al seguir con «Continuar» NO vuelve a mostrar el formulario después de procesar", async () => {
+  it("reacciona al clic y NO vuelve a mostrar el formulario después de procesar", async () => {
     let resolver: (v: unknown) => void = () => {};
-    uploadModelFile
-      .mockRejectedValueOnce(new RevisarArchivoError([{ id: "muy_grande", titulo: "¿Quedó el terreno?", texto: "…" }]))
-      .mockReturnValue(new Promise((r) => (resolver = r)));
+    uploadModelFile.mockReturnValue(new Promise((r) => (resolver = r)));
     render(<Harness initial={{}} />);
     const f = new File(["v 0 0 0"], "casa.obj", { type: "text/plain" });
     fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } });
-    expect(screen.getByRole("status")).toHaveTextContent("Subiendo y procesando tu modelo");
-    await act(async () => {});
-    fireEvent.click(screen.getAllByRole("button", { name: "Seguir con este archivo" })[1]);
+    fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
 
     expect(screen.getByRole("status")).toHaveTextContent("Subiendo y procesando tu modelo");
     expect(screen.getByTestId("espera-tiempo")).toBeInTheDocument();
@@ -361,7 +356,10 @@ describe("Subir: espera y paso siguiente (B6, B11)", () => {
     uploadModelFile.mockRejectedValue(new Error("No se pudo conectar al servidor."));
     render(<Harness initial={{}} />);
     const f = new File(["v 0 0 0"], "casa.obj", { type: "text/plain" });
-    await act(async () => { fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } }); });
+    fireEvent.change(document.getElementById("file-input")!, { target: { files: [f] } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
+    });
     expect(screen.getByText("No se pudo conectar al servidor.")).toBeInTheDocument();
     expect(screen.getByText("¿A qué escala querés la maqueta?")).toBeInTheDocument();
   });
@@ -380,7 +378,7 @@ describe("Subir: espera y paso siguiente (B6, B11)", () => {
     expect(document.body.textContent).not.toMatch(/componentes/i);
     // Un único botón principal; el formulario de subida no está a la vista.
     expect(screen.getAllByRole("button", { name: /^Continuar/ })).toHaveLength(1);
-    expect(screen.queryByText("Tu modelo")).not.toBeInTheDocument();
+    expect(screen.queryByText("¿A qué escala querés la maqueta?")).not.toBeInTheDocument();
     expect(screen.queryByText(/modelo de ejemplo/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Subir otro archivo/ }));

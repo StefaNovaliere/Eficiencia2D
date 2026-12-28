@@ -2,18 +2,18 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import RotateDevicePrompt, { CLAVE_SEGUIR_VERTICAL } from "@/components/RotateDevicePrompt";
 
-// Prueba de uso en celular (C1, H3): "Seguir en vertical" se recuerda en este celular.
-beforeEach(() => window.localStorage.clear());
+// C1 (prueba de uso, celular): "Seguir en vertical igual" se recuerda en la sesión.
+beforeEach(() => window.sessionStorage.clear());
 afterEach(cleanup);
 
 describe("aviso de girar el celular", () => {
-  it("al elegir seguir en vertical no vuelve a aparecer", () => {
+  it("al elegir seguir en vertical no vuelve a aparecer en la sesión", () => {
     const { unmount } = render(<RotateDevicePrompt />);
-    const boton = screen.getByRole("button", { name: "Seguir en vertical" });
+    const boton = screen.getByRole("button", { name: "Seguir en vertical igual" });
     expect(boton.className).toMatch(/btn-primary/);
     fireEvent.click(boton);
     expect(screen.queryByText("Girá el celular")).toBeNull();
-    expect(window.localStorage.getItem(CLAVE_SEGUIR_VERTICAL)).toBe("1");
+    expect(window.sessionStorage.getItem(CLAVE_SEGUIR_VERTICAL)).toBe("1");
     unmount();
     render(<RotateDevicePrompt />);
     expect(screen.queryByText("Girá el celular")).toBeNull();

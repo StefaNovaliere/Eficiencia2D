@@ -2,7 +2,7 @@
 
 import AvisoPlaca from "@/components/AvisoPlaca";
 import { espesorMm, textoMaterial } from "@/core/planchas-corte";
-import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -33,9 +33,8 @@ import {
   type AssemblyLiftContext,
 } from "@/core/assembly-sequence";
 import { claseDeEtiqueta, conPasosDeEscaleras, nombreDeEscalera } from "@/core/escaleras";
-import { centroDePlacement, esTechoInclinado, groupLabel, stepsFromAssemblySteps } from "@/core/assembly-guide-build";
+import { centroDePlacement, groupLabel, stepsFromAssemblySteps } from "@/core/assembly-guide-build";
 import { useProjectContext } from "@/context/ProjectContext";
-import { recordarCodigos } from "@/core/piezas-sacadas";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import InteractiveAssemblyViewer from "@/components/InteractiveAssemblyViewer";
 import {
@@ -61,31 +60,25 @@ import {
   focoDePieza,
   gruposDeClave,
   mismaSeleccion,
+  mismoNudo,
   type AccionProblema,
   type EfectosVerificacion,
   type AplicarAccion,
-  type AberturasCerradas,
   type ResumenVerificacion,
-  type Verificacion,
 } from "@/core/verificacion";
 import { CLAVE_LO_IMPORTANTE } from "@/components/LoImportante";
-import { loImportante, tituloHuecoEnMaqueta, type DatosDeAlLado } from "@/core/lo-importante";
-import ArregloConIA, { CLAVE_ARREGLO_IA } from "@/components/ArregloConIA";
+import ArregloConIA, { CLAVE_ARREGLO_IA, VEREDICTOS } from "@/components/ArregloConIA";
 import type { ServicioArregloIA } from "@/core/arreglo-ia";
-import QuePaso from "@/components/QuePaso";
-import { HECHO_SIN_CAMBIOS, queCambio, type QueCambio } from "@/core/que-cambio";
-import TuEdificio from "@/components/TuEdificio";
-import { pedirElTamano } from "@/core/abrir-tamano";
-import { medidasDelEdificio } from "@/core/medidas-modelo";
+import type { Veredicto } from "@/core/verificacion";
 import PreguntaCortar from "@/components/PreguntaCortar";
 import { useRespuestaCortar } from "@/core/use-respuesta-cortar";
-import VerificacionPanel, { piezasQueSaca, TextoConDetalle, type VerificacionPanelProps } from "@/components/VerificacionPanel";
+import VerificacionPanel, { TextoConDetalle } from "@/components/VerificacionPanel";
 import {
+  cambioDeMedida,
   tamañoEnEdificio,
   tamañoEnMaqueta,
   textoEscalaRecalculada,
   textoActualizado,
-  textoMenores,
   paraRevisarEnTexto,
   veredictoUnico,
 } from "@/core/revision-resumen";
@@ -103,11 +96,8 @@ import { useUIStore } from "@/stores/uiStore";
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Coma decimal, con las cifras fijas. */
-const conComa = (n: number, dec: number) => n.toFixed(dec).replace(".", ",");
-
 function fmt(m: number, dec = 2) {
-  return conComa(m * 100, dec);
+  return (m * 100).toFixed(dec);
 }
 
 /** Alinea la respuesta del backend con overrides locales (descartes, etc.). */
@@ -222,7 +212,7 @@ function PrintPanelCard({ panel }: { panel: AssemblyPanel }) {
       </div>
       <p className="text-xs text-base-content/60 font-mono">
         {fmt(panel.width_m)} × {fmt(panel.height_m)} cm &nbsp;|&nbsp;{" "}
-        {conComa(panel.area_m2, 3)} m²
+        {panel.area_m2.toFixed(3)} m²
       </p>
     </div>
   );
@@ -281,63 +271,6 @@ function InteractivePanelCard({
         {panel.area_m2.toLocaleString("es-AR", { maximumFractionDigits: 2 })} m²
       </p>
     </button>
-  );
-}
-
-/** E3: sacar piezas y elegir las parecidas está sólo en Modelo; desde acá se llega con la pieza ya elegida. */
-const TEXTO_IR_A_MODELO = "Sacarla o elegir las parecidas";
-const COLOR_DEL_VEREDICTO = { arma: "text-success", mirar: "text-warning", no_arma: "text-error" } as const;
-
-/** B6: la pieza elegida, debajo del veredicto. Antes abría la lista entera y se llevaba el panel. */
-function PiezaElegida({
-  id,
-  panel,
-  tipo,
-  escala,
-  objetos,
-  onVerEnModelo,
-  onSoltar,
-}: {
-  id: string;
-  panel?: AssemblyPanel;
-  tipo: string;
-  escala: number;
-  objetos: string[];
-  onVerEnModelo?: () => void;
-  onSoltar: () => void;
-}) {
-  return (
-    <section
-      data-testid="pieza-elegida"
-      aria-label="Pieza elegida"
-      className="assembly-no-print my-1.5 rounded-lg border border-primary/50 bg-base-100 px-2.5 py-2"
-    >
-      <p className="text-sm leading-snug">
-        <b className="font-mono text-primary">{id}</b> · {tipo}
-        {panel && <> · {tamañoEnMaqueta(panel.width_m, panel.height_m, escala)} en la maqueta</>}
-      </p>
-      {(panel || objetos.length > 0) && (
-        <p className="truncate text-xs text-base-content/70" title={objetos.join(", ") || undefined}>
-          {panel && `${tamañoEnEdificio(panel.width_m, panel.height_m)} de edificio`}
-          {objetos.length > 0 && `${panel ? " · " : ""}${objetos[0]}${objetos.length > 1 ? ` y ${objetos.length - 1} más` : ""}`}
-        </p>
-      )}
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {onVerEnModelo && (
-          <button type="button" className="btn btn-outline btn-sm min-h-10 pointer-coarse:min-h-11" onClick={onVerEnModelo}>
-            {TEXTO_IR_A_MODELO}
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm min-h-10 pointer-coarse:min-h-11"
-          onClick={onSoltar}
-          title="Soltar la pieza elegida y volver a ver el edificio entero"
-        >
-          Soltar la pieza
-        </button>
-      </div>
-    </section>
   );
 }
 
@@ -487,7 +420,6 @@ function DimensionsTable({
           {panels.map((p, i) => (
             <tr
               key={p.id}
-              data-pieza={p.id}
               onClick={() => onSelect(p.id)}
               className={`cursor-pointer hover:bg-base-200 print:cursor-default print:hover:bg-transparent border-b border-base-200 print:border-base-300 ${
                 selectedId === p.id ? "bg-primary/10" : i % 2 === 0 ? "" : "bg-base-200/30"
@@ -497,7 +429,7 @@ function DimensionsTable({
               <td className="text-xs text-base-content/60">{categoryLabel(p.category, p.id)}</td>
               <td className="font-mono text-sm">{tamañoEnMaqueta(p.width_m, p.height_m, escala)}</td>
               <td className="font-mono text-sm text-base-content/60">{tamañoEnEdificio(p.width_m, p.height_m)}</td>
-              <td className="font-mono text-sm">{conComa(p.area_m2, 3)}</td>
+              <td className="font-mono text-sm">{p.area_m2.toFixed(3)}</td>
             </tr>
           ))}
         </tbody>
@@ -520,7 +452,6 @@ export function HojaDeImpresion({
   totales,
   secciones,
   imagen,
-  alLado,
 }: {
   proyecto: string;
   escala: number;
@@ -528,18 +459,9 @@ export function HojaDeImpresion({
   totales: AssemblyPreviewData["totals"];
   secciones: Array<{ titulo: string; piezas: AssemblyPanel[] }>;
   imagen: string | null;
-  /** Lo mismo que se le pasa al panel: sin esto la hoja callaba las ventanas tapadas. */
-  alLado?: DatosDeAlLado;
 }) {
-  const veredicto = verificacion ? veredictoUnico(verificacion, alLado) : null;
-  const revisar = verificacion
-    ? [
-        ...paraRevisarEnTexto(verificacion),
-        ...loImportante(verificacion, alLado)
-          .filter((f) => f.tipo === "abertura")
-          .map((f) => ({ texto: [f.titulo, ...(f.detalle ?? [])].join(". "), impide: false })),
-      ]
-    : [];
+  const veredicto = verificacion ? veredictoUnico(verificacion) : null;
+  const revisar = verificacion ? paraRevisarEnTexto(verificacion) : [];
   const celda: React.CSSProperties = { padding: "2px 6px", borderBottom: "1px solid #d1d5db", textAlign: "left" };
   return (
     <div
@@ -566,7 +488,7 @@ export function HojaDeImpresion({
           color: veredicto ? COLOR_NIVEL[veredicto.nivel] : TINTA,
         }}
       >
-        {veredicto ? veredicto.fraseSola : "Encaje sin verificar: el servidor no mandó el reporte."}
+        {veredicto ? veredicto.frase : "Encaje sin verificar: el servidor no mandó el reporte."}
       </p>
       {imagen && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -623,23 +545,18 @@ export function HojaDeImpresion({
   );
 }
 
+/** m² del modelo que no salen en ninguna pieza. */
+const m2QueFaltan = (xs: Array<{ areaM2Edificio: number }> | undefined) => Math.round((xs ?? []).reduce((t, x) => t + x.areaM2Edificio, 0));
+
 /** Claves de los botones de fuera de la lista, para marcar cuál recalcula. */
 const CLAVE_VANOS = "vanos";
 const CLAVE_ESCALERAS = "escaleras";
 const CLAVE_CARAS = "cara:";
 const CLAVE_ESCALA = "escala";
-const CLAVE_SACAR = "sacar";
-/** Los únicos botones de «Primero, esto» que cortan algo que faltaba. */
-/** Lo que la persona elige, no un arreglo: se hizo aunque el reporte diga lo mismo. */
-const CLAVES_DE_LO_QUE_SE_ELIGE = [CLAVE_VANOS, CLAVE_ESCALERAS, CLAVE_CARAS];
-const CLAVES_DE_LO_QUE_FALTA = [`${CLAVE_LO_IMPORTANTE}piso`, `${CLAVE_LO_IMPORTANTE}pared`];
 
 // ---------------------------------------------------------------------------
 // Main AssemblyWindow component
 // ---------------------------------------------------------------------------
-
-/** Lo que llega cuando nadie dice cómo se llama el proyecto. */
-const SIN_NOMBRE = "Proyecto";
 
 export interface AssemblyWindowProps {
   data: AssemblyPreviewData | null;
@@ -668,8 +585,6 @@ export interface AssemblyWindowProps {
   onQuitarCorreccion?: (par: { grupo: number; contra: number }) => void;
   /** §6.21: deshacer una edición de borde a mano. */
   onQuitarEdicion?: (e: Pick<EdicionDeBorde, "grupo" | "borde">) => void;
-  /** B9: quitar de una vez todas las correcciones que no se aplicaron (un solo cálculo). */
-  onQuitarSinAplicar?: VerificacionPanelProps["onQuitarSinAplicar"];
   /** §7.19: sacar piezas del corte, o recuperarlas, todas de una vez. */
   onSacarPiezas?: (grupos: number[], sacar: boolean) => void;
   /** Con qué se recuerda la respuesta a «¿Las cortamos?» (el id del archivo). */
@@ -681,21 +596,17 @@ export interface AssemblyWindowProps {
   onPedirEfectos?: () => Promise<EfectosVerificacion>;
   /** Arreglo con IA (§7.15). Sin esto no se ofrece. */
   arregloIA?: ServicioArregloIA<void>;
-  /** Elegir una pieza acá la deja elegida también en Modelo. */
+  /**
+   * La selección es una sola para los dos modos (§7): el grupo seleccionado en
+   * Modelo llega acá, y elegir una pieza acá lo selecciona allá.
+   */
+  grupoSeleccionado?: number | null;
   onSeleccionarGrupo?: (grupo: number | null) => void;
-  /** Pasa a Modelo con esa pieza elegida: ahí se saca o se eligen las parecidas. */
-  onVerEnModelo?: (grupo: number) => void;
   /**
    * En modo Modelo queda montado y oculto, sin dibujar: volver a Armado no
    * reconstruye la maqueta (en el modelo grande eran varios segundos).
    */
   oculto?: boolean;
-  /** D2: sale a Subir, guardando, para cambiar cuánto mide el edificio. */
-  onCambiarMedida?: () => void;
-  /** D1: girar el edificio (lo mismo que «Rotar eje» en Modelo). */
-  onGirar?: () => void;
-  /** Se está recalculando el modelo en el servidor. */
-  recalculando?: boolean;
   /** Grupos de un nudo a abrir apenas llegue el reporte (§6.12: desde la plancha). */
   nudoInicial?: number[] | null;
 }
@@ -728,31 +639,27 @@ export default function AssemblyWindow({
   phase1,
   categoryOverrides,
   wallWallDecisions,
-  projectName = SIN_NOMBRE,
+  projectName = "Proyecto",
   onClose,
   onReload,
   onAplicarAccion,
   onDeshacerAccion,
   onQuitarCorreccion,
   onQuitarEdicion,
-  onQuitarSinAplicar,
   onSacarPiezas,
   proyecto = null,
   onPedirEfectos,
   arregloIA,
+  grupoSeleccionado = null,
   onSeleccionarGrupo,
-  onVerEnModelo,
   oculto = false,
-  onCambiarMedida,
-  onGirar,
-  recalculando = false,
   nudoInicial = null,
 }: AssemblyWindowProps) {
   const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
   const [view, setView] = useState<"elevations" | "table">("elevations");
   // Reporte y piezas recortadas de `/verificacion`. Se llama `nestingData` en
   // lo que sigue porque tiene la misma forma, sin las planchas.
-  const { instructivoData: nestingData, scale, vanosAbiertos, cortarEscaleras, caras, placaMm, fileId } = useProjectContext();
+  const { instructivoData: nestingData, scale, vanosAbiertos, cortarEscaleras, caras, placaMm } = useProjectContext();
   // Espesor de la placa elegida (§7.11) a la escala actual. No se lee de la topología:
   // con el instructivo abierto queda la de antes de cambiar la escala o la placa.
   const slabThicknessM = resolveSlabThicknessM(placaMm / 1000, scale);
@@ -916,8 +823,6 @@ export default function AssemblyWindow({
    * MODELO y contradecía a éste.
    */
   const verificacion = nestingData?.verificacion;
-  // C2: Planchas y Descarga nombran lo que se saca con el código que la persona vio acá.
-  useEffect(() => recordarCodigos(fileId, verificacion), [fileId, verificacion]);
   /** §7.7: "A1 · Muro_Sur" en la tarjeta de cada pieza. */
   const objetosDePieza = useCallback(
     (id: string) => verificacion?.piezas.get(id)?.objetos ?? [],
@@ -946,15 +851,19 @@ export default function AssemblyWindow({
       : aberturasCerradas && aberturasCerradas.total > 0
         ? aberturasCerradas.texto || `${aberturasCerradas.aberturas ?? aberturasCerradas.total} abertura(s) salen cerradas.`
         : null;
+  /**
+   * B7: las que salen cerradas porque la persona lo pidió no son un problema:
+   * se confirman en neutro. En naranja, sólo las que quedan cerradas sin pedirlo.
+   */
+  const cerradasSinPedir = aberturasCerradas ? aberturasCerradasSinPedir(aberturasCerradas) : null;
   /** Las que salen cerradas porque se pidió: en aberturas (§7.7) o, con un backend anterior, en grupos. */
   const pedidasCerrar = !aberturasCerradas
     ? 0
     : aberturasCerradas.vanosAbiertos
       ? 0
       : (aberturasCerradas.aberturas ?? aberturasCerradas.porCausa.se_pidio_cerrar ?? 0);
-  /** Sin reporte no hay «Primero, esto»: las que quedan cerradas sin pedirlo se dicen en su cartel. */
-  const avisoSinReporte =
-    !verificacion && avisoAberturas && (!aberturasCerradas || aberturasCerradasSinPedir(aberturasCerradas) > 0) ? avisoAberturas : null;
+  const avisoAberturasNaranja =
+    avisoAberturas && (cerradasSinPedir === null || cerradasSinPedir > 0) ? avisoAberturas : null;
   /** B4: cuántos elementos van en acetato, contado igual que en el reporte (`no_se_cortan`, tipo `acetato`). */
   const acetatoReporte = verificacion?.noSeCortan.find((x) => x.tipo === "acetato");
   const cantidadAcetato = acetatoReporte ? acetatoReporte.cantidad : null;
@@ -1007,12 +916,7 @@ export default function AssemblyWindow({
   const efectoDelRecorrido = useUIStore((s) => s.pasoDelRecorrido?.efecto ?? null);
   // En el paso del color, el recorrido lo muestra andando; al salir vuelve a lo elegido.
   const colorPorEstado = colorElegido || efectoDelRecorrido === "color-estado";
-  const problemaActivo = useMemo(() => {
-    const foco = focoDe(verificacion, seleccion);
-    // C5: el cartel del 3D dice lo mismo que la lista, con la medida de la maqueta primero.
-    const hueco = seleccion?.startsWith("h:") ? verificacion?.huecos.find((h) => `h:${h.id}` === seleccion) : null;
-    return foco && hueco ? { ...foco, titulo: tituloHuecoEnMaqueta(hueco) } : foco;
-  }, [verificacion, seleccion]);
+  const problemaActivo = useMemo(() => focoDe(verificacion, seleccion), [verificacion, seleccion]);
   /**
    * Un faltante o una escalera (§2.7, §2.8) no tienen pieza: se muestra la
    * malla del modelo de TODOS sus grupos.
@@ -1027,19 +931,8 @@ export default function AssemblyWindow({
    * después de una acción, o se cierra si ese lugar desapareció.
    */
   const gruposSeleccion = useRef<{ tipo: string; grupos: number[] } | null>(null);
-  /**
-   * C6: después de un cambio el panel vuelve arriba, al veredicto nuevo. `pedido` se
-   * prende al aplicar o deshacer; `quieto`, al subir, para que el lugar que sigue abierto
-   * (o que el reporte nuevo renumeró) no vuelva a bajar la lista.
-   */
-  const volverArriba = useRef({ pedido: false, quieto: false });
-  const listaRef = useRef<HTMLElement>(null);
-  const elegirPiezaRef = useRef<(id: string | null) => void>(() => {});
   const seleccionar = useCallback(
     (clave: string | null) => {
-      volverArriba.current.quieto = false;
-      // «Ver» de un renglón que es una pieza entera, no un lugar.
-      if (clave?.startsWith("pz:")) return elegirPiezaRef.current(clave.slice(3));
       setSeleccion(clave);
       // El lugar y la pieza elegidos se excluyen: manda lo último que se tocó.
       if (clave) setSelectedPanelId(null);
@@ -1076,10 +969,6 @@ export default function AssemblyWindow({
     const igual = sel && verificacion ? mismaSeleccion(verificacion, sel.tipo, sel.grupos) : null;
     setSeleccion(igual);
     if (!igual) gruposSeleccion.current = null;
-    if (volverArriba.current.pedido) {
-      volverArriba.current = { pedido: false, quieto: true };
-      if (listaRef.current) listaRef.current.scrollTop = 0;
-    }
   }, [verificacion]);
 
   /**
@@ -1093,16 +982,15 @@ export default function AssemblyWindow({
     indice: number;
     etiqueta: string;
     resumen: ResumenVerificacion | null;
-    /** El nudo tocado, para decir si sigue igual. */
+    /** El nudo tocado, para decir "no cambió nada" si sigue igual. */
     grupos: number[];
+    estado: string | null;
+    /** La medida del lugar tocado: "no cambió nada" sólo si tampoco cambió esto. */
+    peorMm?: number | null;
     /** La escala con la que se aplicó: si el reporte nuevo viene en otra, se explica. */
     escala?: number | null;
     /** El reporte vigente al aplicar: hasta que no llegue OTRO no hay "después". */
-    reporte: Verificacion | null | undefined;
-    /** §7.6: viene al lado del reporte. */
-    aberturas?: AberturasCerradas | null;
-    /** Sacó una pieza entera: no "resolvió" nada, la maqueta queda sin ella. */
-    saco?: boolean;
+    reporte: { veredicto: Veredicto; faltantes: Array<{ areaM2Edificio: number }> } | null | undefined;
     /** Deshacer: recalcula igual, pero no hay un antes y después que contar. */
     sinComparar?: boolean;
   } | null>(null);
@@ -1112,29 +1000,48 @@ export default function AssemblyWindow({
    * reporte que se ve es el anterior. Se ofrece deshacerla además de reintentar.
    */
   const [accionFallida, setAccionFallida] = useState(false);
-  /** Qué cambió con la última acción: la misma frase que en Planchas. */
-  const [comparacion, setComparacion] = useState<{ etiqueta: string; q: QueCambio } | null>(null);
+  const [comparacion, setComparacion] = useState<{
+    clave: string;
+    etiqueta: string;
+    resueltos: number;
+    nuevos: number;
+    sinCambios: boolean;
+    /** El mismo lugar sigue, con otra medida (A5: "no cambió nada" con la luz duplicada). */
+    medida?: { antes: number; despues: number } | null;
+    /** El titular cambió: se dice, aunque no se haya ido ningún encuentro. */
+    veredicto?: { antes: Veredicto; despues: Veredicto } | null;
+    /** Al cortar un piso o una pared que faltaba: cuántos m² del modelo no salían, y cuántos no salen ahora. */
+    falta?: { antes: number; despues: number } | null;
+  } | null>(null);
   /** B8: la línea que explica un reporte recalculado a otra escala. */
   const [avisoEscala, setAvisoEscala] = useState<string | null>(null);
 
   // Llegó el reporte nuevo: antes y después (§3).
   useEffect(() => {
     if (!enCurso || !verificacion || verificacion === enCurso.reporte) return;
-    if (!enCurso.sinComparar) {
-      const q = queCambio(enCurso.reporte, verificacion, {
-        saco: enCurso.saco,
-        cortaba: CLAVES_DE_LO_QUE_FALTA.includes(enCurso.clave),
-        lugar: enCurso.grupos,
-        siNada:
-          enCurso.clave === CLAVE_ARREGLO_IA
-            ? "Listo: abajo está lo que cambió. El resultado del armado quedó igual."
-            : CLAVES_DE_LO_QUE_SE_ELIGE.some((c) => enCurso.clave.startsWith(c))
-              ? HECHO_SIN_CAMBIOS
-              : undefined,
-        aberturas: { antes: enCurso.aberturas, despues: aberturasCerradas },
+    const ahora = verificacion.resumen;
+    const igual = mismoNudo(verificacion, enCurso.grupos);
+    const resueltos = enCurso.resumen ? Math.max(enCurso.resumen.nudos - ahora.nudos, 0) : 0;
+    const nuevos = enCurso.resumen ? Math.max(ahora.unionesNoArma - enCurso.resumen.unionesNoArma, 0) : 0;
+    // Cambiar la escala desde el selector ya lo explica su propia línea (B8):
+    // el cartel del antes/después sólo si cambió algo.
+    const soloEscala = enCurso.clave === CLAVE_ESCALA && resueltos === 0 && nuevos === 0;
+    if (enCurso.resumen && !enCurso.sinComparar && !soloEscala) {
+      setComparacion({
+        clave: enCurso.clave,
+        etiqueta: enCurso.etiqueta,
+        resueltos: Math.max(enCurso.resumen.nudos - ahora.nudos, 0),
+        nuevos: Math.max(ahora.unionesNoArma - enCurso.resumen.unionesNoArma, 0),
+        sinCambios: igual !== null && igual.estado === enCurso.estado,
+        falta: enCurso.clave.startsWith(CLAVE_LO_IMPORTANTE)
+          ? { antes: m2QueFaltan(enCurso.reporte?.faltantes), despues: m2QueFaltan(verificacion.faltantes) }
+          : null,
+        medida: cambioDeMedida(enCurso.peorMm, igual),
+        veredicto:
+          enCurso.reporte && enCurso.reporte.veredicto !== verificacion.veredicto
+            ? { antes: enCurso.reporte.veredicto, despues: verificacion.veredicto }
+            : null,
       });
-      // Cambiar la escala desde el selector ya lo explica su propia línea (B8): el cartel, sólo si cambió algo.
-      if (enCurso.clave !== CLAVE_ESCALA || q.cambio) setComparacion({ etiqueta: enCurso.etiqueta, q });
     }
     if (enCurso.escala != null && verificacion.escala !== enCurso.escala) {
       setAvisoEscala(
@@ -1142,12 +1049,12 @@ export default function AssemblyWindow({
           verificacion.escala,
           verificacion.espesorPlacaMm || 3,
           enCurso.resumen?.unionesNoArma ?? null,
-          verificacion.resumen.unionesNoArma,
+          ahora.unionesNoArma,
         ),
       );
     }
     setEnCurso(null);
-  }, [verificacion, enCurso, aberturasCerradas]);
+  }, [verificacion, enCurso]);
 
   // Un reporte nuevo (un reintento, o el resultado tardío de uno que venció)
   // deja sin efecto el aviso de error.
@@ -1183,7 +1090,6 @@ export default function AssemblyWindow({
     async (accion: AccionProblema, clave: string, indice: number) => {
       if (!onAplicarAccion || !accion.aplicar) return;
       const nudo = verificacion?.nudos.find((n) => claveNudo(n.id) === clave) ?? null;
-      volverArriba.current.pedido = true;
       setComparacion(null);
       setErrorAccion(null);
       setAccionFallida(false);
@@ -1191,10 +1097,10 @@ export default function AssemblyWindow({
         clave,
         indice,
         etiqueta: accion.etiqueta,
-        saco: piezasQueSaca(accion) !== null,
         resumen: verificacion?.resumen ?? null,
         grupos: nudo?.grupos ?? [],
-        aberturas: aberturasCerradas,
+        estado: nudo?.estado ?? null,
+        peorMm: nudo?.peorMm ?? null,
         escala: verificacion?.escala ?? null,
         reporte: verificacion,
       });
@@ -1206,7 +1112,7 @@ export default function AssemblyWindow({
         setEnCurso(null);
       }
     },
-    [onAplicarAccion, verificacion, aberturasCerradas],
+    [onAplicarAccion, verificacion],
   );
 
   // Deshacer es volver a mandar el estado anterior a `/verificacion` (§3): el
@@ -1214,7 +1120,6 @@ export default function AssemblyWindow({
   // que pasa por el mismo "Recalculando…" que una acción.
   const deshacer = useCallback(async () => {
     if (!onDeshacerAccion) return;
-    volverArriba.current.pedido = true;
     setComparacion(null);
     setErrorAccion(null);
     setAccionFallida(false);
@@ -1224,6 +1129,7 @@ export default function AssemblyWindow({
       etiqueta: "Deshacer",
       resumen: verificacion?.resumen ?? null,
       grupos: [],
+      estado: null,
       escala: verificacion?.escala ?? null,
       reporte: verificacion,
       sinComparar: true,
@@ -1376,19 +1282,23 @@ export default function AssemblyWindow({
     (id: string) => handleSelectPanel(alternarPieza(selectedPanelId, id)),
     [handleSelectPanel, selectedPanelId],
   );
-  elegirPiezaRef.current = handleSelectPanel;
-  /**
-   * B6: la lista de piezas la abre sólo la persona. Elegir una en el 3D la muestra en su
-   * tarjeta, debajo del veredicto, y no mueve el panel.
-   */
-  const [listaAbierta, setListaAbierta] = useState(false);
-  // En los pasos del recorrido que muestran el panel, abierta: uno de ellos la explica.
-  const recorridoEnElPanel = useUIStore((st) => st.pasoDelRecorrido?.pantalla === "armado" && st.pasoDelRecorrido.efecto === null);
-  const verLista = listaAbierta || recorridoEnElPanel;
-  const [mirandoLaPregunta, setMirandoLaPregunta] = useState(false);
+  const listaRef = useRef<HTMLElement>(null);
+  /** Tocar la pieza en el visor la muestra en la lista. */
+  const elegirDesdeVisor = useCallback(
+    (id: string) => {
+      const nueva = alternarPieza(selectedPanelId, id);
+      handleSelectPanel(nueva);
+      if (!nueva) return;
+      requestAnimationFrame(() => {
+        const tarjeta = listaRef.current?.querySelector<HTMLElement>(`[data-pieza="${CSS.escape(nueva)}"]`);
+        tarjeta?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      });
+    },
+    [handleSelectPanel, selectedPanelId],
+  );
   /** A2: ✕ Ver todo el edificio, Esc, clic en el fondo: nada elegido. */
   const salirDelLugar = useCallback(() => {
-    setMirandoLaPregunta(false);
+    setPreguntaApagada(true);
     seleccionar(null);
     if (selectedPanelId) handleSelectPanel(null);
   }, [seleccionar, selectedPanelId, handleSelectPanel]);
@@ -1408,18 +1318,15 @@ export default function AssemblyWindow({
       : undefined;
     return focoDePieza(selectedPanelId, titulo);
   }, [selectedPanelId, panelMap, scale, nestingData?.verificacion]);
-  // §7.19: al tocar el cartel se ven resaltadas las que quedaron marcadas; un lugar o una pieza elegida manda.
+  // §7.19: con el cartel abierto se ven resaltadas las que quedaron marcadas; un lugar o una pieza elegida manda.
   const { respuesta: respuestaCortar, guardar: guardarRespuestaCortar } = useRespuestaCortar(proyecto);
   const [enLaPregunta, setEnLaPregunta] = useState<string[]>([]);
-  /**
-   * El 3D abre siempre con el edificio entero. La pregunta enfoca sus piezas recién cuando la
-   * persona toca su enlace, el cartel o un código, y se apaga al contestarla o con «Ver todo el edificio».
-   */
-  const mirarLaPregunta = () => {
-    if (seleccion) seleccionar(null);
-    if (selectedPanelId) handleSelectPanel(null);
-    setMirandoLaPregunta(true);
-  };
+  /** «Ver todo el edificio» apaga el resaltado; vuelve al tocar el cartel. */
+  const [preguntaApagada, setPreguntaApagada] = useState(false);
+  const alMarcar = useCallback((piezas: string[]) => {
+    setEnLaPregunta(piezas);
+    setPreguntaApagada(false);
+  }, []);
   const preguntaCortar = verificacion?.preguntas.find((q) => q.id === "cortar") ?? null;
   const firmaPregunta = (preguntaCortar?.grupos ?? [])
     .flatMap((g) => g.piezas.map((p) => p.grupo))
@@ -1433,60 +1340,7 @@ export default function AssemblyWindow({
     () => focoDePiezas("q:cortar", `¿Las cortamos? ${enLaPregunta.length === 1 ? "1 pieza" : `${enLaPregunta.length} piezas`}`, enLaPregunta),
     [enLaPregunta],
   );
-  /** D5: la pieza de la pregunta que se está señalando manda mientras se la señala. */
-  const [piezaSeñalada, setPiezaSeñalada] = useState<string | null>(null);
-  const focoSeñalada = useMemo(
-    () => (piezaSeñalada ? focoDePiezas("q:cortar", `¿La cortamos? ${piezaSeñalada}`, [piezaSeñalada]) : null),
-    [piezaSeñalada],
-  );
-  const focoArmado = focoSeñalada ?? focoDelArmado(problemaActivo, focoPieza) ?? (mirandoLaPregunta ? focoPregunta : null);
-
-  /**
-   * El nombre que tenía cada pieza que se sacó: el reporte trae sólo su número interno. Sale de
-   * los reportes que ya se vieron o de lo que se contestó en la pregunta; si no, no se inventa.
-   */
-  const nombresVistos = useRef(new Map<number, string>());
-  if (verificacion) for (const [nombre, p] of verificacion.piezas) nombresVistos.current.set(p.grupo, nombre);
-  const nombresDelCartel = new Map(respuestaCortar.sacadas.map((p) => [p.grupo, p.nombre]));
-  /** Lo que cambia la maqueta y no viene en el reporte, para «Primero, esto». */
-  const alLado: DatosDeAlLado = {
-    aberturasCerradas,
-    textoAberturas: aberturasCerradas === undefined ? avisoAberturas : null,
-    piezaDeGrupo: (g) => {
-      const nombre = etiquetaDeGrupo(g);
-      return panelMap.has(nombre) ? nombre : null;
-    },
-    codigoDeSacada: (g) => nombresDelCartel.get(g) || nombresVistos.current.get(g) || null,
-  };
-  /** Las que el reporte ya cuenta como sacadas están en «Primero, esto»; las otras (todavía recalculando), en el cartel. */
-  const yaEnElReporte = new Set(verificacion?.noSeCortan.filter((x) => x.tipo === "sacadas").flatMap((x) => x.grupos) ?? []);
-  /** Sacar o recuperar desde el panel contesta igual que los demás botones: qué cambió, y «Deshacer». */
-  const esperarElCambio = (etiqueta: string, saco: boolean) =>
-    setEnCurso({
-      clave: CLAVE_SACAR,
-      indice: -1,
-      etiqueta,
-      saco,
-      resumen: verificacion?.resumen ?? null,
-      grupos: [],
-      aberturas: aberturasCerradas,
-      reporte: verificacion,
-    });
-  const recuperarPiezas = (grupos: number[]) => {
-    volverArriba.current.pedido = true;
-    setComparacion(null);
-    setMirandoLaPregunta(false);
-    guardarRespuestaCortar({ sacadas: respuestaCortar.sacadas.filter((p) => !grupos.includes(p.grupo)), cortar: "" });
-    esperarElCambio(grupos.length === 1 ? "Recuperar 1 pieza" : `Recuperar ${grupos.length} piezas`, false);
-    onSacarPiezas?.(grupos, false);
-  };
-  /** B3: cuánto pesa sacar una pieza entera. */
-  const datosDePieza = (etiqueta: string) => {
-    const p = panelMap.get(etiqueta);
-    return p
-      ? { medida: tamañoEnMaqueta(p.width_m, p.height_m, scale), pisoOTecho: p.category === "floor" || esTechoInclinado(p.category as FaceCategory, p.normal) }
-      : null;
-  };
+  const focoArmado = focoDelArmado(problemaActivo, focoPieza) ?? (preguntaApagada ? null : focoPregunta);
 
   // A6: "Volver a verificar" dice qué hizo al terminar.
   const [actualizando, setActualizando] = useState<{
@@ -1561,151 +1415,15 @@ export default function AssemblyWindow({
       }, 150);
     }, 1100);
   }, [salirDelLugar]);
-  /** El panel se corrió hacia abajo: su veredicto ya no se ve. */
-  const [panelBajado, setPanelBajado] = useState(false);
-  /**
-   * E3: al volver de Modelo, el veredicto a la vista y el edificio entero. Lo elegido allá sigue
-   * elegido allá; acá, enfocarlo dejaba la cámara adentro de la casa.
-   */
-  const estabaOculto = useRef(oculto);
+  // Lo seleccionado en Modelo: su pieza (o la que lo contiene, si está fusionado).
   useEffect(() => {
-    const vuelve = estabaOculto.current && !oculto;
-    estabaOculto.current = oculto;
-    if (!vuelve) return;
-    setMirandoLaPregunta(false);
-    seleccionar(null);
-    setSelectedPanelId(null);
-    if (listaRef.current) listaRef.current.scrollTop = 0;
-    setPanelBajado(false);
-    // Sólo al volver a mostrarse.
+    if (grupoSeleccionado == null) return;
+    const dueño = nestingData?.absorbedGroups?.get(grupoSeleccionado) ?? grupoSeleccionado;
+    const etiqueta = phase1Corte.panelIdByGroup?.[dueño];
+    if (etiqueta) setSelectedPanelId(etiqueta);
+    // Sólo cuando cambia la selección de afuera.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [oculto]);
-  /** El celular le da más alto al 3D mientras se arma de a una pieza. */
-  const [pasoAPaso, setPasoAPaso] = useState(false);
-
-  const grupoDeLaElegida = selectedPanelId ? grupoDeEtiqueta.get(selectedPanelId) : undefined;
-  /** Un peldaño, por ejemplo, no tiene su pieza en el modelo: ahí no hay adónde ir. */
-  const irAModelo =
-    onVerEnModelo && grupoDeLaElegida !== undefined && gruposPorId.has(grupoDeLaElegida)
-      ? () => onVerEnModelo(grupoDeLaElegida)
-      : undefined;
-  const panelElegido = selectedPanelId ? panelMap.get(selectedPanelId) : undefined;
-  const tarjetaElegida = selectedPanelId ? (
-    <PiezaElegida
-      id={selectedPanelId}
-      panel={panelElegido}
-      tipo={
-        nombreDeEscalera(selectedPanelId, verificacion?.escaleras ?? []) ??
-        (panelElegido ? categoryLabel(panelElegido.category, selectedPanelId) : "Pieza")
-      }
-      escala={scale}
-      objetos={objetosDePieza(selectedPanelId)}
-      onVerEnModelo={irAModelo}
-      onSoltar={() => handleSelectPanel(null)}
-    />
-  ) : null;
-
-  const unico = verificacion ? veredictoUnico(verificacion, alLado) : null;
-  /** B5: lo que hay más abajo, contado igual que en el panel. */
-  const loQueSigue = !unico
-    ? ""
-    : unico.renglones > 0
-      ? `Deslizá: hay ${unico.renglones === 1 ? "1 cosa" : `${unico.renglones} cosas`} para ${unico.nivel === "arma" ? "tener en cuenta" : "mirar"}`
-      : unico.menores > 0
-        ? `Deslizá: hay ${textoMenores(unico.menores)}`
-        : "Deslizá para ver el resto";
-  const bajarALoImportante = () => {
-    const aside = listaRef.current;
-    const el = aside?.querySelector('[data-testid="lo-importante"], [data-tour="armado-avisos"]');
-    if (!aside || !el) return;
-    // Lugar para el veredicto, que queda fijo arriba.
-    const top = el.getBoundingClientRect().top - aside.getBoundingClientRect().top - 52;
-    aside.scrollBy?.({ top, behavior: "smooth" });
-  };
-
-  const sacadasSinDecir = sacadasDelCartel.filter((p) => !yaEnElReporte.has(p.grupo));
-  const preguntaPendiente = preguntaCortar !== null && respuestaCortar.cortar !== firmaPregunta;
-  const cartelCortar: ReactNode =
-    onSacarPiezas && (preguntaCortar || sacadasSinDecir.length > 0) ? (
-      // En la captura: si lo que se tocó contesta la pregunta, su botón la apaga después.
-      <div onClickCapture={mirarLaPregunta}>
-        <PreguntaCortar
-          pregunta={preguntaCortar}
-          sacadas={sacadasSinDecir}
-          respondida={firmaPregunta !== "" && respuestaCortar.cortar === firmaPregunta}
-          ocupado={loading || enCurso != null}
-          onCortar={() => {
-            setComparacion(null);
-            setMirandoLaPregunta(false);
-            guardarRespuestaCortar({ cortar: firmaPregunta });
-          }}
-          onSacar={(grupos) => {
-            const nombre = new Map(preguntaCortar?.grupos.flatMap((g) => g.piezas.map((p) => [p.grupo, p.pieza])) as [number, string][]);
-            const quedan = firmaPregunta.split(",").filter((g) => g && !grupos.includes(Number(g)));
-            volverArriba.current.pedido = true;
-            setComparacion(null);
-            setMirandoLaPregunta(false);
-            guardarRespuestaCortar({
-              // Las que desmarcó son un «sí, cortalas»: no se vuelven a preguntar.
-              cortar: quedan.join(","),
-              sacadas: [...sacadasDelCartel, ...grupos.map((g) => ({ grupo: g, nombre: nombre.get(g) ?? "" }))],
-            });
-            esperarElCambio(grupos.length === 1 ? "Sacar 1 pieza" : `Sacar ${grupos.length} piezas`, true);
-            onSacarPiezas(grupos, true);
-          }}
-          onRecuperar={recuperarPiezas}
-          onMarcadas={setEnLaPregunta}
-          onSeñalar={setPiezaSeñalada}
-        />
-      </div>
-    ) : null;
-
-  // D1 y D2: lo que el programa entendió del edificio, y cómo corregirlo.
-  const medidas = useMemo(() => medidasDelEdificio(phase1.faces), [phase1.faces]);
-  const [giro, setGiro] = useState<"girando" | "listo" | "fallo" | null>(null);
-  /** Con qué se empezó a girar: termina cuando cambió la vertical y llegó OTRO reporte. */
-  const antesDeGirar = useRef<{ eje: string; data: AssemblyPreviewData | null; arranco: boolean } | null>(null);
-  const girar = () => {
-    antesDeGirar.current = { eje: phase1.appliedAxis, data, arranco: false };
-    setComparacion(null);
-    salirDelLugar();
-    setGiro("girando");
-    onGirar?.();
-  };
-  useEffect(() => {
-    const g = antesDeGirar.current;
-    if (giro !== "girando" || !g) return;
-    if (recalculando) g.arranco = true;
-    const giroElModelo = phase1.appliedAxis !== g.eje;
-    if (giroElModelo && !loading && (data !== g.data || error)) setGiro(error ? null : "listo");
-    // El servidor contestó y la vertical es la misma: no se pudo (la revisión ya dijo por qué).
-    else if (g.arranco && !recalculando && !giroElModelo) setGiro("fallo");
-  }, [giro, recalculando, phase1.appliedAxis, loading, data, error]);
-  const tuEdificio = (escalaYMaterial?: ReactNode) => (
-    <TuEdificio
-      medidas={medidas}
-      onCambiarMedida={
-        onCambiarMedida && (phase1.unidad?.opciones.length ?? 0) > 0
-          ? () => {
-              pedirElTamano();
-              onCambiarMedida();
-            }
-          : undefined
-      }
-      onGirar={onGirar ? girar : undefined}
-      girando={giro === "girando"}
-      ocupado={recalculando || enCurso !== null}
-      aviso={
-        giro === "listo"
-          ? "Listo, lo giramos: fijate en el 3D si ahora está bien parado."
-          : giro === "fallo"
-            ? "No se pudo girar: quedó como estaba."
-            : null
-      }
-    >
-      {escalaYMaterial}
-    </TuEdificio>
-  );
+  }, [grupoSeleccionado]);
 
   // ---------------------------------------------------------------------------
   // Render
@@ -1756,7 +1474,6 @@ export default function AssemblyWindow({
               piezas: (e.panel_ids ?? []).map((id) => panelMap.get(id)).filter(Boolean) as AssemblyPanel[],
             }))}
             imagen={imagenImpresion}
-            alLado={alLado}
           />,
           document.body,
         )}
@@ -1769,12 +1486,7 @@ export default function AssemblyWindow({
           <Package className="w-5 h-5" />
           <span className="font-bold text-base">Instructivo de armado</span>
         </div>
-        {/* F: "Proyecto", sin nombre, parecía un botón y no decía nada. */}
-        {projectName !== SIN_NOMBRE && (
-          <span className="hidden min-w-0 max-w-[14rem] shrink-[100] cursor-default select-text truncate text-xs text-base-content/60 md:block" title={projectName}>
-            Archivo: {projectName}
-          </span>
-        )}
+        <span className="text-base-content/40 text-sm hidden md:block">{projectName}</span>
 
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           {displayData && (
@@ -1835,10 +1547,7 @@ export default function AssemblyWindow({
       <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
 
         {/* 3D Viewer panel — hidden on print */}
-        <div data-tour="armado-visor" className={`assembly-3d-panel assembly-no-print relative min-w-0 ${
-            // B5: en el celular, la mitad de abajo es para el veredicto y los avisos.
-            pasoAPaso ? "h-[46vh]" : "portrait:h-[27dvh] portrait:min-h-[170px] landscape:h-[46vh]"
-          } shrink-0 border-b md:h-auto! md:min-h-0! md:shrink md:flex-1 md:border-b-0 md:border-r border-base-300/30`}>
+        <div data-tour="armado-visor" className="assembly-3d-panel assembly-no-print relative min-w-0 h-[46vh] shrink-0 border-b md:h-auto md:shrink md:flex-1 md:border-b-0 md:border-r border-base-300/30">
           {/*
             Con datos ya cargados, re-verificar no tapa nada: puede tardar ~20 s
             en un modelo grande, y desmontar el visor perdía la cámara y la
@@ -1856,10 +1565,10 @@ export default function AssemblyWindow({
               demora={SEGUNDOS_DEMORA_LARGA}
             />
           )}
-          {(loading || giro === "girando") && displayData && (
+          {loading && displayData && (
             <div className="absolute top-14 left-3 z-20 flex items-center gap-2 rounded-lg bg-base-100/90 border border-base-300/50 px-2.5 py-1.5 shadow-lg backdrop-blur-md">
               <span className="loading loading-spinner loading-xs text-primary" />
-              <span className="text-xs text-base-content/70">{giro === "girando" ? "Girando…" : "Verificando…"}</span>
+              <span className="text-xs text-base-content/70">Verificando…</span>
             </div>
           )}
 
@@ -1916,12 +1625,9 @@ export default function AssemblyWindow({
                 colorPorEstado={colorPorEstado}
                 onAbrirNudo={(id) => seleccionar(claveNudo(id))}
                 onSalirDelLugar={salirDelLugar}
-                onElegirPieza={alternarPanel}
+                onElegirPieza={elegirDesdeVisor}
                 registrarCaptura={registrarCaptura}
                 ordenVerTerminada={ordenTerminada}
-                onPasoAPaso={setPasoAPaso}
-                // Con el panel corrido, su tarjeta no se ve: el botón va también al lado de la pieza.
-                accionDePieza={panelBajado && irAModelo ? { texto: TEXTO_IR_A_MODELO, onClick: irAModelo } : undefined}
               />
             </ErrorBoundary>
           )}
@@ -1934,10 +1640,7 @@ export default function AssemblyWindow({
           debajo (el cartel de aberturas) quedaba pegado al borde, como si
           tapara los botones de la ficha abierta.
         */}
-        <aside
-          ref={listaRef}
-          onScroll={(e) => setPanelBajado(e.currentTarget.scrollTop > 40)}
-          className="assembly-content w-full md:w-[420px] lg:w-[480px] flex flex-col bg-base-50 print:w-full print:max-w-full flex-1 min-h-0 md:flex-none md:shrink-0 md:border-l border-base-300/30 print:border-none overflow-y-auto custom-scrollbar print:overflow-visible">
+        <aside ref={listaRef} className="assembly-content w-full md:w-[420px] lg:w-[480px] flex flex-col bg-base-50 print:w-full print:max-w-full flex-1 min-h-0 md:flex-none md:shrink-0 md:border-l border-base-300/30 print:border-none overflow-y-auto custom-scrollbar print:overflow-visible">
 
           {/*
             Chequeo de ensamble del backend. Con avisos, las piezas en conflicto
@@ -1946,25 +1649,59 @@ export default function AssemblyWindow({
             es la señal de que se puede mandar a cortar.
           */}
           {/* A10: pegado arriba de la lista: en el celular quedaba escondido bajo el visor. */}
-          <div className="assembly-no-print sticky top-0 z-20 shrink-0">
           {comparacion && (
             <div
               role="status"
-              data-testid="que-cambio"
-              className="flex items-start gap-2 px-3 py-2 border-b border-base-300/30 bg-base-100 shadow-sm"
+              className="assembly-no-print sticky top-0 z-20 shrink-0 flex items-start gap-2 px-3 py-2 border-b border-base-300/30 bg-base-100 shadow-sm"
             >
-              <div className="flex-1 text-[13px] leading-snug">
-                <p className="text-xs text-base-content/75">{comparacion.etiqueta}</p>
-                <p>
-                  <QuePaso q={comparacion.q} />
-                </p>
-              </div>
+              <span className="flex-1 text-[11px] leading-snug">
+                <b className="font-medium">{comparacion.etiqueta}:</b>{" "}
+                {comparacion.falta ? (
+                  <span className={comparacion.falta.despues < comparacion.falta.antes ? "" : "text-error"}>
+                    {comparacion.falta.despues < comparacion.falta.antes
+                      ? `ya está en las planchas. Lo que falta de tu modelo bajó de ${comparacion.falta.antes} a ${comparacion.falta.despues} m².`
+                      : "el programa no pudo cortarlo. Conviene deshacerlo y revisar esa parte en tu modelo."}
+                    {comparacion.nuevos > 0 &&
+                      ` ${comparacion.nuevos === 1 ? "Apareció 1 unión nueva que no arma" : `Aparecieron ${comparacion.nuevos} uniones nuevas que no arman`}.`}
+                  </span>
+                ) : comparacion.medida ? (
+                  // A5: el lugar sigue, pero con otra medida: se dice cuánto y para qué lado.
+                  <span className={comparacion.medida.despues > comparacion.medida.antes ? "text-error" : ""}>
+                    ese lugar sigue sin encajar y{" "}
+                    {comparacion.medida.despues > comparacion.medida.antes ? "empeoró" : "mejoró"}: pasó de{" "}
+                    {comparacion.medida.antes.toLocaleString("es-AR", { maximumFractionDigits: 1 })} a{" "}
+                    {comparacion.medida.despues.toLocaleString("es-AR", { maximumFractionDigits: 1 })} mm.
+                    {comparacion.medida.despues > comparacion.medida.antes && " Conviene deshacerlo."}
+                    {comparacion.nuevos > 0 &&
+                      ` Además ${comparacion.nuevos === 1 ? "apareció 1 unión nueva que no arma" : `aparecieron ${comparacion.nuevos} uniones nuevas que no arman`}.`}
+                  </span>
+                ) : comparacion.veredicto && comparacion.resueltos === 0 && comparacion.nuevos === 0 ? (
+                  `la maqueta pasó de ${VEREDICTOS[comparacion.veredicto.antes]} a ${VEREDICTOS[comparacion.veredicto.despues]}.`
+                ) : comparacion.clave === CLAVE_ARREGLO_IA && comparacion.resueltos === 0 && comparacion.nuevos === 0 ? (
+                  "listo. Abajo está lo que cambió."
+                ) : comparacion.sinCambios && comparacion.resueltos === 0 && comparacion.nuevos === 0 ? (
+                  "no cambió nada con esa acción."
+                ) : (
+                  <>
+                {comparacion.resueltos > 0
+                  ? `resolvió ${comparacion.resueltos} ${comparacion.resueltos === 1 ? "lugar" : "lugares"}`
+                  : "no resolvió ningún lugar"}
+                {" · "}
+                {comparacion.nuevos > 0 ? (
+                  <span className="text-error">
+                    {comparacion.nuevos === 1
+                      ? "apareció 1 unión nueva que no arma"
+                      : `aparecieron ${comparacion.nuevos} uniones nuevas que no arman`}
+                  </span>
+                ) : (
+                  "no apareció ninguno nuevo"
+                )}
+                {comparacion.sinCambios && " · ese lugar sigue igual"}
+                  </>
+                )}
+              </span>
               {onDeshacerAccion && (
-                <button
-                  type="button"
-                  className={`btn btn-sm min-h-10 ${comparacion.q.empeoro ? "btn-warning" : "btn-outline"}`}
-                  onClick={() => void deshacer()}
-                >
+                <button type="button" className="btn btn-xs btn-ghost max-sm:min-h-10 max-sm:px-3" onClick={() => void deshacer()}>
                   Deshacer
                 </button>
               )}
@@ -1978,24 +1715,6 @@ export default function AssemblyWindow({
               </button>
             </div>
           )}
-          {/* B5: en el celular, el veredicto queda fijo al deslizar. */}
-          {panelBajado && unico && giro !== "girando" && (
-            <div
-              data-testid="veredicto-fijo"
-              className="absolute inset-x-0 top-full border-b border-base-300/50 bg-base-100 px-3 py-1.5 shadow-md md:hidden"
-            >
-              <p className={`text-sm font-semibold leading-snug ${COLOR_DEL_VEREDICTO[unico.nivel]}`}>
-                {unico.fraseSola}
-                {enCurso && <span className="font-normal text-base-content/75"> · Recalculando…</span>}
-              </p>
-              {selectedPanelId && irAModelo && (
-                <button type="button" className="btn btn-outline btn-sm mt-1 min-h-11" onClick={irAModelo}>
-                  {selectedPanelId} · {TEXTO_IR_A_MODELO}
-                </button>
-              )}
-            </div>
-          )}
-          </div>
 
           {!enCurso && !loading && (
             <AvisoPlaca elegida={placaMm} calculada={verificacion?.espesorPlacaMm} />
@@ -2023,9 +1742,30 @@ export default function AssemblyWindow({
             </div>
           )}
 
-          {/* Sin reporte no hay veredicto debajo del cual ir: lo que se sacó se dice igual. */}
-          {displayData && !verificacion && cartelCortar}
-          {!verificacion && <div className="shrink-0 space-y-2 px-2 pb-2">{tarjetaElegida}{tuEdificio()}</div>}
+          {displayData && onSacarPiezas && (preguntaCortar || sacadasDelCartel.length > 0) && (
+            <PreguntaCortar
+              pregunta={preguntaCortar}
+              sacadas={sacadasDelCartel}
+              respondida={firmaPregunta !== "" && respuestaCortar.cortar === firmaPregunta}
+              ocupado={loading || enCurso != null}
+              onCortar={() => guardarRespuestaCortar({ cortar: firmaPregunta })}
+              onSacar={(grupos) => {
+                const nombre = new Map(preguntaCortar?.grupos.flatMap((g) => g.piezas.map((p) => [p.grupo, p.pieza])) as [number, string][]);
+                const quedan = firmaPregunta.split(",").filter((g) => g && !grupos.includes(Number(g)));
+                guardarRespuestaCortar({
+                  // Las que desmarcó son un «sí, cortalas»: no se vuelven a preguntar.
+                  cortar: quedan.join(","),
+                  sacadas: [...sacadasDelCartel, ...grupos.map((g) => ({ grupo: g, nombre: nombre.get(g) ?? "" }))],
+                });
+                onSacarPiezas(grupos, true);
+              }}
+              onRecuperar={(grupos) => {
+                guardarRespuestaCortar({ sacadas: [], cortar: "" });
+                onSacarPiezas(grupos, false);
+              }}
+              onMarcadas={alMarcar}
+            />
+          )}
 
           {displayData && verificacion !== undefined && (
             <div className="assembly-no-print shrink-0">
@@ -2046,7 +1786,6 @@ export default function AssemblyWindow({
                 onQuitarCorreccion={
                   onQuitarCorreccion &&
                   ((par) => {
-                    volverArriba.current.pedido = true;
                     setComparacion(null);
                     onQuitarCorreccion(par);
                   })
@@ -2054,36 +1793,11 @@ export default function AssemblyWindow({
                 onQuitarEdicion={
                   onQuitarEdicion &&
                   ((e) => {
-                    volverArriba.current.pedido = true;
                     setComparacion(null);
                     onQuitarEdicion(e);
                   })
                 }
-                onQuitarSinAplicar={
-                  onQuitarSinAplicar &&
-                  ((x) => {
-                    volverArriba.current.pedido = true;
-                    setComparacion(null);
-                    onQuitarSinAplicar(x);
-                  })
-                }
                 scrollPropio={false}
-                alLado={alLado}
-                pregunta={cartelCortar}
-                piezasEnDuda={preguntaPendiente ? firmaPregunta.split(",").length : 0}
-                onIrALaPregunta={mirarLaPregunta}
-                // El primer lugar debajo del veredicto.
-                edificio={(escalaYMaterial) => (
-                  <>
-                    {tarjetaElegida}
-                    {tuEdificio(escalaYMaterial)}
-                  </>
-                )}
-                girando={giro === "girando"}
-                onRecuperar={onSacarPiezas ? recuperarPiezas : undefined}
-                ocupado={loading}
-                datosDePieza={datosDePieza}
-                sinBajar={volverArriba}
                 arregloIA={
                   arregloIA && onAplicarAccion && verificacion ? (
                     <ArregloConIA
@@ -2178,7 +1892,7 @@ export default function AssemblyWindow({
                         {formatWarningMeasure(w.measureMm)}
                         {w.toleranceMm != null && (
                           <span className="text-base-content/35">
-                            {" "}(tol. {String(w.toleranceMm).replace(".", ",")} mm)
+                            {" "}(tol. {w.toleranceMm} mm)
                           </span>
                         )}
                       </span>
@@ -2239,9 +1953,15 @@ export default function AssemblyWindow({
           */}
           {(avisoAberturas || acetato.length > 0 || !vanosAbiertos) && (
             <div
-              className="assembly-no-print shrink-0 flex items-start gap-2 border-b border-base-300/30 bg-info/10 px-3 py-2"
+              className={`assembly-no-print shrink-0 flex items-start gap-2 border-b border-base-300/30 px-3 py-2 ${
+                avisoAberturasNaranja ? "bg-warning/10" : "bg-info/10"
+              }`}
             >
-              <Layers className="w-3.5 h-3.5 text-info shrink-0 mt-0.5" />
+              {avisoAberturasNaranja ? (
+                <AlertTriangle className="w-3.5 h-3.5 text-warning shrink-0 mt-0.5" />
+              ) : (
+                <Layers className="w-3.5 h-3.5 text-info shrink-0 mt-0.5" />
+              )}
               <div className="flex-1 space-y-1.5">
                 {/* §6.20 y B7: en una o dos líneas, qué es y que es opcional. */}
                 {vanosAbiertos && !aberturasPlegado && (
@@ -2273,9 +1993,14 @@ export default function AssemblyWindow({
                     los vanos se corta en la placa con su muro.
                   </p>
                 )}
-                {avisoSinReporte && (
-                  <p className="text-xs leading-snug text-base-content/85">
-                    <b className="font-semibold text-warning">Aberturas que salen cerradas.</b> <TextoConDetalle texto={avisoSinReporte} />
+                {avisoAberturasNaranja && (
+                  <p className="text-[11px] leading-snug text-base-content/85">
+                    <b className="font-semibold text-warning">
+                      {cerradasSinPedir != null
+                        ? `${cerradasSinPedir === 1 ? "1 abertura sale cerrada" : `${cerradasSinPedir} aberturas salen cerradas`} sin que lo pidieras.`
+                        : "Aberturas que salen cerradas."}
+                    </b>{" "}
+                    <TextoConDetalle texto={avisoAberturasNaranja} />
                   </p>
                 )}
                 {onAplicarAccion && (
@@ -2313,7 +2038,7 @@ export default function AssemblyWindow({
                   </label>
                 )}
               </div>
-              {vanosAbiertos && (
+              {vanosAbiertos && !avisoAberturasNaranja && (
                 <button
                   type="button"
                   className="btn btn-ghost btn-xs btn-square"
@@ -2428,57 +2153,54 @@ export default function AssemblyWindow({
             </details>
           )}
 
-          {displayData && verificacion && (
-            <div className="assembly-no-print flex flex-wrap items-center gap-1 border-b border-base-300/30 bg-base-100 px-3 py-1.5 shrink-0">
+          {/* View switcher — screen only */}
+          {displayData && (
+            <div className="assembly-no-print flex items-center gap-1 px-3 py-2.5 border-b border-base-300/30 shrink-0 bg-base-100">
               <button
                 type="button"
-                className="btn btn-sm btn-ghost min-h-10 gap-1.5"
-                onClick={() => setColorPorEstado((v) => !v)}
-                data-tour="armado-color"
-                aria-pressed={colorPorEstado}
-                title={colorPorEstado ? "Volver a ver la madera; los problemas siguen marcados" : "Pintar cada pieza según si encaja"}
+                className={`btn btn-xs gap-1 ${view === "elevations" ? "btn-primary" : "btn-ghost"}`}
+                onClick={() => setView("elevations")}
               >
-                <Palette className="w-3.5 h-3.5" />
-                {colorPorEstado ? "Color: estado" : "Color: madera"}
+                <Layers className="w-3 h-3" />
+                Por cara
               </button>
+              <button
+                type="button"
+                className={`btn btn-xs gap-1 ${view === "table" ? "btn-primary" : "btn-ghost"}`}
+                onClick={() => setView("table")}
+              >
+                <Square className="w-3 h-3" />
+                Tabla completa
+              </button>
+              {verificacion && (
+                <button
+                  type="button"
+                  className="btn btn-xs btn-ghost gap-1 ml-auto"
+                  onClick={() => setColorPorEstado((v) => !v)}
+                  data-tour="armado-color"
+                  aria-pressed={colorPorEstado}
+                  title={colorPorEstado ? "Volver a ver la madera; los problemas siguen marcados" : "Pintar cada pieza según si encaja"}
+                >
+                  <Palette className="w-3 h-3" />
+                  {colorPorEstado ? "Color: estado" : "Color: madera"}
+                </button>
+              )}
+              {selectedPanelId && (
+                <button
+                  type="button"
+                  className="btn btn-xs btn-ghost ml-auto text-base-content/50"
+                  onClick={() => handleSelectPanel(null)}
+                  title="Soltar la pieza elegida y volver a ver el edificio entero"
+                >
+                  Soltar la pieza
+                </button>
+              )}
             </div>
           )}
           {displayData && verificacion && colorPorEstado && <ReferenciaDeColores />}
 
           {/* Content */}
           <div data-tour="armado-piezas" className="px-3 py-3 space-y-2 print:space-y-3">
-            {/* F: con 139 tarjetas abiertas el panel medía 25 pantallas de rueda. */}
-            {displayData && (
-              <button
-                type="button"
-                className="btn btn-sm btn-outline assembly-no-print min-h-10 w-full justify-start gap-2"
-                aria-expanded={verLista}
-                onClick={() => setListaAbierta(!verLista)}
-              >
-                <ChevronRight className={`h-4 w-4 transition-transform ${verLista ? "rotate-90" : ""}`} />
-                Lista de piezas ({displayData.panels.length})
-              </button>
-            )}
-            {displayData && verLista && (
-              <div className="assembly-no-print flex items-center gap-1">
-                <button
-                  type="button"
-                  className={`btn btn-sm min-h-10 gap-1 ${view === "elevations" ? "btn-primary" : "btn-ghost"}`}
-                  onClick={() => setView("elevations")}
-                >
-                  <Layers className="w-3 h-3" />
-                  Por cara
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm min-h-10 gap-1 ${view === "table" ? "btn-primary" : "btn-ghost"}`}
-                  onClick={() => setView("table")}
-                >
-                  <Square className="w-3 h-3" />
-                  Tabla completa
-                </button>
-              </div>
-            )}
 
             {/* Loading / error inside sidebar */}
             {loading && !displayData && (
@@ -2507,7 +2229,7 @@ export default function AssemblyWindow({
               </div>
             )}
 
-            {displayData && verLista && view === "elevations" &&
+            {displayData && view === "elevations" &&
               Object.entries(displayData.elevations).map(([key, elev]) => (
                 <ElevationSection
                   key={key}
@@ -2522,7 +2244,7 @@ export default function AssemblyWindow({
               ))
             }
 
-            {displayData && verLista && view === "table" && (
+            {displayData && view === "table" && (
               <div className="assembly-no-print">
                 <DimensionsTable
                   panels={displayData.panels ?? []}
@@ -2534,20 +2256,6 @@ export default function AssemblyWindow({
             )}
 
           </div>
-          {/* B5: en el celular nada decía que el panel sigue. Se va al empezar a deslizar. */}
-          {displayData && unico && !panelBajado && (
-            <div className="assembly-no-print sticky bottom-0 z-20 h-0 shrink-0 md:hidden">
-              <button
-                type="button"
-                data-testid="hay-mas-abajo"
-                className="absolute inset-x-0 bottom-0 flex min-h-11 items-center justify-center gap-1.5 border-t border-base-300 bg-base-100 px-3 text-sm font-semibold"
-                onClick={bajarALoImportante}
-              >
-                {loQueSigue}
-                <ChevronDown className="h-4 w-4 shrink-0" />
-              </button>
-            </div>
-          )}
         </aside>
       </div>
     </div>
