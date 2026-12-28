@@ -35,8 +35,8 @@ describe("§6.16 columnas y parantes en no_se_cortan", () => {
         onSeleccionar={onSeleccionar}
       />,
     );
-    // Arriba, en «Para tener en cuenta» (título y motivo), y en su lista.
-    expect(screen.getAllByText(/104 parantes o listones/)).toHaveLength(3);
+    // Arriba, en «Para tener en cuenta» (el título; el motivo, con «Ver cuáles»), y en su lista.
+    expect(screen.getAllByText(/104 parantes o listones/)).toHaveLength(2);
     expect(screen.getByText("4 de 104")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Siguiente"));
     expect(onSeleccionar).toHaveBeenCalledWith(claveNoSeCorta(parantes.id, 4));

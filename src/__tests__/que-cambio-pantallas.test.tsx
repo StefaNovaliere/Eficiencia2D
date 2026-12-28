@@ -138,18 +138,19 @@ describe("«Tu edificio» (D1 y D2)", () => {
     expect(e.closest("details")).toBeNull();
   });
 
-  it("corregirlo son dos enlaces en un renglón, no botones apilados, con 40 px de alto para tocar", () => {
+  it("corregirlo son dos botones con borde, al lado de la medida, con 40 px de alto para tocar", () => {
     abrir();
-    for (const n of ["¿No mide eso? Cambiar la medida", "¿Quedó acostado o de punta? Girarlo"]) {
+    for (const n of ["Cambiar la medida", "Girarlo"]) {
       const b = linea().getByRole("button", { name: n });
-      expect(b).toHaveClass("link", "min-h-10", "max-sm:min-h-11");
-      expect(b.className).not.toMatch(/\bbtn\b/);
+      expect(b).toHaveClass("btn", "btn-outline", "min-h-10", "max-sm:min-h-11");
+      // En el mismo renglón que la medida.
+      expect(b.closest("p, .items-center:has(> p)")!.textContent).toMatch(/^Tu edificio mide/);
     }
   });
 
   it("«Cambiar la medida» sale a Subir con la pregunta pedida; con un servidor que no la hace, no se ofrece", () => {
     const { p, unmount } = abrir();
-    fireEvent.click(linea().getByRole("button", { name: "¿No mide eso? Cambiar la medida" }));
+    fireEvent.click(linea().getByRole("button", { name: "Cambiar la medida" }));
     expect(p.onCambiarMedida).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem("e2d-abrir-tamano")).toBe("1");
     unmount();
@@ -159,7 +160,7 @@ describe("«Tu edificio» (D1 y D2)", () => {
 
   it("girar avisa antes, se ve trabajando sin afirmar que arma, y dice cuando terminó", () => {
     const { p, rerender } = abrir();
-    fireEvent.click(linea().getByRole("button", { name: "¿Quedó acostado o de punta? Girarlo" }));
+    fireEvent.click(linea().getByRole("button", { name: "Girarlo" }));
     expect(p.onGirar).not.toHaveBeenCalled();
     expect(screen.getByRole("group", { name: "Girar el edificio" }).textContent).toMatch(/Se vuelve a calcular todo/);
     fireEvent.click(linea().getByRole("button", { name: "Girarlo" }));

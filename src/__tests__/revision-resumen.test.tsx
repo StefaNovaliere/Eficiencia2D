@@ -37,7 +37,7 @@ describe("un solo veredicto (A3)", () => {
     expect(v.veredicto).toBe("listo");
     const u = veredictoUnico(v);
     expect(u.nivel).toBe("mirar");
-    expect(u.frase).toBe("Arma. Antes de cortar, mirá esto:");
+    expect(u.frase).toBe("Arma. Revisá esto antes de cortar: nada de esto impide armar.");
     expect(u.fraseSola).toBe("Arma, pero hay cosas para mirar antes de cortar");
   });
 
@@ -79,7 +79,9 @@ describe("un solo veredicto (A3)", () => {
     render(<VerificacionPanel verificacion={{ ...limpio, noSeCortan: [escalera] }} />);
     expect(screen.queryByText(/reproducen todo el modelo/)).toBeNull();
     expect(screen.getByText(/salvo lo que no se corta/)).toBeTruthy();
-    expect(screen.getByText(texto)).toBeTruthy();
+    expect(screen.getByText("No se corta 1 escalera")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ver cuáles" }));
+    expect(screen.getByText(new RegExp(texto.slice(0, 60)))).toBeTruthy();
   });
 
   it("algo sin medir nunca da verde", () => {

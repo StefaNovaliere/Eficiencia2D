@@ -17,9 +17,11 @@ import {
   type NoSeCortaVerificacion,
   type Verificacion,
 } from "@/core/verificacion";
+import type { CorreccionInformada } from "@/core/correcciones-borde";
 import { agruparAvisos, medidaCorta, type GrupoDeAvisos } from "@/core/avisos-agrupados";
 import {
   avisoGrave,
+  avisoImpide,
   faltantesSinDecir,
   huecosSinRepetir,
   lugaresNoArma,
@@ -35,6 +37,7 @@ export interface FilaImportante {
     | "sin_medir"
     | "parte"
     | "pedazo"
+    | "en_pedazos"
     | "abertura"
     | "no_se_corta"
     | "sacadas"
@@ -56,6 +59,38 @@ export interface FilaImportante {
   detalle?: string[];
   /** Los grupos que la persona sacó, para «Recuperarlas». */
   recuperar?: number[];
+  /** Si hay que corregirlo o se puede seguir. La pone `loImportante` en todos los renglones. */
+  marca?: MarcaDeFila;
+}
+
+/** `sin_comprobar`: no se midió, así que tampoco se dice que «no impide armar». */
+export type MarcaDeFila = "impide" | "corregir" | "sin_comprobar" | "mirar" | "no_impide";
+
+export const TEXTO_MARCA_FILA: Record<MarcaDeFila, string> = {
+  impide: "Impide armar",
+  corregir: "Corregir antes de cortar",
+  sin_comprobar: "Sin comprobar",
+  mirar: "Para mirar",
+  no_impide: "No impide armar",
+};
+
+function marcaDeFila(v: Verificacion, tipo: FilaImportante["tipo"]): MarcaDeFila {
+  switch (tipo) {
+    case "no_arma":
+      return "impide";
+    case "modelo":
+      return v.avisosDelModelo.some(avisoImpide) ? "impide" : "corregir";
+    case "piso":
+    case "pared":
+      return "corregir";
+    case "sin_medir":
+    case "sin_comprobar":
+    case "curvado":
+      return "sin_comprobar";
+    default:
+      // §7.22: mientras falte un piso o una pared grande no se suaviza nada.
+      return v.loQueFalta.length > 0 ? "mirar" : "no_impide";
+  }
 }
 
 /** Lo que cambia la maqueta y no viene en la verificación, sino al lado, en la misma respuesta. */
@@ -72,8 +107,42 @@ export interface DatosDeAlLado {
   nombreEnElModelo?: (grupo: number) => string | null | undefined;
 }
 
-export const FRAGILES = ["pieza_partida", "pieza_en_pedazos", "tira_fragil", "pieza_fina"];
+const EN_PEDAZOS = ["pieza_partida", "pieza_en_pedazos"];
+const FRAGILES = ["tira_fragil", "pieza_fina"];
 export const ENCUENTROS = ["choque", "luz", "superpuestas"];
+
+/** De qué trata un lugar. Cada uno cae en un tema y sólo en uno: el renglón de arriba, la sección de abajo y «qué cambió» cuentan con esto. */
+export type TemaDeLugar = "no_arma" | "pedazo" | "en_pedazos" | "sin_comprobar" | "fragil" | "juego" | "otro";
+
+export function temaDe(x: Lugar): TemaDeLugar {
+  if (x.estado === "no_arma") return "no_arma";
+  if (x.pedazoQueFalta != null) return "pedazo";
+  if ("tipos" in x || ENCUENTROS.includes(x.tipo)) return "juego";
+  if (EN_PEDAZOS.includes(x.tipo)) return "en_pedazos";
+  if (FRAGILES.includes(x.tipo)) return "fragil";
+  return x.tipo === "sin_verificar" ? "sin_comprobar" : "otro";
+}
+
+const lugaresDeTema = (v: Verificacion, tema: TemaDeLugar): Lugar[] =>
+  [...v.nudos, ...problemasSinNudo(v)].filter((x) => temaDe(x) === tema);
+export const contarTema = (v: Verificacion, tema: TemaDeLugar) => lugaresDeTema(v, tema).length;
+
+const NOMBRE_DE_TEMA: Record<TemaDeLugar, [string, string]> = {
+  no_arma: ["no encaja", "no encajan"],
+  pedazo: ["pedazo de pared que falta", "pedazos de pared que faltan"],
+  en_pedazos: ["sale en pedazos", "salen en pedazos"],
+  sin_comprobar: ["sin comprobar", "sin comprobar"],
+  fragil: ["se puede romper", "se pueden romper"],
+  juego: ["con poco juego", "con poco juego"],
+  otro: ["para mirar", "para mirar"],
+};
+
+/** "5 se pueden romper, 1 sale en pedazos": lo que tiene adentro una sección, con los temas de «Primero, esto». */
+export function composicion(xs: Lugar[]): string {
+  const por = new Map<TemaDeLugar, number>();
+  for (const x of xs) por.set(temaDe(x), (por.get(temaDe(x)) ?? 0) + 1);
+  return [...por].map(([t, n]) => `${n} ${NOMBRE_DE_TEMA[t][n === 1 ? 0 : 1]}`).join(", ");
+}
 
 const COMO_CORREGIR: Record<string, string> = {
   sin_espesor: "En tu programa 3D, dale espesor a esa superficie y volvé a subir el modelo.",
@@ -81,6 +150,7 @@ const COMO_CORREGIR: Record<string, string> = {
 };
 
 const nf = (n: number, dec = 1) => n.toLocaleString("es-AR", { maximumFractionDigits: dec });
+const minuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 /** Milímetros de maqueta: con dos decimales si es menos de uno. */
 const mm = (n: number) => `${nf(n, n < 1 ? 2 : 1)} mm`;
 const claveDe = (x: Lugar) => ("tipos" in x ? claveNudo(x.id) : claveProblema(x.id));
@@ -160,15 +230,12 @@ export function loImportante(v: Verificacion, alLado: DatosDeAlLado = {}): FilaI
     });
   }
 
-  const sueltos = problemasSinNudo(v);
-  // Lo que arma pero hay que mirar, repartido por tema: cada uno cae en un renglón y sólo en uno.
-  const paraMirar = [...v.nudos, ...sueltos].filter((x) => x.estado !== "no_arma");
-  const pedazos = paraMirar.filter((x) => x.pedazoQueFalta != null);
-  const resto = paraMirar.filter((x) => x.pedazoQueFalta == null);
-  const sinVerificar = resto.filter((x) => "tipo" in x && x.tipo === "sin_verificar");
-  const fragiles = resto.filter((x) => "tipo" in x && FRAGILES.includes(x.tipo));
-  const juego = resto.filter((x) => "tipos" in x || ENCUENTROS.includes(x.tipo));
-  const otros = resto.filter((x) => ![sinVerificar, fragiles, juego].some((g) => g.includes(x)));
+  const pedazos = lugaresDeTema(v, "pedazo");
+  const enPedazos = lugaresDeTema(v, "en_pedazos");
+  const sinVerificar = lugaresDeTema(v, "sin_comprobar");
+  const fragiles = lugaresDeTema(v, "fragil");
+  const juego = lugaresDeTema(v, "juego");
+  const otros = lugaresDeTema(v, "otro");
 
   const noArman = lugaresNoArma(v);
   if (noArman.length > 0) {
@@ -186,6 +253,22 @@ export function loImportante(v: Verificacion, alLado: DatosDeAlLado = {}): FilaI
       lugares: noArman.map(claveDe),
       accion: v.corregirTodas?.accion ?? null,
       detalle: v.corregirTodas ? loQueDice(v.corregirTodas) : undefined,
+    });
+  }
+
+  // Lo que hay que corregir en el modelo va antes que lo que sólo hay que mirar.
+  const graves = v.avisosDelModelo.filter(avisoGrave);
+  if (graves.length > 0) {
+    const distintos = agruparAvisos(graves);
+    const medida = avisoEnMaqueta(distintos[0], v.escala);
+    const detalle = [medida ?? "", ...(distintos.length > 1 ? distintos.map((g) => g.titulo) : [])].filter(Boolean);
+    filas.push({
+      tipo: "modelo",
+      titulo: distintos.length === 1 ? distintos[0].titulo : `Tu modelo trae ${distintos.length} errores para corregir. El primero: ${distintos[0].titulo}`,
+      queHacer: COMO_CORREGIR[graves[0].tipo] ?? "Corregilo en tu programa 3D y volvé a subirlo: con «Ver» te mostramos dónde y cuánto.",
+      lugares: graves.map((a) => claveAvisoModelo(a.id)),
+      accion: null,
+      detalle: detalle.length > 0 ? detalle : undefined,
     });
   }
 
@@ -233,6 +316,17 @@ export function loImportante(v: Verificacion, alLado: DatosDeAlLado = {}): FilaI
     });
   }
 
+  if (enPedazos.length > 0) {
+    filas.push({
+      tipo: "en_pedazos",
+      titulo: enPedazos.length === 1 ? enPedazos[0].titulo : `${enPedazos.length} piezas salen en pedazos separados`,
+      queHacer: "Los pedazos se cortan sueltos: pegalos entre sí al armar, o unilos en tu modelo 3D. Con «Ver» te mostramos cuál es.",
+      lugares: enPedazos.map(claveDe),
+      accion: null,
+      detalle: titulosSiSonVarios(enPedazos),
+    });
+  }
+
   const abertura = filaDeAberturas(v, alLado);
   if (abertura) filas.push(abertura);
 
@@ -273,20 +367,6 @@ export function loImportante(v: Verificacion, alLado: DatosDeAlLado = {}): FilaI
     });
   }
 
-  const graves = v.avisosDelModelo.filter(avisoGrave);
-  if (graves.length > 0) {
-    const distintos = agruparAvisos(graves);
-    const medida = avisoEnMaqueta(distintos[0], v.escala);
-    filas.push({
-      tipo: "modelo",
-      titulo: distintos.length === 1 ? distintos[0].titulo : `Tu modelo trae ${distintos.length} errores para corregir. El primero: ${distintos[0].titulo}`,
-      queHacer: COMO_CORREGIR[graves[0].tipo] ?? "Corregilo en tu programa 3D y volvé a subirlo: con «Ver» te mostramos dónde y cuánto.",
-      lugares: graves.map((a) => claveAvisoModelo(a.id)),
-      accion: null,
-      detalle: medida ? [medida] : undefined,
-    });
-  }
-
   if (sinVerificar.length > 0) {
     filas.push({
       tipo: "sin_comprobar",
@@ -294,6 +374,7 @@ export function loImportante(v: Verificacion, alLado: DatosDeAlLado = {}): FilaI
       queHacer: "Fijate con «Ver» si tocan bien con sus vecinas, y no las cortes sin probarlas antes en cartón.",
       lugares: sinVerificar.map(claveDe),
       accion: null,
+      detalle: titulosSiSonVarios(sinVerificar),
     });
   }
 
@@ -304,18 +385,19 @@ export function loImportante(v: Verificacion, alLado: DatosDeAlLado = {}): FilaI
       queHacer: "Probá una escala más grande, o sacá esa parte fina y hacela aparte con una varilla. Con «Ver» te mostramos cuál es.",
       lugares: fragiles.map(claveDe),
       accion: null,
+      detalle: titulosSiSonVarios(fragiles),
     });
   }
 
   const sinAplicar = [
-    ...v.correccionesDeBorde.filter((c) => !c.aplicada).map((c) => ({ pieza: c.pieza, texto: c.texto })),
+    ...v.correccionesDeBorde.filter((c) => !c.aplicada).map((c) => ({ pieza: c.pieza, texto: textoDeCorreccion(v, c, alLado) })),
     ...v.edicionesDeBorde.filter((e) => e.estado !== "aplicada").map((e) => ({ pieza: e.pieza, texto: e.texto })),
   ];
   if (sinAplicar.length > 0) {
     filas.push({
       tipo: "sin_aplicar",
       titulo: sinAplicar.length === 1 ? "1 corrección tuya no se aplicó" : `${sinAplicar.length} correcciones tuyas no se aplicaron`,
-      queHacer: "Las piezas se cortan sin ese cambio. Más abajo las podés quitar, y si todavía hace falta, volvé a hacerlas.",
+      queHacer: "Las piezas se cortan sin ese cambio. Quitalas de la lista y, si todavía hace falta, volvé a hacerlas.",
       lugares: piezasConLugar(v, sinAplicar.map((x) => x.pieza)),
       accion: null,
       detalle: [...new Set(sinAplicar.map((x) => x.texto || x.pieza).filter(Boolean))],
@@ -347,10 +429,10 @@ export function loImportante(v: Verificacion, alLado: DatosDeAlLado = {}): FilaI
             ? `Encaja con poco juego: ${juego[0].titulo}`
             : `${juego.length} lugares encajan con poco juego`,
       queHacer: corregirJuego
-        ? `No impide armar. Para que calce justo, tocá «${corregirJuego.accion.etiqueta}».`
+        ? `Para que calce justo, tocá «${corregirJuego.accion.etiqueta}».`
         : conBotones
-          ? "No impide armar, pero no calza justo. Con «Ver» tenés botones para corregirlo."
-          : "No impide armar, pero no calza justo. Con «Ver» te mostramos dónde y cuánto.",
+          ? "No calza justo. Con «Ver» tenés botones para corregirlo."
+          : "No calza justo. Con «Ver» te mostramos dónde y cuánto.",
       lugares: juego.map(claveDe),
       accion: corregirJuego?.accion ?? null,
       detalle: corregirJuego ? loQueDice(corregirJuego) : undefined,
@@ -370,7 +452,7 @@ export function loImportante(v: Verificacion, alLado: DatosDeAlLado = {}): FilaI
             ? `Quedan ${huecos.length} huecos${mayor > 0 ? `, el más grande de ${mm(mayor)} en la maqueta` : " en la maqueta"}`
             : cuantos === 1 ? "Hay 1 hueco que se puede cerrar" : `Hay ${cuantos} huecos que se pueden cerrar`,
       queHacer: v.cerrarHuecos
-        ? `${v.cerrarHuecos.texto ? "Tocá" : "Si no son a propósito, tocá"} «${v.cerrarHuecos.accion.etiqueta}».`
+        ? `Si no ${cuantos === 1 ? "es" : "son"} a propósito: «${v.cerrarHuecos.accion.etiqueta}» ${cuantos === 1 ? "lo tapa" : "los tapa"} acá, en la maqueta. ${enTuModelo(cuantos === 1)}`
         : "Puede ser a propósito (un vano, una junta). Si no, corregilo en tu modelo: con «Ver» te mostramos dónde.",
       lugares: huecos.map((h) => claveHueco(h.id)),
       accion: v.cerrarHuecos?.accion ?? null,
@@ -399,7 +481,40 @@ export function loImportante(v: Verificacion, alLado: DatosDeAlLado = {}): FilaI
     });
   }
 
-  return filas;
+  return filas.map((f) => ({ ...f, marca: marcaDeFila(v, f.tipo) }));
+}
+
+const titulosSiSonVarios = (xs: Lugar[]) => (xs.length > 1 ? xs.map((x) => x.titulo) : undefined);
+
+const enTuModelo = (uno: boolean) => `En tu modelo: ${uno ? "corregilo para que no vuelva" : "corregilos para que no vuelvan"} a salir.`;
+
+/** Un hueco que se puede cerrar acá: qué hace cada salida, para que no parezcan dos instrucciones opuestas. */
+export const dosSalidas = (etiqueta: string) =>
+  `Acá: «${etiqueta}» lo tapa en la maqueta. ${enTuModelo(true)}`;
+
+/** ¿El botón que cierra huecos toca a éste? Sale de los pares de piezas que ese botón corrige. */
+export function seCierraAca(v: Verificacion, h: HuecoVerificacion): boolean {
+  const pares = v.cerrarHuecos?.accion.aplicar?.correcciones_de_borde ?? [];
+  return pares.some((c) => h.grupos.includes(c.grupo) && h.grupos.includes(c.contra));
+}
+
+/** El código de una pieza, aunque ya no esté en la maqueta. */
+function nombreDeGrupo(v: Verificacion, d: DatosDeAlLado, grupo: number, delReporte: string): string {
+  return delReporte || [...v.piezas].find(([, p]) => p.grupo === grupo)?.[0] || d.codigoDeSacada?.(grupo) || d.piezaDeGrupo?.(grupo) || "";
+}
+
+/**
+ * Lo que pasó con una corrección de borde, nombrando las piezas: si una ya no está, el servidor dice
+ * «la corrección de la pieza», y diez renglones quedaban iguales.
+ */
+export function textoDeCorreccion(v: Verificacion, c: CorreccionInformada, d: DatosDeAlLado = {}): string {
+  const pieza = nombreDeGrupo(v, d, c.grupo, c.pieza);
+  const contra = nombreDeGrupo(v, d, c.contra, c.piezaContra);
+  const par = `${pieza || "una pieza que ya no está"} contra ${contra || "una pieza que ya no está"}`;
+  if (!c.texto) return par;
+  if (c.aplicada || c.pieza || (!pieza && !contra)) return c.texto;
+  const conNombre = c.texto.replace(/(corrección de) la pieza(?=[:.])/, `$1 ${par}`);
+  return conNombre !== c.texto ? conNombre : `${par}: ${minuscula(c.texto)}`;
 }
 
 /** Una pieza que ya no está en la maqueta no se puede mostrar. */

@@ -161,7 +161,7 @@ describe("§6.14 correcciones de borde", () => {
     })!;
     const onAplicar = vi.fn();
     render(<VerificacionPanel verificacion={v} onAplicar={onAplicar} />);
-    expect(screen.getByText(/a propósito/)).toBeTruthy();
+    expect(screen.getByText(/Si no es a propósito: «Cerrar el hueco» lo tapa acá, en la maqueta\. En tu modelo: corregilo/)).toBeTruthy();
     fireEvent.click(screen.getByText("Cerrar el hueco"));
     expect(onAplicar.mock.calls[0][0].aplicar.correcciones_de_borde).toEqual(pedido);
   });

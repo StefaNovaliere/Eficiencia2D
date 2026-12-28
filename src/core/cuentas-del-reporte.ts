@@ -27,11 +27,29 @@ export function avisoGrave(a: AvisoDelModelo): boolean {
   return avisoImpide(a) || (a.comprobado && a.gravedad === "impide");
 }
 
+/**
+ * Los avisos menores, en los grupos en que se listan abajo: lo que no está en «Primero, esto».
+ * El número de arriba (`avisosMenores`) sale de acá, así que es el que se puede contar.
+ */
+export function gruposMenores(v: Verificacion): {
+  modelo: AvisoDelModelo[];
+  dudosos: AvisoDelModelo[];
+  terminaciones: Verificacion["terminaciones"];
+} {
+  const leves = v.avisosDelModelo.filter((a) => !avisoGrave(a));
+  return {
+    modelo: leves.filter((a) => a.comprobado),
+    dudosos: leves.filter((a) => !a.comprobado),
+    terminaciones: v.terminaciones,
+  };
+}
+
 /** Los avisos que no cambian si se puede cortar: los del modelo que no son graves y los de terminación. */
 export function avisosMenores(v: Verificacion): { modelo: number; terminacion: number } {
+  const g = gruposMenores(v);
   return {
-    modelo: agruparAvisos(v.avisosDelModelo.filter((a) => !avisoGrave(a))).length,
-    terminacion: v.terminaciones.length,
+    modelo: agruparAvisos(g.modelo).length + agruparAvisos(g.dudosos).length,
+    terminacion: g.terminaciones.length,
   };
 }
 
