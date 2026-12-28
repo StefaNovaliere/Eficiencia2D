@@ -16,14 +16,15 @@
 // ============================================================================
 
 import { agruparAvisos } from "./avisos-agrupados";
-import { loImportante, type FilaImportante } from "./lo-importante";
+import { loImportante, type DatosDeAlLado, type FilaImportante } from "./lo-importante";
+import type { NestingPreviewData } from "./pipeline";
 import type { PiezaSacada } from "./piezas-sacadas";
 import { cambiosDeOperacion, type CambioDeOperacion } from "./plancha-edicion";
 import { nombreMaterial } from "./placa";
 import { veredictoUnico, type NivelVeredicto } from "./revision-resumen";
 import type { PdfPageMode } from "@/context/ProjectContext";
 import type { NestingPanel, NestingResult, SheetConfig } from "./sheet-nester";
-import { gruposDeClave, type Verificacion } from "./verificacion";
+import { esAvisoAberturasCerradas, gruposDeClave, type Verificacion } from "./verificacion";
 
 /** Modo por defecto de un proyecto nuevo: el producto es para corte láser. */
 export const MODO_POR_DEFECTO: PdfPageMode = "single_page";
@@ -294,6 +295,8 @@ export interface Pendientes {
   veredicto: Verificacion["veredicto"] | null | undefined;
   /** La frase de la revisión (`veredictoUnico`), sin cambiarle nada. */
   frase: string;
+  /** La misma, para donde los renglones no van justo debajo: no termina en dos puntos. */
+  fraseSola: string;
   nivel: NivelVeredicto | "sin_medir";
   /** Los renglones de «Primero, esto», todos. `grupos`: el lugar para abrir, si es uno solo. */
   importantes: Array<FilaImportante & { grupos: number[] | null }>;
@@ -318,16 +321,18 @@ export function pendientesParaGenerar(
   afuera: PiezaAfuera[],
   ubicadas = 0,
   aMano: string[] = [],
+  alLado: DatosDeAlLado = {},
 ): Pendientes {
   const veredicto = v === undefined ? undefined : v === null ? null : v.veredicto;
-  const unico = v ? veredictoUnico(v) : null;
-  const importantes = (v ? loImportante(v) : []).map((f) => ({
+  const unico = v ? veredictoUnico(v, alLado) : null;
+  const importantes = (v ? loImportante(v, alLado) : []).map((f) => ({
     ...f,
     grupos: v && f.lugares.length === 1 ? gruposDeClave(v, f.lugares[0]) : null,
   }));
   return {
     veredicto,
     frase: unico?.frase ?? "No pudimos comprobar si la maqueta arma",
+    fraseSola: unico?.fraseSola ?? "No pudimos comprobar si la maqueta arma",
     nivel: unico?.nivel ?? "sin_medir",
     importantes,
     aMano,
@@ -346,16 +351,27 @@ export function pendientesParaGenerar(
 
 /** Los pendientes de un trabajo ya acomodado en planchas. */
 export function pendientesDelTrabajo(
-  n: (Planchas & { verificacion?: Verificacion | null }) | null | undefined,
+  n: (Planchas & Partial<Pick<NestingPreviewData, "verificacion" | "aberturasCerradas" | "warnings" | "absorbedGroups" | "nestingPlacements">>) | null | undefined,
   sacadas: PiezaSacada[],
 ): Pendientes {
   if (!n) return pendientesParaGenerar(undefined, [], 0, cambiosAMano(sacadas, []));
   const sheets = resultadosDePlanchas(n).flatMap((r) => r.sheets);
+  const nombres = new Map(sacadas.map((p) => [p.grupo, p.nombre]));
+  // B5: las ventanas que salen tapadas no vienen en el reporte, sino al lado.
+  const alLado: DatosDeAlLado = {
+    aberturasCerradas: n.aberturasCerradas,
+    textoAberturas: n.aberturasCerradas === undefined ? n.warnings?.find(esAvisoAberturasCerradas) : null,
+    piezaDeGrupo: (g) => n.nestingPlacements?.get(n.absorbedGroups?.get(g) ?? g)?.panelId,
+    nombreDeSacada: (g) => nombres.get(g),
+  };
+  // Lo sacado que ya es un renglón de «Primero, esto» (con su nombre) no se dice otra vez.
+  const yaDichas = new Set(n.verificacion?.noSeCortan.filter((x) => x.tipo === "sacadas").flatMap((x) => x.grupos) ?? []);
   return pendientesParaGenerar(
     n.verificacion,
     piezasAfuera(n),
     sheets.reduce((k, sh) => k + sh.panels.length, 0),
-    cambiosAMano(sacadas, cambiosDeOperacion(sheets)),
+    cambiosAMano(sacadas.filter((p) => !yaDichas.has(p.grupo)), cambiosDeOperacion(sheets)),
+    alLado,
   );
 }
 

@@ -20,6 +20,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useProjectContext } from "@/context/ProjectContext";
 import { openUserProject, type UserProject } from "@/services/projects";
 import { restoreProjectState, savedStateNeedsRecompute } from "@/services/project-state";
+import { textoModeloPerdido, textoSinGuardar } from "@/core/guardado-del-proyecto";
+import { sePidioElTamano } from "@/core/abrir-tamano";
 import EsperaProceso from "./EsperaProceso";
 import { formatearPeso } from "@/core/espera";
 import { useRegisterFlowNav } from "@/hooks/useRegisterFlowNav";
@@ -175,6 +177,8 @@ export default function UploadForm() {
     resetProject,
     isLoadingSession,
     applyRestoredState,
+    sinGuardar,
+    modeloPerdido,
   } = useProjectContext();
 
   const [isParsing, setIsParsing] = useState(false);
@@ -331,6 +335,17 @@ export default function UploadForm() {
   const unidad = useMemo(() => unidadDetectada(phase1Result?.warnings), [phase1Result]);
   const unidadDelModelo = phase1Result?.unidad ?? null;
   const [cambiandoTamano, setCambiandoTamano] = useState(false);
+  // Desde la revisión, «¿No mide eso? Cambiar la medida»: la pregunta ya abierta y a la vista.
+  const tarjetaRef = useRef<HTMLDivElement>(null);
+  const [vinoPorElTamano, setVinoPorElTamano] = useState(false);
+  useEffect(() => {
+    if (!sePidioElTamano()) return;
+    setCambiandoTamano(true);
+    setVinoPorElTamano(true);
+  }, []);
+  useEffect(() => {
+    if (vinoPorElTamano && hasActiveProject) tarjetaRef.current?.scrollIntoView?.({ block: "start" });
+  }, [vinoPorElTamano, hasActiveProject]);
   const medidaRara = Boolean(medidas && medidaSospechosa(medidas, unidad) && !unidadDelModelo?.elegida);
   const faltaTamano = hasActiveProject && faltaElTamano(phase1Result);
   const puedeCambiarTamano = Boolean(unidadDelModelo && unidadDelModelo.opciones.length > 0);
@@ -638,9 +653,19 @@ export default function UploadForm() {
           <span>{error}</span>
         </div>
       )}
+      {modeloPerdido && !hasActiveProject && (
+        <div role="alert" className="mb-4 rounded-lg border-2 border-warning px-4 py-3 text-sm font-medium leading-snug">
+          {textoModeloPerdido(modeloPerdido.nombre, Boolean(token))}
+        </div>
+      )}
       {hasActiveProject && (
-        <div className="w-full rounded-lg border border-base-300 mb-6" data-testid="proyecto-cargado">
+        <div ref={tarjetaRef} className="w-full scroll-mt-24 rounded-lg border border-base-300 mb-6" data-testid="proyecto-cargado">
           <div className="flex flex-col p-5 md:p-6 gap-4">
+            {sinGuardar && (
+              <p role="alert" className="rounded-lg border-2 border-warning px-3 py-2 text-sm font-medium leading-snug">
+                {textoSinGuardar(Boolean(token))}
+              </p>
+            )}
             <div className="flex items-start gap-3">
               <div className="flex items-center justify-center w-11 h-11 rounded-lg border border-base-300 text-success shrink-0">
                 <CheckCircle2 size={22} />

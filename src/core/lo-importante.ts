@@ -70,8 +70,8 @@ export interface DatosDeAlLado {
   nombreDeSacada?: (grupo: number) => string | null | undefined;
 }
 
-const FRAGILES = ["pieza_partida", "pieza_en_pedazos", "tira_fragil", "pieza_fina"];
-const ENCUENTROS = ["choque", "luz", "superpuestas"];
+export const FRAGILES = ["pieza_partida", "pieza_en_pedazos", "tira_fragil", "pieza_fina"];
+export const ENCUENTROS = ["choque", "luz", "superpuestas"];
 
 const COMO_CORREGIR: Record<string, string> = {
   sin_espesor: "En tu programa 3D, dale espesor a esa superficie y volvé a subir el modelo.",

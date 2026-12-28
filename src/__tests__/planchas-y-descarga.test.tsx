@@ -10,7 +10,7 @@ import ProbetaCard from "@/components/ProbetaCard";
 import type { NestingPreviewData } from "@/core/pipeline";
 import type { NestingPanel, NestingResult } from "@/core/sheet-nester";
 import { usePago } from "@/core/pago";
-import { parseVerificacion } from "@/core/verificacion";
+import { parseAberturasCerradas, parseVerificacion } from "@/core/verificacion";
 import * as api from "@/services/api";
 import { useUIStore } from "@/stores/uiStore";
 
@@ -234,6 +234,52 @@ describe("el control antes de generar", () => {
     planchas();
     fireEvent.click(screen.getByRole("button", { name: "Recuperar A20" }));
     expect(setSavedOverrides).toHaveBeenLastCalledWith([{ groupId: 20, newCategory: "floor" }]);
+  });
+});
+
+describe("lo mismo que dice la revisión, en Planchas y en Descarga", () => {
+  const TAPADA = parseAberturasCerradas({ total: 1, aberturas: 1, vanos_abiertos: true, por_causa: { dentro_del_muro: 1 }, muros: [{ grupo: 20, nombre: "Norte", cantidad: 1 }], texto: "1 abertura(s) salen cerradas" });
+  const conTapada = (v: object) => ({ ...trabajo(v), aberturasCerradas: TAPADA, nestingPlacements: new Map([[20, { panelId: "A20" }]]) }) as unknown as NestingPreviewData;
+
+  it("una ventana que sale tapada se dice en las dos, con su pared", async () => {
+    proyecto.actual.nestingData = conTapada({});
+    planchas();
+    const d = await generar();
+    expect(d.textContent).toContain("1 abertura sale cerrada sin que lo pidieras");
+    expect(d.textContent).toContain("En A20 · Norte");
+    expect(d.textContent).not.toContain("Todo listo para generar");
+    cleanup();
+    render(<PaymentPage />);
+    expect(screen.getByRole("region", { name: "Antes de cortar" }).textContent).toContain("1 abertura sale cerrada sin que lo pidieras");
+  });
+
+  it("la línea de arriba no termina en dos puntos si no lista nada debajo", async () => {
+    proyecto.actual.nestingData = conTapada({ veredicto: "revisar" });
+    planchas();
+    expect(screen.getByTestId("veredicto-planchas").textContent).toContain("Arma, pero hay cosas para mirar antes de cortar");
+    expect((await generar()).textContent).toContain("Arma. Antes de cortar, mirá esto:");
+  });
+
+  it("lo que se sacó se dice una sola vez, con su código", async () => {
+    sessionStorage.setItem("e2d-piezas-sacadas", JSON.stringify({ proyecto: "f1", nombres: [[20, "A20"]], previos: [] }));
+    proyecto.actual.savedOverrides = [{ groupId: 20, newCategory: "discard" }];
+    proyecto.actual.nestingData = trabajo({ no_se_cortan: [{ id: 0, tipo: "sacadas", cantidad: 1, grupos: [20], texto: "x" }] });
+    planchas();
+    const t = (await generar()).textContent!;
+    expect(t.match(/Sacaste 1 pieza/g)).toHaveLength(1);
+    expect(t).toContain("A20");
+    // No nombra botones de la revisión: no hace falta mandar a nadie allá.
+    expect(t).toContain("La maqueta sale sin ella.");
+    expect(t).not.toContain("En la revisión: La maqueta");
+  });
+
+  it("si el modelo no quedó guardado en el navegador, se avisa en las dos", () => {
+    proyecto.actual.sinGuardar = true;
+    const { unmount } = planchas();
+    expect(screen.getByRole("alert").textContent).toMatch(/no se pudo guardar en el navegador/);
+    unmount();
+    render(<PaymentPage />);
+    expect(screen.getByRole("alert").textContent).toMatch(/no se pudo guardar en el navegador/);
   });
 });
 

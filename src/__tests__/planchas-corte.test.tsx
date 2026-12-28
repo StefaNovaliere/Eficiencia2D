@@ -25,7 +25,6 @@ import {
   cambiosDeOperacion,
   erroresPorEncuentro,
   layoutPlanchas,
-  resultadoDeCambio,
 } from "@/core/plancha-edicion";
 import { parseVerificacion, type ErrorEnPlancha } from "@/core/verificacion";
 
@@ -326,21 +325,6 @@ describe("B12: editar planchas", () => {
     const punto = { x: o.x + pl.x + 0.2, y: o.y + r.config.heightM - pl.y + 10 / layout.scale };
     expect(TOQUE_PX).toBeGreaterThan(10);
     expect(aristaTocada(r.sheets, layout, punto)?.panelId).toBe("A1");
-  });
-
-  it("antes y después, con la misma cuenta que el instructivo", () => {
-    const antes = { resumen: { nudos: 2, unionesNoArma: 2 }, piezas: new Map() };
-    const despues = { resumen: { nudos: 1, unionesNoArma: 1 }, piezas: new Map([["A1", { grupo: 4, estado: "ok" }]]) };
-    expect(resultadoDeCambio(antes, despues, 4)).toEqual({ resueltos: 1, nuevos: 0, estadoPieza: "ok", medido: true });
-    expect(resultadoDeCambio(antes, null, 4).medido).toBe(false);
-  });
-
-  it("si la maqueta deja de estar lista sin que falle ningún encuentro, lo dice", () => {
-    const con = (veredicto: "listo" | "revisar") => ({ veredicto, resumen: { nudos: 0, unionesNoArma: 0 }, piezas: new Map() });
-    expect(resultadoDeCambio(con("listo"), con("revisar"), 4)).toMatchObject({
-      resueltos: 0, nuevos: 0, veredicto: { antes: "listo", despues: "revisar" },
-    });
-    expect(resultadoDeCambio(con("listo"), con("listo"), 4).veredicto).toBeUndefined();
   });
 
   it("los cambios de cortar / marcar se listan y se deshacen por renglón", () => {
