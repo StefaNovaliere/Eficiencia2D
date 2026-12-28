@@ -36,6 +36,7 @@ import {
   programaParaArchivo,
 } from "@/core/programa-origen";
 import {
+  avisoMedidaMaqueta,
   faltaElTamano,
   medidaSospechosa,
   medidasDelEdificio,
@@ -156,6 +157,32 @@ function EscalaYMaterial({
   );
 }
 
+/**
+ * ¿La escala y el material los eligió la persona? Al empezar los pone el programa, y el ejemplo pone
+ * los suyos: «Dejamos lo que habías elegido» sólo vale si alguien eligió. Se anota lo que se puso
+ * solo; tocar una opción, o que ya no coincida (se cambió en otra pantalla), es haber elegido.
+ */
+const CLAVE_PUESTO_SOLO = "e2d-escala-puesta-sola";
+const ELEGIDO = "elegido";
+const comoTexto = (escala: number, placaMm: PlacaMm) => `${escala}|${placaMm}`;
+function anotarPuesto(valor: string | null): void {
+  try {
+    if (valor === null) sessionStorage.removeItem(CLAVE_PUESTO_SOLO);
+    else sessionStorage.setItem(CLAVE_PUESTO_SOLO, valor);
+  } catch {
+    /* sin almacenamiento: a lo sumo sobra o falta un renglón */
+  }
+}
+function loEligioLaPersona(escala: number, placaMm: PlacaMm): boolean {
+  let puesto: string | null = null;
+  try {
+    puesto = sessionStorage.getItem(CLAVE_PUESTO_SOLO);
+  } catch {
+    /* ídem */
+  }
+  return puesto === ELEGIDO || comoTexto(escala, placaMm) !== (puesto ?? comoTexto(100, PLACA_POR_DEFECTO));
+}
+
 export default function UploadForm() {
   const router = useRouter();
   const { token } = useAuth();
@@ -216,6 +243,25 @@ export default function UploadForm() {
   const revisado = avisosDelArchivo != null || posiciones.length > 0;
   const faltaPosicion = posiciones.length > 0 && !ejeElegido;
   const { programaOrigen, registrarDeteccion, unidadDelArchivo } = useCameraNavigation();
+  /** Lo que hay que contestar (medida, posición o avisos del archivo): se trae a la vista cuando aparece. */
+  const preguntaRef = useRef<HTMLDivElement>(null);
+  const [traerPregunta, setTraerPregunta] = useState(false);
+  useEffect(() => {
+    if (!traerPregunta || espera) return;
+    setTraerPregunta(false);
+    const caja = preguntaRef.current;
+    if (!caja) return;
+    caja.scrollIntoView?.({ block: "start" });
+    caja.querySelector<HTMLElement>("[tabindex='-1']")?.focus({ preventScroll: true });
+  }, [traerPregunta, espera]);
+  /** La ayuda de exportar se abre debajo del material: en el celular hay que traerla a la vista. */
+  const ayudaRef = useRef<HTMLDivElement>(null);
+  const [traerAyuda, setTraerAyuda] = useState(0);
+  useEffect(() => {
+    if (traerAyuda > 0 && !window.matchMedia?.("(min-width: 1024px)").matches) {
+      ayudaRef.current?.querySelector("[data-testid=guia-abierta]")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    }
+  }, [traerAyuda]);
   const dropRef = useRef<HTMLDivElement>(null);
   /** Último archivo elegido: una lectura de encabezado vieja no pisa la nueva. */
   const archivoLeidoRef = useRef<File | null>(null);
@@ -231,9 +277,13 @@ export default function UploadForm() {
   const displayName =
     file?.name ?? projectFileName ?? phase1Result?.stem ?? "Proyecto sin nombre";
 
+  /** El archivo elegido y todavía sin procesar. Con un modelo cargado, `file` es el de ese modelo. */
+  const archivoNuevo = hasActiveProject ? null : file;
+
   const clearFileInput = useCallback(() => {
     if (fileInputRef.current) fileInputRef.current.value = "";
   }, []);
+  const abrirBuscador = () => fileInputRef.current?.click();
 
   /**
    * Lo que el archivo dice de sí mismo (qué programa lo exportó, en qué unidad):
@@ -265,34 +315,11 @@ export default function UploadForm() {
     setConfirmaBorrar(false);
     setQuiereReemplazar(false);
     setConservado(null);
+    anotarPuesto(null);
     detectarOrigen(null);
     setError("");
     clearFileInput();
   }, [resetProject, clearFileInput, detectarOrigen]);
-
-  const handleSelectFile = useCallback(
-    (f: File) => {
-      setError("");
-      if (!esObj(f.name)) {
-        // No se toca el proyecto ni el archivo elegido: sólo se explica.
-        setOtroFormato(f.name);
-        clearFileInput();
-        return;
-      }
-      setOtroFormato(null);
-      if (hasActiveProject) {
-        resetProject();
-        setScale(scale);
-        setPlacaMm(placaMm);
-        setConservado({ escala: scale, placaMm });
-        setQuiereReemplazar(false);
-        setConfirmaBorrar(false);
-      }
-      setFile(f);
-      detectarOrigen(f);
-    },
-    [hasActiveProject, resetProject, setFile, clearFileInput, detectarOrigen, scale, setScale, placaMm, setPlacaMm],
-  );
 
   const handleDrag = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -303,22 +330,6 @@ export default function UploadForm() {
       setDragActive(false);
     }
   }, []);
-
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDragActive(false);
-    const f = e.dataTransfer.files[0];
-    if (f) handleSelectFile(f);
-  }, [handleSelectFile]);
-
-  const handleFileChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const f = e.target.files?.[0];
-      if (f) handleSelectFile(f);
-    },
-    [handleSelectFile],
-  );
 
   const handleContinueProject = useCallback(() => {
     // Reacción inmediata al clic: la pantalla siguiente tarda en cargar (B6).
@@ -418,6 +429,8 @@ export default function UploadForm() {
 
       setScale(ejemplo.escala);
       setPlacaMm(PLACA_POR_DEFECTO);
+      anotarPuesto(comoTexto(ejemplo.escala, PLACA_POR_DEFECTO));
+      setConservado(null);
       setFile(new File([textContent], ejemplo.nombre, { type: "text/plain" }));
       setProjectFileName(ejemplo.nombre);
       setFileId(backendRes.file_id);
@@ -451,12 +464,19 @@ export default function UploadForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoadingSession]);
 
-  const handleSubmit = async (seguirIgual = false) => {
-    if (!file) return;
+  /**
+   * Sube y procesa. `recienElegido`: arranca solo al elegir el archivo, para que la pregunta por la
+   * medida (que se hace siempre) aparezca sin tocar «Continuar». Se puede porque el servidor no usa la
+   * escala ni el material para leerlo. En ese caso nunca pasa solo a la revisión.
+   */
+  const procesar = async (
+    archivo: File,
+    { seguirIgual = false, eje = null, recienElegido = false }: { seguirIgual?: boolean; eje?: "Y" | "Z" | null; recienElegido?: boolean } = {},
+  ) => {
     useUIStore.getState().cerrarRecorrido();
     // Nunca se sube al backend algo que no sea .obj.
-    if (!esObj(file.name)) {
-      setOtroFormato(file.name);
+    if (!esObj(archivo.name)) {
+      setOtroFormato(archivo.name);
       return;
     }
 
@@ -466,13 +486,13 @@ export default function UploadForm() {
 
     try {
       // La primera vez se piden los avisos antes de procesar (§7.20); si la persona sigue, se manda igual.
-      const backendRes = await uploadModelFile(file, token, undefined, !seguirIgual, ejeElegido);
+      const backendRes = await uploadModelFile(archivo, token, undefined, !seguirIgual, eje);
 
       if (!backendRes.topology || backendRes.topology.faces.length === 0) {
         throw new Error("El modelo fue procesado pero no contiene caras válidas.");
       }
 
-      setProjectFileName(backendRes.nombre ?? backendRes.original_filename ?? file.name);
+      setProjectFileName(backendRes.nombre ?? backendRes.original_filename ?? archivo.name);
       setFileId(backendRes.file_id);
       setPhase1Result(backendRes.topology);
       setPreviewObj(backendRes.preview_obj);
@@ -481,9 +501,10 @@ export default function UploadForm() {
       // Siempre se pregunta cuánto mide (27/12): queda la tarjeta del modelo cargado, con la
       // pregunta. Con un backend anterior, sólo si la medida da absurda (E2).
       const m = medidasDelEdificio(backendRes.topology.faces);
-      if (faltaElTamano(backendRes.topology) || (m && medidaSospechosa(m, unidadDetectada(backendRes.topology.warnings)))) {
+      if (recienElegido || faltaElTamano(backendRes.topology) || (m && medidaSospechosa(m, unidadDetectada(backendRes.topology.warnings)))) {
         setIsParsing(false);
         setEspera(null);
+        setTraerPregunta(true);
         return;
       }
 
@@ -496,6 +517,7 @@ export default function UploadForm() {
         setPosiciones(err.posiciones);
         setIsParsing(false);
         setEspera(null);
+        setTraerPregunta(true);
         return;
       }
       setError(
@@ -504,6 +526,45 @@ export default function UploadForm() {
       setIsParsing(false);
       setEspera(null);
     }
+  };
+  const seguirConEste = () => {
+    if (archivoNuevo) void procesar(archivoNuevo, { seguirIgual: revisado, eje: ejeElegido });
+  };
+
+  const handleSelectFile = (f: File) => {
+    setError("");
+    // Si no, elegir de nuevo el mismo archivo, ya corregido, no avisa nada.
+    clearFileInput();
+    if (!esObj(f.name)) {
+      // No se toca el proyecto ni el archivo elegido: sólo se explica.
+      setOtroFormato(f.name);
+      return;
+    }
+    setOtroFormato(null);
+    if (hasActiveProject) {
+      resetProject();
+      setScale(scale);
+      setPlacaMm(placaMm);
+      setConservado(loEligioLaPersona(scale, placaMm) ? { escala: scale, placaMm } : null);
+      setQuiereReemplazar(false);
+      setConfirmaBorrar(false);
+    }
+    setFile(f);
+    detectarOrigen(f);
+    void procesar(f, { recienElegido: true });
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    const f = e.dataTransfer.files[0];
+    if (f) handleSelectFile(f);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (f) handleSelectFile(f);
   };
 
   const handleOpenSavedProject = useCallback(
@@ -517,6 +578,8 @@ export default function UploadForm() {
         if (hasActiveProject) resetProject();
         setQuiereReemplazar(false);
         setConfirmaBorrar(false);
+        setConservado(null);
+        anotarPuesto(null);
 
         const backendRes = await openUserProject(token, project.id);
         const displayName =
@@ -564,7 +627,10 @@ export default function UploadForm() {
         }
 
         // Se guardó sin contestar cuánto mide: se pregunta acá, con el modelo ya cargado.
-        if (faltaElTamano(backendRes.topology)) return;
+        if (faltaElTamano(backendRes.topology)) {
+          setTraerPregunta(true);
+          return;
+        }
         router.push("/review");
       } catch (err: unknown) {
         setError(
@@ -606,7 +672,7 @@ export default function UploadForm() {
       ? {}
       : {
           nextLabel: avisosDelArchivo && !hasActiveProject ? "Seguir con este archivo" : "Continuar",
-          onNext: hasActiveProject ? handleContinueProject : () => void handleSubmit(revisado),
+          onNext: hasActiveProject ? handleContinueProject : seguirConEste,
           canNext: hasActiveProject ? !faltaTamano : !!file && !isParsing && !faltaPosicion,
           hint: faltaTamano
             ? "Contestá cuánto mide tu edificio para seguir"
@@ -636,7 +702,7 @@ export default function UploadForm() {
                 ? nestingData
                   ? "Preparando la pantalla de planchas."
                   : `${medidas ? `Tu edificio mide ${textoMedidasEdificio(medidas)}; a 1:${scale}, la maqueta, unos ${textoMedidasMaqueta(medidas, scale)}. ` : ""}Preparando el visor 3D; después se calcula el instructivo de armado.`
-                : "Leemos el archivo, separamos muros, losas y lo que no se corta, y preparamos el visor 3D."
+                : `${archivoNuevo ? `${archivoNuevo.name}. ` : ""}Leemos el archivo, separamos muros, losas y lo que no se corta, y preparamos el visor 3D.`
             }
             medida={
               phase1Result
@@ -659,6 +725,28 @@ export default function UploadForm() {
   }
 
   const mostrarFormulario = !hasActiveProject || quiereReemplazar;
+  const escalaYMaterial = (
+    <div>
+      {conservado?.escala === scale && conservado.placaMm === placaMm && (
+        <p className="mb-1.5 text-sm font-medium" role="status">
+          Dejamos lo que habías elegido: 1:{scale} y {nombrePlaca(placaMm)}.
+        </p>
+      )}
+      <EscalaYMaterial
+        escala={scale}
+        onEscala={(e) => {
+          anotarPuesto(ELEGIDO);
+          setScale(e);
+        }}
+        placaMm={placaMm}
+        onPlaca={(mm) => {
+          anotarPuesto(ELEGIDO);
+          setPlacaMm(mm);
+        }}
+      />
+    </div>
+  );
+  const avisoMaqueta = medidas && !faltaTamano ? avisoMedidaMaqueta(medidas, scale) : null;
 
   return (
     <>
@@ -673,6 +761,8 @@ export default function UploadForm() {
           {textoModeloPerdido(modeloPerdido.nombre, Boolean(token))}
         </div>
       )}
+      {/* Siempre está: lo abren la zona de soltar y los botones de elegir otro archivo. */}
+      <input id="file-input" ref={fileInputRef} type="file" accept={accept} hidden onChange={handleFileChange} />
       {hasActiveProject && (
         <div ref={tarjetaRef} className="w-full scroll-mt-24 rounded-lg border border-base-300 mb-6" data-testid="proyecto-cargado">
           <div className="flex flex-col p-5 md:p-6 gap-4">
@@ -697,6 +787,15 @@ export default function UploadForm() {
                       El edificio mide {textoMedidasEdificio(medidas)} (lo leímos {textoUnidad(phase1Result)}
                       {unidadDelArchivo && <span data-testid="unidad-del-archivo">; según tu archivo, {unidadDelArchivo}</span>}).
                     </p>
+                    {avisoMaqueta && (
+                      <p
+                        role="status"
+                        data-testid="maqueta-disparatada"
+                        className="mt-2 rounded-lg border-2 border-warning px-3 py-2 text-sm font-medium leading-snug"
+                      >
+                        {avisoMaqueta}
+                      </p>
+                    )}
                   </div>
                 )}
                 {puedeCambiarTamano && !preguntarTamano && (
@@ -714,15 +813,17 @@ export default function UploadForm() {
               </div>
             </div>
             {preguntarTamano && (
-              <TamanoDelEdificio
-                unidad={unidadDelModelo!}
-                medidas={medidas}
-                ocupado={isParsing}
-                onElegir={(u) => void handleElegirUnidad(u)}
-                onCancelar={cambiandoTamano && !faltaTamano ? () => setCambiandoTamano(false) : undefined}
-              />
+              <div ref={preguntaRef} className="scroll-mt-24">
+                <TamanoDelEdificio
+                  unidad={unidadDelModelo!}
+                  medidas={medidas}
+                  ocupado={isParsing}
+                  onElegir={(u) => void handleElegirUnidad(u)}
+                  onCancelar={cambiandoTamano && !faltaTamano ? () => setCambiandoTamano(false) : undefined}
+                />
+              </div>
             )}
-            {!nestingData && <EscalaYMaterial escala={scale} onEscala={setScale} placaMm={placaMm} onPlaca={setPlacaMm} />}
+            {!nestingData && escalaYMaterial}
             {!faltaTamano && (
               <p className="text-sm text-base-content/85" role="status">
                 {nestingData
@@ -747,7 +848,12 @@ export default function UploadForm() {
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
                 {!quiereReemplazar && (
-                  <button type="button" className="btn btn-outline min-h-11" onClick={() => setQuiereReemplazar(true)}>
+                  <button type="button" className="btn btn-outline min-h-11"
+                    onClick={() => {
+                      setQuiereReemplazar(true);
+                      abrirBuscador();
+                    }}
+                  >
                     <RotateCcw size={14} aria-hidden />
                     Subir otro archivo (reemplaza este)
                   </button>
@@ -768,7 +874,8 @@ export default function UploadForm() {
 
       {mostrarFormulario && (
       <div ref={formularioRef} className="relative w-full scroll-mt-24">
-        <div>
+        {/* En columna para que los pasos de la ayuda de exportar, abiertos, vayan al final y no corran la escala ni el material. */}
+        <div className="flex flex-col">
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
             <h2 className="text-xl font-bold leading-snug">Tu modelo</h2>
             <p className="text-sm font-semibold">{cobra ? "No necesitás cuenta para revisar tu modelo" : "No necesitás cuenta"}</p>
@@ -785,7 +892,7 @@ export default function UploadForm() {
             className={`relative w-full border-2 border-dashed rounded-lg p-2 text-center transition-colors cursor-pointer ${
               dragActive
                 ? "border-primary bg-primary/5"
-                : file
+                : archivoNuevo
                 ? "border-solid border-base-300 bg-base-200/20"
                 : "border-base-content/60 hover:border-base-content hover:bg-base-200/50"
             }`}
@@ -793,49 +900,49 @@ export default function UploadForm() {
             onDragLeave={handleDrag}
             onDragOver={handleDrag}
             onDrop={handleDrop}
-            onClick={() => document.getElementById("file-input")?.click()}
+            onClick={abrirBuscador}
           >
-            <input
-              id="file-input"
-              ref={fileInputRef}
-              type="file"
-              accept={accept}
-              hidden
-              onChange={handleFileChange}
-            />
-            {file ? (
+            {archivoNuevo ? (
               <div className="flex min-h-10 items-center gap-3 text-left">
                 <FileBox size={30} className="shrink-0 text-accent" aria-hidden />
                 <div>
-                  <p className="font-bold text-base-content break-words">{nombreCortable(file.name)}</p>
-                  <p className="text-sm text-base-content/60">{formatearPeso(file.size)}</p>
+                  <p className="font-bold text-base-content break-words">{nombreCortable(archivoNuevo.name)}</p>
+                  <p className="text-sm text-base-content/60">{formatearPeso(archivoNuevo.size)}</p>
                 </div>
               </div>
             ) : (
               <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
                 <p className="hidden font-bold md:block">Arrastrá tu archivo .obj acá o</p>
-                <span className="btn btn-neutral">
+                {/* El toque sube hasta la zona, que abre el buscador. */}
+                <button type="button" className="btn btn-neutral">
                   <Upload size={16} aria-hidden /> Buscar archivo .obj
-                </span>
+                </button>
               </div>
             )}
           </div>
 
-          {file && !otroFormato && <LineaProgramaOrigen className="mt-1.5" />}
+          {archivoNuevo && !otroFormato && <LineaProgramaOrigen className="mt-1.5" />}
 
-          <div className="mt-1.5 text-[13px] leading-snug">
-            <p className="text-base-content/85">SketchUp Free (el del navegador) no exporta .obj: hace falta SketchUp Go o Pro.</p>
+          {/* Los pasos: en la computadora, en un panel sobre la media pantalla del dibujo; si no, debajo del material. */}
+          <div
+            ref={ayudaRef}
+            className="contents text-[13px] leading-snug [&_[data-testid=enlace-guia]]:contents [&_[data-testid=enlace-guia]>button]:self-start [&_[data-testid=guia-abierta]]:order-last [&_[data-testid=guia-abierta]]:scroll-mt-24 lg:[&_[data-testid=guia-abierta]]:fixed lg:[&_[data-testid=guia-abierta]]:bottom-[calc(var(--flow-bar-h,4.5rem)+1.5rem)] lg:[&_[data-testid=guia-abierta]]:left-10 lg:[&_[data-testid=guia-abierta]]:z-30 lg:[&_[data-testid=guia-abierta]]:max-h-[60dvh] lg:[&_[data-testid=guia-abierta]]:w-[calc(55%-5rem)] lg:[&_[data-testid=guia-abierta]]:max-w-2xl lg:[&_[data-testid=guia-abierta]]:overflow-y-auto lg:[&_[data-testid=guia-abierta]]:bg-base-100"
+            onClick={(e) => {
+              if ((e.target as Element).closest("button[aria-expanded=false]")) setTraerAyuda((n) => n + 1);
+            }}
+          >
+            <p className="mt-1.5 text-base-content/85">SketchUp Free (el del navegador) no exporta .obj: hace falta SketchUp Go o Pro.</p>
             <EnlaceGuiaExportar />
           </div>
 
-          {file && avisosDelArchivo && (
-            <div className="mt-3">
-              <AvisosDeSubida avisos={avisosDelArchivo} />
-            </div>
-          )}
-
-          {file && posiciones.length > 0 && (
-            <div className="mt-3">
+          {archivoNuevo && revisado && (
+            <div ref={preguntaRef} className="mt-3 scroll-mt-24 space-y-3">
+              <AvisosDeSubida
+                avisos={avisosDelArchivo}
+                onElegirOtro={abrirBuscador}
+                // Si además falta elegir la posición, se sigue con el botón de abajo, después de elegirla.
+                onSeguir={posiciones.length === 0 ? seguirConEste : undefined}
+              />
               <ElegirPosicion posiciones={posiciones} elegida={ejeElegido} onElegir={setEjeElegido} />
             </div>
           )}
@@ -857,14 +964,7 @@ export default function UploadForm() {
 
           {/* Con un modelo cargado, la escala y el material ya están en su tarjeta, arriba. */}
           {!hasActiveProject && (
-            <div className="mt-2">
-              {conservado?.escala === scale && conservado.placaMm === placaMm && (
-                <p className="mb-1.5 text-sm font-medium" role="status">
-                  Dejamos lo que habías elegido: 1:{scale} y {nombrePlaca(placaMm)}.
-                </p>
-              )}
-              <EscalaYMaterial escala={scale} onEscala={setScale} placaMm={placaMm} onPlaca={setPlacaMm} />
-            </div>
+            <div className="mt-2">{escalaYMaterial}</div>
           )}
 
           {!hasActiveProject && <DemoButton onElegir={(e) => void handleLoadDemo(e)} />}

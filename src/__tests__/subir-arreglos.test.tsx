@@ -85,6 +85,7 @@ const antes = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) &
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   pathname = "/home";
   resets = 0;
   for (const f of [push, uploadModelFile, elegirUnidad, confirmarUnidad]) f.mockReset();
@@ -251,11 +252,12 @@ describe("A3: «Empezar de cero»", () => {
 });
 
 describe("A4: subir otro archivo encima", () => {
-  it("conserva la escala y el material, y lo dice", () => {
+  it("conserva la escala y el material, y lo dice", async () => {
+    uploadModelFile.mockResolvedValue({ file_id: "f2", preview_obj: "", topology: modelo() });
     render(<Pantalla cargado={modelo(ELEGIDA)} escala={50} placa={1} />);
     fireEvent.click(screen.getByRole("button", { name: /Subir otro archivo/ }));
-    elegirArchivo("otra.obj");
-    expect([ctx.scale, ctx.placaMm, ctx.phase1Result]).toEqual([50, 1, null]);
+    await act(async () => { elegirArchivo("otra.obj"); });
+    expect([ctx.scale, ctx.placaMm, ctx.fileId]).toEqual([50, 1, "f2"]);
     const linea = screen.getByText("Dejamos lo que habías elegido: 1:50 y Cartón gris 1 mm.");
     expect(linea).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "1:100" }));
@@ -266,8 +268,7 @@ describe("A4: subir otro archivo encima", () => {
     uploadModelFile.mockResolvedValue({ file_id: "f2", preview_obj: "", topology: modelo() });
     render(<Pantalla cargado={modelo(ELEGIDA)} escala={50} placa={2} />);
     fireEvent.click(screen.getByRole("button", { name: /Subir otro archivo/ }));
-    elegirArchivo("otra.obj");
-    await act(async () => { fireEvent.click(continuar()); });
+    await act(async () => { elegirArchivo("otra.obj"); });
     expect(screen.getByTestId("tamano-del-edificio")).toBeInTheDocument();
     expect(screen.queryByText("El archivo nuevo reemplaza al modelo cargado.")).not.toBeInTheDocument();
     expect([ctx.scale, ctx.placaMm]).toEqual([50, 2]);
@@ -284,9 +285,7 @@ describe("D4: «Continuar» apagado dice qué falta", () => {
     uploadModelFile.mockRejectedValueOnce(new RevisarArchivoError([], [
       { eje: "Y", propuesta: true, imagen: "data:," }, { eje: "Z", propuesta: false, imagen: "data:," },
     ]));
-    elegirArchivo("casa.obj");
-    expect(pista()).toBeNull();
-    await act(async () => { fireEvent.click(continuar()); });
+    await act(async () => { elegirArchivo("casa.obj"); });
     expect(continuar()).toBeDisabled();
     expect(pista()).toHaveTextContent("Elegí cómo va parado tu edificio para seguir");
     cleanup();
