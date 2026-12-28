@@ -1056,7 +1056,7 @@ export default function VerificacionPanel({
   const difiereDelModelo = conFila("piso", "pared", "parte", "pedazo", "inventado");
   const sinComparar = sinMedirPartes.has("faltantes") || sinMedirPartes.has("inventado");
   const escalaYMaterial = (
-    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+    <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
       {/* B8: la escala de la maqueta, visible y cambiable desde la revisión. */}
       <label className="flex items-center gap-1 text-xs text-base-content/75">
         Escala
@@ -1101,6 +1101,26 @@ export default function VerificacionPanel({
           </select>
         </label>
       )}
+    </div>
+  );
+
+  /** Va al pie de «Primero, esto»; sin renglones, debajo del veredicto. */
+  const descargarCorrecciones = !soloNoArma && hayCorrecciones(verificacion) && (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <button
+        type="button"
+        className="btn btn-outline btn-sm min-h-10 gap-1.5 text-xs font-medium"
+        title="Un archivo de texto con lo que hay que corregir en el programa de 3D: objeto, problema, medida y lugar"
+        onClick={() =>
+          descargarTexto(
+            `correcciones_${(archivo || "modelo").replace(/\.[^.]+$/, "")}.txt`,
+            listaDeCorrecciones(verificacion, archivo),
+          )
+        }
+      >
+        <Download className="w-3.5 h-3.5" />
+        Descargar lista de correcciones
+      </button>
     </div>
   );
 
@@ -1175,24 +1195,7 @@ export default function VerificacionPanel({
             </ul>
           )}
           {avisoEscala && <p className="mt-0.5 text-xs text-info">{avisoEscala}</p>}
-        {!soloNoArma && hayCorrecciones(verificacion) && (
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <button
-              type="button"
-              className="btn btn-outline btn-sm min-h-10 gap-1.5 text-xs font-medium"
-              title="Un archivo de texto con lo que hay que corregir en el programa de 3D: objeto, problema, medida y lugar"
-              onClick={() =>
-                descargarTexto(
-                  `correcciones_${(archivo || "modelo").replace(/\.[^.]+$/, "")}.txt`,
-                  listaDeCorrecciones(verificacion, archivo),
-                )
-              }
-            >
-              <Download className="w-3.5 h-3.5" />
-              Descargar lista de correcciones
-            </button>
-          </div>
-        )}
+          {filas.length === 0 && descargarCorrecciones}
         </div>
       </div>
 
@@ -1207,6 +1210,7 @@ export default function VerificacionPanel({
         enCurso={enCurso}
         ocupado={ocupado}
         soloHuecos={soloRendijas(verificacion)}
+        pie={descargarCorrecciones}
       />
 
       {arregloIA}

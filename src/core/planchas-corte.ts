@@ -264,7 +264,7 @@ export function cambiosAMano(sacadas: PiezaSacada[], cambios: CambioDeOperacion[
   const antes = sacadas.filter((p) => !p.enPlanchas).map((p) => p.nombre);
   if (antes.length > 0) {
     const nombres = antes.length > 6 ? [...antes.slice(0, 5), `${antes.length - 5} más`] : antes;
-    out.push(`Sacaste ${n1(antes.length, "1 pieza", "piezas")}: ${listaDeNombres(nombres)}. ${noSeCorta(antes.length)}`);
+    out.push(`Sacaste ${n1(antes.length, "1 parte del modelo", "partes del modelo")}: ${listaDeNombres(nombres)}. ${noSeCorta(antes.length)}`);
   }
   const en = (cs: CambioDeOperacion[]) => listaDeNombres([...new Set(cs.map((c) => c.pieza))]);
   const pegadas = cambios.filter((c) => c.elemento.tipo === "contorno" && c.operacion !== "cortar");
@@ -356,13 +356,18 @@ export function pendientesDelTrabajo(
 ): Pendientes {
   if (!n) return pendientesParaGenerar(undefined, [], 0, cambiosAMano(sacadas, []));
   const sheets = resultadosDePlanchas(n).flatMap((r) => r.sheets);
-  const nombres = new Map(sacadas.map((p) => [p.grupo, p.nombre]));
+  const porGrupo = new Map(sacadas.map((p) => [p.grupo, p]));
+  const nombre = (g: number, codigo: boolean) => {
+    const p = porGrupo.get(g);
+    return p && Boolean(p.enPlanchas) === codigo ? p.nombre : null;
+  };
   // B5: las ventanas que salen tapadas no vienen en el reporte, sino al lado.
   const alLado: DatosDeAlLado = {
     aberturasCerradas: n.aberturasCerradas,
     textoAberturas: n.aberturasCerradas === undefined ? n.warnings?.find(esAvisoAberturasCerradas) : null,
     piezaDeGrupo: (g) => n.nestingPlacements?.get(n.absorbedGroups?.get(g) ?? g)?.panelId,
-    nombreDeSacada: (g) => nombres.get(g),
+    codigoDeSacada: (g) => nombre(g, true),
+    nombreEnElModelo: (g) => nombre(g, false),
   };
   // Lo sacado que ya es un renglón de «Primero, esto» (con su nombre) no se dice otra vez.
   const yaDichas = new Set(n.verificacion?.noSeCortan.filter((x) => x.tipo === "sacadas").flatMap((x) => x.grupos) ?? []);

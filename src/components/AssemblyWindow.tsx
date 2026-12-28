@@ -1401,7 +1401,7 @@ export default function AssemblyWindow({
       const nombre = etiquetaDeGrupo(g);
       return panelMap.has(nombre) ? nombre : null;
     },
-    nombreDeSacada: (g) => nombresDelCartel.get(g) || nombresVistos.current.get(g) || null,
+    codigoDeSacada: (g) => nombresDelCartel.get(g) || nombresVistos.current.get(g) || null,
   };
   /** Las que el reporte ya cuenta como sacadas están en «Primero, esto»; las otras (todavía recalculando), en el cartel. */
   const yaEnElReporte = new Set(verificacion?.noSeCortan.filter((x) => x.tipo === "sacadas").flatMap((x) => x.grupos) ?? []);
@@ -1647,7 +1647,7 @@ export default function AssemblyWindow({
         </div>
         {/* F: "Proyecto", sin nombre, parecía un botón y no decía nada. */}
         {projectName !== SIN_NOMBRE && (
-          <span className="hidden max-w-[14rem] cursor-default select-text truncate text-xs text-base-content/60 md:block" title={projectName}>
+          <span className="hidden min-w-0 max-w-[14rem] shrink-[100] cursor-default select-text truncate text-xs text-base-content/60 md:block" title={projectName}>
             Archivo: {projectName}
           </span>
         )}

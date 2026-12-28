@@ -1037,6 +1037,12 @@ export function parseAcetato(raw: unknown): number[] | undefined {
   return raw.map((x) => Number(x)).filter((n) => Number.isInteger(n));
 }
 
+/** El servidor cuenta partes del modelo y las llama «piezas»: 61 lamas daban «Sacaste 198 piezas». */
+const textoSacadas = (n: number) =>
+  n === 1
+    ? "Sacaste 1 parte del modelo: no se corta. La podés recuperar cuando quieras."
+    : `Sacaste ${n} partes del modelo: no se cortan. Las podés recuperar cuando quieras.`;
+
 /**
  * Parsea `verificacion` tal como llega (snake_case). Devuelve `undefined` si
  * la clave no vino, `null` si vino en null o no se pudo leer — en ningún caso
@@ -1225,7 +1231,7 @@ export function parseVerificacion(raw: unknown): Verificacion | null | undefined
     desdeM: num(x.desde_m),
     hastaM: num(x.hasta_m),
     punto: vec(x.punto),
-    texto: str(x.texto),
+    texto: str(x.tipo) === "sacadas" ? textoSacadas(Math.max(num(x.cantidad), numeros(x.grupos).length, 1)) : str(x.texto),
     cantidad: num(x.cantidad),
     puntos: (Array.isArray(x.puntos) ? x.puntos : []).map(vec).filter((p): p is Vec3 => p !== null),
     seccionM: Array.isArray(x.seccion_m)

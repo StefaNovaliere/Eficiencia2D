@@ -88,7 +88,7 @@ describe("«Primero, esto» completo (B4, B5)", () => {
     const titulo = (t: string) => filas.find((f) => f.tipo === t)!.titulo;
     expect(titulo("parte")).toBe("Faltan 9 partes del modelo, unos 12 m²");
     expect(titulo("no_se_corta")).toBe("No se cortan 6 escaleras y 8 columnas");
-    expect(titulo("sacadas")).toBe("Sacaste 2 piezas: no se cortan");
+    expect(titulo("sacadas")).toBe("Sacaste 2 partes del modelo: no se cortan");
     expect(titulo("inventado")).toBe("1 pieza tiene material que tu modelo no tiene");
     expect(titulo("huecos")).toBe("Quedan 2 huecos, el más grande de 0,59 mm en la maqueta");
     expect(filas.find((f) => f.tipo === "huecos")!.accion?.etiqueta).toBe("Cerrar 2 huecos de una vez");
@@ -134,10 +134,31 @@ describe("«Primero, esto» completo (B4, B5)", () => {
     expect(loImportante(leer(vacio), { aberturasCerradas: pedidas })).toEqual([]);
   });
 
+  it("«Sacaste N»: son piezas sólo si todas tenían código; si no, partes del modelo", () => {
+    // 61 lamas de tres partes cada una y 15 partes sueltas: decía «Sacaste 198 piezas».
+    const grupos = Array.from({ length: 198 }, (_, i) => i);
+    const v = leer({ ...vacio, no_se_cortan: [{ id: 0, tipo: "sacadas", cantidad: 198, grupos, texto: "Sacaste 198 piezas: no se cortan.", punto: P0 }] });
+    const codigo = (g: number) => (g < 61 ? `A${g + 1}` : null);
+    const f = loImportante(v, { codigoDeSacada: codigo })[0];
+    expect(f.titulo).toBe("Sacaste 198 partes del modelo: no se cortan");
+    expect(f.detalle).toHaveLength(1);
+    expect(f.detalle![0]).toMatch(/^Entre ellas, 61 piezas: A1, A2, .* y A61$/);
+    expect(f.recuperar).toHaveLength(198);
+    // Ni al tocar «Ver», ni en la lista de abajo, ni en la hoja impresa.
+    expect(v.noSeCortan[0].texto).toMatch(/^Sacaste 198 partes del modelo/);
+    expect(loImportante(v)[0]).toMatchObject({ titulo: "Sacaste 198 partes del modelo: no se cortan", detalle: undefined });
+    const dos = leer({ ...vacio, no_se_cortan: [{ id: 0, tipo: "sacadas", cantidad: 2, grupos: [5, 6], punto: P0 }] });
+    expect(loImportante(dos, { codigoDeSacada: codigo })[0]).toMatchObject({ titulo: "Sacaste 2 piezas: no se cortan", detalle: ["A6 y A7"] });
+    // El nombre que tiene en el modelo no es un código: no la vuelve una pieza.
+    expect(loImportante(dos, { nombreEnElModelo: (g) => `Lama #${g}` })[0]).toMatchObject({
+      titulo: "Sacaste 2 partes del modelo: no se cortan", detalle: ["En tu modelo: Lama #5 y Lama #6"],
+    });
+  });
+
   it("la hoja impresa también dice lo que no se corta y lo que se sacó", () => {
     const textos = paraRevisarEnTexto(leer()).map((r) => r.texto);
     expect(textos).toContain("8 columnas: van con una varilla.");
-    expect(textos).toContain("Sacaste 2 piezas: no se cortan.");
+    expect(textos.join()).toContain("Sacaste 2 partes del modelo: no se cortan.");
     expect(textos.join()).not.toMatch(/ACETATO/);
   });
 });
@@ -287,7 +308,18 @@ describe("la pantalla entera", () => {
     ]);
     // La pregunta se anuncia junto al veredicto, por si los renglones la dejan lejos.
     expect(document.querySelector('[data-tour="armado-veredicto"]')!.textContent).toMatch(/¿Las cortamos\? \(2 piezas\)/);
-    expect(screen.getByRole("button", { name: /Descargar lista de correcciones/ }).className).not.toMatch(/text-\[10px\]|btn-ghost/);
+    const lista = screen.getByRole("button", { name: /Descargar lista de correcciones/ });
+    expect(lista.className).not.toMatch(/text-\[10px\]|btn-ghost/);
+    // Al pie del recuadro: arriba empujaba «Primero, esto» fuera de la pantalla.
+    const recuadro = screen.getByTestId("lo-importante");
+    expect(recuadro.contains(lista)).toBe(true);
+    siguen([recuadro.querySelector("ol")!, lista]);
+  });
+
+  it("sin «Primero, esto», la lista de correcciones queda debajo del veredicto", () => {
+    render(<VerificacionPanel verificacion={leer({ ...vacio, avisos_del_modelo: [aviso(1)] })} />);
+    expect(screen.queryByTestId("lo-importante")).toBeNull();
+    expect(document.querySelector('[data-tour="armado-veredicto"]')!.textContent).toContain("Descargar lista de correcciones");
   });
 
   it("la lista de piezas viene plegada con su cantidad; «Color» queda a la vista; elegir en el 3D la abre", async () => {

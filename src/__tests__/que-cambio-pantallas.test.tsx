@@ -138,6 +138,15 @@ describe("«Tu edificio» (D1 y D2)", () => {
     expect(e.closest("details")).toBeNull();
   });
 
+  it("corregirlo son dos enlaces en un renglón, no botones apilados, con 40 px de alto para tocar", () => {
+    abrir();
+    for (const n of ["¿No mide eso? Cambiar la medida", "¿Quedó acostado o de punta? Girarlo"]) {
+      const b = linea().getByRole("button", { name: n });
+      expect(b).toHaveClass("link", "min-h-10", "max-sm:min-h-11");
+      expect(b.className).not.toMatch(/\bbtn\b/);
+    }
+  });
+
   it("«Cambiar la medida» sale a Subir con la pregunta pedida; con un servidor que no la hace, no se ofrece", () => {
     const { p, unmount } = abrir();
     fireEvent.click(linea().getByRole("button", { name: "¿No mide eso? Cambiar la medida" }));

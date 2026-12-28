@@ -66,8 +66,10 @@ export interface DatosDeAlLado {
   textoAberturas?: string | null;
   /** La pieza de un grupo fusionado con otro (los demás salen de la verificación). */
   piezaDeGrupo?: (grupo: number) => string | null | undefined;
-  /** Cómo se llamaba cada pieza sacada: el reporte trae sólo su número interno. */
-  nombreDeSacada?: (grupo: number) => string | null | undefined;
+  /** El código ("A5") que tenía lo sacado, si era una pieza. El reporte cuenta partes del modelo: una lama pueden ser tres. */
+  codigoDeSacada?: (grupo: number) => string | null | undefined;
+  /** Cómo se llama en el modelo, para lo que no tiene código. */
+  nombreEnElModelo?: (grupo: number) => string | null | undefined;
 }
 
 export const FRAGILES = ["pieza_partida", "pieza_en_pedazos", "tira_fragil", "pieza_fina"];
@@ -127,6 +129,11 @@ function tituloNoSeCorta(xs: NoSeCortaVerificacion[]): string {
   const partes = [...por].map(([k, n]) => `${n} ${(QUE_NO_SE_CORTA[k] ?? ["cosa más", "cosas más"])[n === 1 ? 0 : 1]}`);
   return `${total === 1 ? "No se corta" : "No se cortan"} ${enLista(partes)}`;
 }
+
+const tituloSacadas = (n: number, sonPiezas: boolean) =>
+  n === 1
+    ? `Sacaste 1 ${sonPiezas ? "pieza" : "parte del modelo"}: no se corta`
+    : `Sacaste ${n} ${sonPiezas ? "piezas" : "partes del modelo"}: no se cortan`;
 
 /** La acción que arregla todo junto, con lo que hay que leer antes de tocarla. */
 const loQueDice = (x: { texto: string; accion: AccionProblema }) =>
@@ -247,15 +254,21 @@ export function loImportante(v: Verificacion, alLado: DatosDeAlLado = {}): FilaI
   if (sacadas.length > 0) {
     const grupos = sacadas.flatMap((x) => x.grupos);
     const n = Math.max(sacadas.reduce((t, x) => t + x.cantidad, 0), grupos.length, 1);
-    const nombres = grupos.map((g) => alLado.nombreDeSacada?.(g)).filter((x): x is string => !!x);
-    const faltaNombrar = n - nombres.length;
+    const codigos = grupos.map((g) => alLado.codigoDeSacada?.(g)).filter((x): x is string => !!x);
+    const delModelo = grupos.filter((g) => !alLado.codigoDeSacada?.(g)).map((g) => alLado.nombreEnElModelo?.(g)).filter((x): x is string => !!x);
+    // Sólo son «piezas» si todas tenían su código; si no, lo único cierto es cuántas partes del modelo son.
+    const sonPiezas = codigos.length === n;
+    const cuales = codigos.length === 1 ? `la pieza ${codigos[0]}` : `${codigos.length} piezas: ${enLista(codigos)}`;
+    const detalle = sonPiezas
+      ? [enLista(codigos)]
+      : [codigos.length > 0 ? `Entre ellas, ${cuales}` : "", delModelo.length > 0 ? `En tu modelo: ${enLista(delModelo)}` : ""].filter(Boolean);
     filas.push({
       tipo: "sacadas",
-      titulo: n === 1 ? "Sacaste 1 pieza: no se corta" : `Sacaste ${n} piezas: no se cortan`,
+      titulo: tituloSacadas(n, sonPiezas),
       queHacer: n === 1 ? "La maqueta sale sin ella. La podés recuperar cuando quieras." : "La maqueta sale sin ellas. Las podés recuperar cuando quieras.",
       lugares: sacadas.map((x) => claveNoSeCorta(x.id)),
       accion: null,
-      detalle: nombres.length > 0 ? [enLista(faltaNombrar > 0 ? [...nombres, `${faltaNombrar} más`] : nombres)] : undefined,
+      detalle: detalle.length > 0 ? detalle : undefined,
       recuperar: grupos,
     });
   }

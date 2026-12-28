@@ -3,7 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { textoMedidasEdificio, type MedidasEdificio } from "@/core/medidas-modelo";
 
-const BOTON = "btn btn-outline btn-sm h-auto min-h-10 max-sm:min-h-11 whitespace-normal py-1 text-left text-xs font-medium leading-tight";
+/** Se ve como un enlace, en un renglón; se toca en 40 px de alto (44 en celular). */
+const ENLACE = "link inline-flex min-h-10 items-center text-left text-xs leading-tight disabled:cursor-not-allowed disabled:opacity-50 max-sm:min-h-11";
 
 /**
  * D1 y D2: lo que el programa entendió del edificio, siempre a la vista debajo del
@@ -30,7 +31,7 @@ export default function TuEdificio({
 }) {
   const [pregunta, setPregunta] = useState(false);
   return (
-    <section aria-label="Tu edificio" data-testid="tu-edificio" className="assembly-no-print mt-1.5 rounded-lg border border-base-content/20 bg-base-100 px-2.5 py-2 text-[13px] leading-snug text-base-content">
+    <section aria-label="Tu edificio" data-testid="tu-edificio" className="assembly-no-print mt-1.5 rounded-lg border border-base-content/20 bg-base-100 px-2 py-1 text-[13px] leading-snug text-base-content">
       <p>
         <b className="font-semibold">Tu edificio</b>
         {medidas ? <> mide {textoMedidasEdificio(medidas)}.</> : ": no pudimos calcular cuánto mide."}
@@ -61,14 +62,15 @@ export default function TuEdificio({
           </div>
         </div>
       ) : (
-        <div className="mt-1.5 flex flex-wrap gap-2">
+        // Sube 4 px: el área de toque de los enlaces se mete debajo del renglón de la medida.
+        <div className="-mt-1 flex flex-wrap gap-x-2.5">
           {onCambiarMedida && (
-            <button type="button" className={BOTON} disabled={ocupado} onClick={onCambiarMedida}>
+            <button type="button" className={ENLACE} disabled={ocupado} onClick={onCambiarMedida}>
               ¿No mide eso? Cambiar la medida
             </button>
           )}
           {onGirar && (
-            <button type="button" className={BOTON} disabled={ocupado} onClick={() => setPregunta(true)}>
+            <button type="button" className={ENLACE} disabled={ocupado} onClick={() => setPregunta(true)}>
               ¿Quedó acostado o de punta? Girarlo
             </button>
           )}

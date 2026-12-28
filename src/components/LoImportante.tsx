@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { AlertTriangle, Info, XCircle } from "lucide-react";
 import type { FilaImportante } from "@/core/lo-importante";
 import { comaDecimal } from "@/core/revision-resumen";
@@ -45,6 +45,7 @@ export default function LoImportante({
   enCurso,
   ocupado = false,
   soloHuecos = false,
+  pie,
 }: {
   filas: FilaImportante[];
   titulo?: string;
@@ -57,6 +58,8 @@ export default function LoImportante({
   ocupado?: boolean;
   /** Cerrar los huecos es lo único que falta: su botón es el principal. */
   soloHuecos?: boolean;
+  /** Lo que se puede hacer con todo el recuadro, después del último renglón. */
+  pie?: ReactNode;
 }) {
   if (filas.length === 0) return null;
   return (
@@ -125,6 +128,7 @@ export default function LoImportante({
           );
         })}
       </ol>
+      {pie}
     </section>
   );
 }
