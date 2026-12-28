@@ -3,13 +3,12 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { Cloud, Laptop, Smartphone, Check } from "lucide-react";
 import HeroIntro from "./HeroIntro";
 import { CASA_EXPLODE_SVG, CASA_VIEWBOX } from "./casaExplodeSvg";
 import { scheduleLandingScrollRefresh } from "./landingScroll";
 
 /**
- * Sección sticky con tres fases encadenadas al scroll:
+ * Sección sticky con las fases encadenadas al scroll:
  *
  *  1. EXPLODE (p 0 → 0.40): crossfade de la capa armada (#assembled) a las piezas
  *     separables; cada pieza se separa por su vector (data-dx/dy) con painter's dinámico.
@@ -101,62 +100,46 @@ const WALL_PANELS = [
 const BEATS = [
   {
     start: 0,
-    step: "01 · modelo",
-    title: "Tu casa, en 3D",
-    body: "Subís el .obj y trabajás sobre el modelo real: lo medís, lo revisás y marcás cómo se va a cortar.",
+    step: "01 · tu modelo",
+    title: "Tu edificio, en 3D",
+    body: "Subís el .obj, decís cuánto mide y elegís la escala y el material de la maqueta.",
   },
   {
-    start: 0.14,
-    step: "02 · piezas",
-    title: "Cada parte, identificada",
-    body: "El modelo se descompone pieza por pieza. Hasta las paredes de cada piso se reparten una por una.",
+    start: 0.2,
+    step: "02 · revisar",
+    title: "Te decimos si arma",
+    body: "Separamos paredes, pisos y techos en piezas y revisamos que encajen. Si algo no entra, te mostramos dónde, antes de que cortes.",
   },
   {
-    start: 0.34,
-    step: "03 · anidado",
-    title: "Vuelan a la plancha",
-    body: "Cada pieza se acomoda sola en la lámina de corte, agrupado por tipo y aprovechando el material.",
+    start: 0.49,
+    step: "03 · planchas",
+    title: "Las piezas, en sus planchas",
+    body: "Cada pieza va acostada, a la escala de tu maqueta. Las podés mover antes de bajar los archivos.",
   },
   {
-    start: 0.5,
-    step: "04 · entrega",
-    title: "De cada plancha, tus archivos",
-    body: "Cada plancha se reduce a su plano de corte: un DXF y un PDF. Con tu .obj, son 5 archivos.",
-  },
-  {
-    start: 0.62,
-    step: "05 · en la nube",
-    title: "Un clic y queda guardado",
-    body: "Los 5 archivos suben y quedan en la nube, junto al modelo. No hace falta reenviar nada.",
-  },
-  {
-    start: 0.8,
-    step: "06 · sincronizado",
-    title: "Desde cualquier dispositivo",
-    body: "Abrís en la notebook o el celular y seguís donde lo dejaste. Siempre actualizado.",
+    start: 0.71,
+    step: "04 · archivos",
+    title: "Los archivos para el láser",
+    body: "Bajás un .zip con tus planchas en DXF y PDF: para tu láser o para llevar a donde te cortan.",
   },
 ];
 
-// 5 archivos de salida: cada plancha se reduce a su DXF + PDF, más el .obj de la casa.
-// rx/ry = posición de reposo (fila) en coords del contenedor del visual; device = a qué
-// dispositivo baja en "retomar" ("" = queda guardado en la nube).
+// Qué hay adentro del .zip. No es la lista completa: por eso no se dice cuántos son.
+// rx/ry = posición en coords del contenedor.
 const FILES = [
-  { label: "P1.dxf", rx: 0.2, ry: 0.66, device: "" },
-  { label: "P1.pdf", rx: 0.35, ry: 0.66, device: "" },
-  { label: "casa.obj", rx: 0.5, ry: 0.72, device: "laptop" },
-  { label: "P2.dxf", rx: 0.65, ry: 0.66, device: "" },
-  { label: "P2.pdf", rx: 0.8, ry: 0.66, device: "phone" },
+  { label: "corte.dxf", rx: 0.2, ry: 0.66 },
+  { label: "corte.pdf", rx: 0.5, ry: 0.72 },
+  { label: "planos.pdf", rx: 0.8, ry: 0.66 },
 ];
 
-const INTRO_PORTION = 0.11; // primer tramo del scroll: hero integrado, animación en pausa
+const PIN_LARGO = 560; // % del alto de la ventana que dura el recorrido
+const INTRO_PORTION = 0.15; // primer tramo del scroll: hero integrado, animación en pausa
 
-const FADE = 0.1; // tramo del crossfade armado -> piezas
+const FADE = 0.14; // tramo del crossfade armado -> piezas
 // Fases de la secuencia unificada (en animP, tras el intro):
-const EXPLODE_END = 0.26; // fin de la separación
-const NEST_END = 0.48; // anidado completo (piezas en sus planchas)
-const REDUCE_END = 0.6; // planchas -> 5 archivos
-const UPLOAD_END = 0.78; // los 5 archivos subieron a la nube
-const RETOMAR_END = 0.9; // archivos bajaron a los dispositivos; [0.90,1] = sincronizar
+const EXPLODE_END = 0.37; // fin de la separación
+const NEST_END = 0.69; // anidado completo (piezas en sus planchas)
+const REDUCE_END = 0.86; // planchas -> archivos; el resto queda quieto para leer
 const STAGGER_SPAN = 0.46; // dispersión de arranques del vuelo (en pNest)
 const FLIGHT_DUR = 0.46; // duración del vuelo de cada componente (en pNest)
 const WALL_FAN_R = 150; // radio del abanico al abrirse las 4 paredes
@@ -273,13 +256,7 @@ function CasaExplode() {
   const hintRef = useRef<HTMLDivElement>(null);
   const tubeFillRef = useRef<HTMLDivElement>(null);
   const journeyRef = useRef<HTMLDivElement>(null);
-  const cloudRef = useRef<HTMLDivElement>(null);
-  const glowRef = useRef<HTMLDivElement>(null);
-  const laptopRef = useRef<HTMLDivElement>(null);
-  const phoneRef = useRef<HTMLDivElement>(null);
-  const beamLRef = useRef<HTMLDivElement>(null);
-  const beamRRef = useRef<HTMLDivElement>(null);
-  const checkRef = useRef<HTMLDivElement>(null);
+  const tubeRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const host = svgHostRef.current;
@@ -294,6 +271,10 @@ function CasaExplode() {
     const svgEl = host.querySelector("svg");
     if (!svgEl) return;
     const assembled = svgEl.querySelector<SVGGElement>("#assembled");
+    // Son sólo líneas: con las oscuras del tema de la app no se veían sobre el tapete.
+    assembled?.querySelectorAll<SVGPathElement>("path").forEach((el) => {
+      el.style.stroke = "var(--color-primary)";
+    });
 
     const pieces: PieceRef[] = [
       ...svgEl.querySelectorAll<SVGGElement>('[id^="piece-"]'),
@@ -519,42 +500,6 @@ function CasaExplode() {
       ? [...journey.querySelectorAll<HTMLElement>(".journey-file")]
       : [];
 
-    // Anclas del visual de la nube (coords locales del contenedor .journey-cloud).
-    type Pt = { x: number; y: number };
-    let cloudPt: Pt = { x: 0, y: 0 };
-    let laptopPt: Pt = { x: 0, y: 0 };
-    let phonePt: Pt = { x: 0, y: 0 };
-    // los archivos aterrizan un poco por ENCIMA del ícono del dispositivo (para verlo).
-    let laptopCardPt: Pt = { x: 0, y: 0 };
-    let phoneCardPt: Pt = { x: 0, y: 0 };
-    const fileBase: Pt[] = FILES.map(() => ({ x: 0, y: 0 }));
-
-    const positionBeam = (el: HTMLDivElement | null, from: Pt, to: Pt) => {
-      if (!el) return;
-      const dx = to.x - from.x;
-      const dy = to.y - from.y;
-      el.style.left = `${from.x}px`;
-      el.style.top = `${from.y}px`;
-      el.style.width = `${Math.hypot(dx, dy)}px`;
-      el.style.transform = `rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}deg)`;
-    };
-
-    const measure = () => {
-      if (!journey) return;
-      const r = journey.getBoundingClientRect();
-      const W = r.width;
-      const H = r.height;
-      cloudPt = { x: W * 0.5, y: H * 0.24 };
-      laptopPt = { x: W * 0.3, y: H * 0.84 };
-      phonePt = { x: W * 0.7, y: H * 0.84 };
-      laptopCardPt = { x: W * 0.3, y: H * 0.73 };
-      phoneCardPt = { x: W * 0.7, y: H * 0.73 };
-      FILES.forEach((f, i) => (fileBase[i] = { x: W * f.rx, y: H * f.ry }));
-      positionBeam(beamLRef.current, cloudPt, laptopPt);
-      positionBeam(beamRRef.current, cloudPt, phonePt);
-    };
-    measure();
-
     let lastKey = "";
 
     const reorderPieces = (sorted: PieceRef[]) => {
@@ -608,17 +553,14 @@ function CasaExplode() {
       const eExp = ease(clamp01(p / EXPLODE_END));
       const pNest = clamp01((p - EXPLODE_END) / (NEST_END - EXPLODE_END));
       const reduce = clamp01((p - NEST_END) / (REDUCE_END - NEST_END));
-      const upload = clamp01((p - REDUCE_END) / (UPLOAD_END - REDUCE_END));
-      const retomar = clamp01((p - UPLOAD_END) / (RETOMAR_END - UPLOAD_END));
-      const sync = clamp01((p - RETOMAR_END) / (1 - RETOMAR_END));
       const fade = Math.min(1, p / FADE);
 
       if (assembled) assembled.style.opacity = String(1 - fade);
       planchasG.style.opacity = String(clamp01(pNest / 0.12));
 
-      // El SVG (casa → planchas) se va a fantasma al reducirse a archivos y desaparece al subir.
+      // Las planchas quedan de fondo detrás de los archivos.
       if (host) {
-        host.style.opacity = String(lerp(1, 0, ease(clamp01(reduce + upload * 0.6))));
+        host.style.opacity = String(lerp(1, 0.35, ease(reduce)));
         host.style.transform = `scale(${lerp(1, 0.9, ease(clamp01(reduce)))})`;
       }
 
@@ -685,61 +627,12 @@ function CasaExplode() {
       }
       if (assembled && fade > 0 && fade < 1) moveAssembledToFront();
 
-      // ---- Nube: los 5 archivos suben, y luego bajan a los dispositivos ----
-      const cloudOp = clamp01((p - REDUCE_END) / 0.12);
-      if (glowRef.current) glowRef.current.style.opacity = String(cloudOp * 0.55);
-      if (cloudRef.current) {
-        cloudRef.current.style.opacity = String(cloudOp);
-        cloudRef.current.style.transform = `translate(-50%,-50%) scale(${lerp(0.9, 1.05, clamp01(upload))})`;
-      }
-
+      // Los archivos salen de las planchas.
       fileEls.forEach((el, i) => {
-        const f = FILES[i];
-        const base = fileBase[i];
-        let cur = base;
-        let op = 0;
-        let sc = 1;
-        if (p < NEST_END) {
-          op = 0;
-        } else if (p < REDUCE_END) {
-          // emergen de las planchas en su fila de reposo
-          const t = ease(clamp01((reduce - i * 0.05) / 0.7));
-          op = t;
-          sc = lerp(0.82, 1, t);
-        } else if (p < UPLOAD_END) {
-          // suben a la nube y se desvanecen al entrar
-          const t = ease(upload);
-          cur = { x: lerp(base.x, cloudPt.x, t), y: lerp(base.y, cloudPt.y, t) };
-          op = 1 - clamp01((t - 0.68) / 0.32);
-          sc = lerp(1, 0.55, t);
-        } else if (!f.device) {
-          op = 0; // queda guardado en la nube
-        } else {
-          // retomar: baja de la nube hasta apenas arriba del dispositivo
-          const dev = f.device === "laptop" ? laptopCardPt : phoneCardPt;
-          const t = ease(retomar);
-          cur = { x: lerp(cloudPt.x, dev.x, t), y: lerp(cloudPt.y, dev.y, t) };
-          op = clamp01(retomar / 0.22);
-          sc = lerp(0.55, 1, t);
-        }
-        el.style.opacity = String(op);
-        el.style.transform = `translate(-50%,-50%) translate(${cur.x - base.x}px,${cur.y - base.y}px) scale(${sc})`;
+        const t = ease(clamp01((reduce - i * 0.05) / 0.7));
+        el.style.opacity = String(t);
+        el.style.transform = `translate(-50%,-50%) scale(${lerp(0.82, 1, t)})`;
       });
-
-      // dispositivos: aparecen al bajar los archivos (retomar)
-      const devOp = clamp01((p - (UPLOAD_END - 0.03)) / 0.12);
-      if (laptopRef.current) laptopRef.current.style.opacity = String(devOp);
-      if (phoneRef.current) phoneRef.current.style.opacity = String(devOp);
-
-      // haces nube↔dispositivos y ✓ en sincronizar
-      const beamOp = clamp01(retomar) * (sync > 0 ? 0.55 + 0.45 * Math.sin(sync * Math.PI * 4) : 1) * 0.85;
-      if (beamLRef.current) beamLRef.current.style.opacity = String(beamOp);
-      if (beamRRef.current) beamRRef.current.style.opacity = String(beamOp);
-      if (checkRef.current) {
-        const co = clamp01((sync - 0.15) / 0.35);
-        checkRef.current.style.opacity = String(co);
-        checkRef.current.style.transform = `translate(-50%,-50%) scale(${lerp(0.7, 1, co)})`;
-      }
 
       // Beat de texto activo (último cuyo `start` ya pasó) + tubo de progreso.
       let active = 0;
@@ -749,14 +642,16 @@ function CasaExplode() {
     };
 
     const setIntro = (t: number) => {
-      const introOpacity = 1 - t;
+      // Se cruzan: en ningún punto queda la pantalla sin texto.
+      const introOpacity = 1 - clamp01(t / 0.7);
+      if (tubeRef.current) tubeRef.current.style.opacity = String(t);
       if (introRef.current) {
         introRef.current.style.opacity = String(introOpacity);
         introRef.current.style.visibility = introOpacity < 0.04 ? "hidden" : "visible";
         introRef.current.style.pointerEvents = introOpacity > 0.2 ? "auto" : "none";
       }
       if (copyRef.current) {
-        const copyOpacity = t > 0.82 ? clamp01((t - 0.82) / 0.18) : 0;
+        const copyOpacity = clamp01((t - 0.35) / 0.35);
         copyRef.current.style.opacity = String(copyOpacity);
         copyRef.current.style.visibility = copyOpacity < 0.04 ? "hidden" : "visible";
       }
@@ -765,7 +660,7 @@ function CasaExplode() {
     const renderIntro = (t: number) => {
       if (!isLive() || !svgEl.isConnected) return;
 
-      const peek = lerp(0.22, 1, t);
+      const peek = lerp(0.12, 1, t);
       if (assembled) assembled.style.opacity = String(peek);
       for (const g of pieces) {
         g.el.style.opacity = "0";
@@ -774,23 +669,12 @@ function CasaExplode() {
       planchasG.style.opacity = "0";
       for (const pan of panelsG.querySelectorAll<SVGElement>(".panel")) pan.style.opacity = "0";
       if (tubeFill) tubeFill.style.height = "0%";
-      panelEls.forEach((el) => el.classList.remove("on"));
+      panelEls.forEach((el, i) => el.classList.toggle("on", i === 0));
       if (host) {
         host.style.opacity = "1";
         host.style.transform = "scale(1)";
       }
       fileEls.forEach((el) => (el.style.opacity = "0"));
-      for (const el of [
-        cloudRef.current,
-        glowRef.current,
-        laptopRef.current,
-        phoneRef.current,
-        beamLRef.current,
-        beamRRef.current,
-        checkRef.current,
-      ]) {
-        if (el) el.style.opacity = "0";
-      }
     };
 
     gsap.registerPlugin(ScrollTrigger);
@@ -801,9 +685,8 @@ function CasaExplode() {
         pinReparent: false,
         anticipatePin: 1,
         start: "top top",
-        end: "+=760%",
+        end: `+=${PIN_LARGO}%`,
         scrub: 0.4,
-        onRefresh: measure,
         onUpdate: (self) => {
           if (!isLive()) return;
 
@@ -863,20 +746,8 @@ function CasaExplode() {
         />
       </div>
 
-      {/* Nube + dispositivos + los 5 archivos de salida (planchas -> DXF/PDF + .obj -> nube). */}
+      {/* Los archivos que salen de las planchas. */}
       <div ref={journeyRef} className="journey-cloud" aria-hidden>
-        <div ref={glowRef} className="jc-glow" />
-        <div ref={beamLRef} className="jc-beam" />
-        <div ref={beamRRef} className="jc-beam" />
-        <div ref={cloudRef} className="jc-cloud">
-          <Cloud size={60} strokeWidth={1.25} />
-        </div>
-        <div ref={laptopRef} className="jc-device jc-laptop">
-          <Laptop size={24} strokeWidth={1.5} />
-        </div>
-        <div ref={phoneRef} className="jc-device jc-phone">
-          <Smartphone size={20} strokeWidth={1.5} />
-        </div>
         {FILES.map((f) => (
           <div
             key={f.label}
@@ -886,14 +757,10 @@ function CasaExplode() {
             <span className="e2d-file-ext">{f.label}</span>
           </div>
         ))}
-        <div ref={checkRef} className="jc-check">
-          <Check size={14} strokeWidth={2.5} />
-          <span>sincronizado</span>
-        </div>
       </div>
 
       {/* Tubo de vidrio que se llena de líquido neón con el avance del scroll. */}
-      <div className="casa-tube" aria-hidden>
+      <div ref={tubeRef} className="casa-tube" style={{ opacity: 0 }} aria-hidden>
         <div className="casa-tube-glass">
           <div ref={tubeFillRef} className="casa-tube-fill" />
         </div>
