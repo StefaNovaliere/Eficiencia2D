@@ -493,6 +493,7 @@ export default function ReviewScreen({
     setEdicionesDeBorde,
     savedSplits,
     scale,
+    projectFileName,
   } = useProjectContext();
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<number>>(
     () => new Set(),
@@ -3939,6 +3940,7 @@ export default function ReviewScreen({
             setRecargaVerificacion((n) => n + 1);
           }}
           proyecto={proyecto}
+          projectName={projectFileName || phase1.stem || undefined}
           onSacarPiezas={(grupos, sacar) => {
             // Un descarte por pieza, como en Modelo; recuperar lo deja como lo trajo el modelo.
             pushHistory();

@@ -3,7 +3,10 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { useEffect } from "react";
 
 // La pantalla de revisión de verdad; los dos visores 3D y el panel de Armado, no.
-vi.mock("next/dynamic", () => ({ default: () => () => null }));
+vi.mock("next/dynamic", () => ({
+  default: (f: () => unknown) =>
+    String(f).includes("AssemblyWindow") ? (p: { projectName?: string }) => <i data-testid="armado">{p.projectName}</i> : () => null,
+}));
 vi.mock("react-resizable-panels", () => {
   const Caja = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
   return { Panel: Caja, Group: Caja, Separator: () => null };
@@ -146,6 +149,13 @@ beforeEach(() => {
   useUIStore.setState({ intent: null, flowNav: {}, recorrido: null, armadoEnCurso: null });
 });
 afterEach(cleanup);
+
+it("el Armado recibe el nombre del archivo; sin él, el del modelo", async () => {
+  await abrir();
+  expect(screen.getByTestId("armado")).toHaveTextContent(/^casa$/);
+  await en(() => ctx.setProjectFileName("mi_casa.obj"));
+  expect(screen.getByTestId("armado")).toHaveTextContent(/^mi_casa\.obj$/);
+});
 
 describe("D3: «Continuar a planchas» espera a la primera revisión", () => {
   it("apagado y con el motivo a la vista mientras calcula; prendido al terminar", async () => {
