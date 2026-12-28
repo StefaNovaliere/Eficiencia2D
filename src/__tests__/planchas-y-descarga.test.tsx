@@ -1,0 +1,300 @@
+// Tercera prueba de uso (27/12), Planchas y Descarga: B1, B2, B6, C7, E1 a E6 y E9.
+// Todo sobre las pantallas enteras, con el reporte pasado por el parser de verdad.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ThemeProvider } from "@/context/ThemeContext";
+import NestingPage from "@/app/nesting/page";
+import PaymentPage from "@/app/payment/page";
+import ContenidoDescarga from "@/components/ContenidoDescarga";
+import ProbetaCard from "@/components/ProbetaCard";
+import type { NestingPreviewData } from "@/core/pipeline";
+import type { NestingPanel, NestingResult } from "@/core/sheet-nester";
+import { usePago } from "@/core/pago";
+import { parseVerificacion } from "@/core/verificacion";
+import * as api from "@/services/api";
+import { useUIStore } from "@/stores/uiStore";
+
+const { push, proyecto, params } = vi.hoisted(() => ({
+  push: vi.fn(),
+  proyecto: { actual: {} as Record<string, unknown> },
+  params: { actual: "" },
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(params.actual),
+  usePathname: () => "/nesting",
+}));
+vi.mock("@/context/ProjectContext", () => ({ useProjectContext: () => proyecto.actual }));
+vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ token: null, isLoadingAuth: false }) }));
+vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+
+const CONFIG = { widthM: 1, heightM: 0.6, gapM: 0.003, margenM: 0.003 };
+
+function pieza(id: string, category: "wall" | "floor" | "escalera", grupo: number, w = 0.3, h = 0.2, marcada = false): NestingPanel {
+  const permitidas = ["cortar", "marcar", "omitir"] as const;
+  const el = (e: string, operacion: "cortar" | "marcar") => ({ id: e, tipo: e.split("@")[0], operacion, porDefecto: "cortar" as const, permitidas: [...permitidas], aviso: null });
+  return {
+    id, category, widthM: w, heightM: h, groupId: grupo,
+    edges: [{ a: { x: 0, y: 0 }, b: { x: w, y: 0 }, elemento: "contorno" }],
+    elementos: [el("contorno", "cortar"), el("abertura@0,0", marcada ? "marcar" : "cortar")],
+  };
+}
+const plancha = (panels: NestingPanel[], utilization: number): NestingResult => ({
+  sheets: panels.length
+    ? [{ index: 0, utilization, panels: panels.map((p) => ({ panel: p, x: 0.01, y: 0.01, rotated: false, effectiveW: p.widthM, effectiveH: p.heightM })) }]
+    : [],
+  config: CONFIG, scaleDenom: 50, unplaced: [],
+});
+const reporte = (extra: object = {}) =>
+  parseVerificacion({
+    version: 2, escala: 50, espesor_placa_mm: 3, veredicto: "listo", resumen: {}, piezas: {}, nudos: [], problemas: [],
+    uniones: [], terminaciones: [], huecos: [], inventado: [], faltantes: [], avisos_del_modelo: [], ...extra,
+  })!;
+const FALTA = {
+  veredicto: "revisar",
+  faltantes: [{ id: 4, tipo: "superficie_descartada", grupos: [40], etiqueta: "Losa", area_m2_edificio: 86, texto: "Losa: 86 m²" }],
+  lo_que_falta: [{ id: 0, tipo: "piso", entero: true, titulo: "Falta un piso o un techo: 86 m²", que_hacer: "Tocá «Cortarla».", faltantes: [4], accion: null }],
+  problemas: [
+    { id: 7, tipo: "tira_fragil", estado: "revisar", quien: "decidir", titulo: "A3: una tira de 0,7 mm puede romperse", piezas: ["A3"], grupos: [3], acciones: [] },
+  ],
+};
+/** `casa_dos_plantas` a 1:50 en 100 × 60, como la vio Fran: 18 %, 15 % y 2 %. */
+const trabajo = (verificacion: object | null = {}, marcada = false): NestingPreviewData => ({
+  wallNesting: plancha([pieza("A20", "wall", 20, 0.3, 0.2, marcada)], 0.18),
+  floorNesting: plancha([pieza("B1", "floor", 30)], 0.15),
+  escalerasNesting: plancha([pieza("E1-Z1", "escalera", 50)], 0.02),
+  config: CONFIG,
+  verificacion: verificacion && reporte(verificacion),
+});
+
+const setSavedOverrides = vi.fn((o: unknown) => { proyecto.actual = { ...proyecto.actual, savedOverrides: o }; });
+beforeEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
+  params.actual = "";
+  usePago.setState({ activo: false, leida: true });
+  const nada = vi.fn();
+  proyecto.actual = {
+    nestingData: trabajo(), setNestingData: nada, fileId: "f1", projectFileName: "casa.obj",
+    phase1Result: { stem: "casa", appliedAxis: "Y", groups: [{ id: 20, label: "Pared Vertical - Sur #238", category: "wall" }], faces: [] },
+    scale: 50, setScale: nada, paper: "A4", setPaper: nada, pdfPageMode: "single_page", setPdfPageMode: nada,
+    combineSheets: false, setCombineSheets: vi.fn(), minAreaM2: 1, sheetConfig: CONFIG, setSheetConfig: vi.fn(),
+    savedOverrides: [], setSavedOverrides, savedWallWallDecisions: new Map(), savedMerges: [], savedSplits: [], savedMarks: [],
+    savedUserCuts: [], savedFlex: [], savedMarkLines: [], savedRibs: [], savedColumns: [], vanosAbiertos: true, placaMm: 3,
+    cortarEscaleras: true, caras: {}, operaciones: {}, setOperaciones: nada, correccionesDeBorde: [], setCorreccionesDeBorde: nada,
+    edicionesDeBorde: [], setEdicionesDeBorde: nada, persistSession: vi.fn(async () => {}), isLoadingSession: false,
+    resetProject: nada, setAssemblyGuideData: nada,
+  };
+  vi.spyOn(api, "fetchNestingPreview").mockImplementation(async () => proyecto.actual.nestingData as NestingPreviewData);
+});
+afterEach(() => { vi.restoreAllMocks(); });
+
+const planchas = () => render(<ThemeProvider><NestingPage /></ThemeProvider>);
+const generar = async () => {
+  await waitFor(() => expect(useUIStore.getState().flowNav.canNext).not.toBe(false));
+  const { act } = await import("@testing-library/react");
+  act(() => useUIStore.getState().flowNav.onNext!());
+  return screen.getByRole("dialog", { name: "Antes de generar" });
+};
+const eliminarA20 = () => {
+  const lista = screen.getByText(/Cambios en las planchas/).closest("section")!;
+  fireEvent.click(within(lista).getByText(/A20/, { selector: "b" }).closest("button")!);
+  fireEvent.click(screen.getByRole("button", { name: /Eliminar la pieza A20/ }));
+};
+
+describe("Planchas: lo importante a la vista", () => {
+  it("C7: la frase de la revisión se ve sin tocar nada, con el enlace para volver", () => {
+    proyecto.actual.nestingData = trabajo(FALTA);
+    planchas();
+    const v = screen.getByTestId("veredicto-planchas");
+    expect(v.textContent).toContain("Falta un piso o un techo: no la cortes todavía");
+    fireEvent.click(within(v).getByRole("button", { name: "Ver en la revisión" }));
+    expect(push).toHaveBeenCalledWith("/review?assembly=1");
+  });
+
+  it("E5: la ayuda no se abre sola; con el dedo no habla de rueda ni de teclas", () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: /coarse/.test(q), addEventListener() {}, removeEventListener() {} }));
+    planchas();
+    expect(screen.queryByText("Cómo leer esta pantalla")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Qué es cada cosa" }));
+    const texto = screen.getByRole("note").textContent!;
+    expect(texto).toMatch(/con un dedo/);
+    expect(texto).not.toMatch(/rueda|Shift|Supr|tecla|clic/);
+    vi.stubGlobal("matchMedia", undefined);
+  });
+
+  it("E1: con poco uso dice los porcentajes y ofrece las dos salidas; no promete ahorros", async () => {
+    planchas();
+    expect(screen.getByText("¿Qué plancha usa tu taller?")).toBeTruthy();
+    const a = screen.getByTestId("poco-uso");
+    expect(a.textContent).toContain("Paredes 18 % · Pisos 15 % · Escaleras 2 %");
+    expect(a.textContent).not.toMatch(/ahorr/);
+    fireEvent.click(within(a).getByRole("button", { name: "Usar plancha de 60 × 40 cm" }));
+    expect(proyecto.actual.setSheetConfig).toHaveBeenCalledWith(expect.objectContaining({ widthM: 0.6, heightM: 0.4 }));
+    await waitFor(() => screen.getByTestId("poco-uso"));
+    fireEvent.click(within(screen.getByTestId("poco-uso")).getByRole("button", { name: /Juntar paredes y pisos/ }));
+    expect(proyecto.actual.setCombineSheets).toHaveBeenCalledWith(true);
+    await waitFor(() => screen.getByTestId("poco-uso"));
+    fireEvent.click(screen.getByRole("button", { name: "Dejarlas así" }));
+    expect(screen.queryByTestId("poco-uso")).toBeNull();
+  });
+
+  it("E1: con la mitad usada, o sin nada para ofrecer, no molesta", () => {
+    const n = trabajo();
+    proyecto.actual.nestingData = { ...n, wallNesting: plancha([pieza("A1", "wall", 1)], 0.85), floorNesting: plancha([], 0), escalerasNesting: null };
+    planchas();
+    expect(screen.queryByTestId("poco-uso")).toBeNull();
+    cleanup();
+    // Una sola plancha poco usada, con una pieza que no entra en ninguna más chica.
+    proyecto.actual.nestingData = { ...n, wallNesting: plancha([pieza("A1", "wall", 1, 0.95, 0.1)], 0.2), floorNesting: plancha([], 0), escalerasNesting: null };
+    planchas();
+    expect(screen.queryByTestId("poco-uso")).toBeNull();
+  });
+
+  it("E4: dice para qué sirve la probeta, antes que el resto del panel", () => {
+    planchas();
+    const panel = screen.getByRole("complementary", { name: "Detalle de las planchas" });
+    const p = within(panel).getByTestId("probeta");
+    expect(p.textContent).toContain("te dice si las ranuras entran justas");
+    expect(p.compareDocumentPosition(screen.getByText("Datos para el taller")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("el control antes de generar", () => {
+  it("B1, B6: el veredicto y todos los renglones de «Primero, esto»", async () => {
+    proyecto.actual.nestingData = trabajo(FALTA);
+    planchas();
+    const d = await generar();
+    expect(within(d).getByText("Antes de generar, mirá esto")).toBeTruthy();
+    expect(d.textContent).toContain("Falta un piso o un techo: no la cortes todavía");
+    const filas = within(d).getAllByTestId("renglon-importante").map((x) => x.textContent);
+    expect(filas).toHaveLength(2);
+    expect(filas[0]).toContain("Falta un piso o un techo: 86 m²");
+    expect(filas[1]).toContain("A3: una tira de 0,7 mm puede romperse");
+    expect(d.textContent).toContain("Las 3 piezas entran en las planchas");
+  });
+
+  it("E6: «Volver a revisar» va a la revisión; «Seguir en planchas» sólo cierra", async () => {
+    planchas();
+    let d = await generar();
+    fireEvent.click(within(d).getByRole("button", { name: "Seguir en planchas" }));
+    expect(screen.queryByRole("dialog", { name: "Antes de generar" })).toBeNull();
+    expect(push).not.toHaveBeenCalled();
+    d = await generar();
+    fireEvent.click(within(d).getByRole("button", { name: "Volver a revisar" }));
+    expect(push).toHaveBeenCalledWith("/review?assembly=1");
+  });
+
+  it("todo bien: lo dice; sin control de armado: no lo dice", async () => {
+    planchas();
+    expect((await generar()).textContent).toContain("Todo listo para generar");
+    cleanup();
+    proyecto.actual.nestingData = trabajo(null);
+    planchas();
+    const d = await generar();
+    expect(d.textContent).not.toContain("Todo listo para generar");
+    expect(d.textContent).toContain("No pudimos comprobar si la maqueta arma");
+  });
+
+  it("B2, E9: una pieza eliminada y una línea a marcar se nombran, con el mismo código al ir y volver de la Descarga", async () => {
+    proyecto.actual.nestingData = trabajo({}, true);
+    const { unmount } = planchas();
+    eliminarA20();
+    expect(setSavedOverrides).toHaveBeenCalledWith([{ groupId: 20, newCategory: "discard" }]);
+    // El servidor vuelve a acomodar sin la pieza; otra tiene una línea marcada.
+    const nuevo = trabajo({});
+    nuevo.floorNesting = plancha([pieza("B1", "floor", 30, 0.3, 0.2, true)], 0.15);
+    nuevo.wallNesting = plancha([], 0);
+    proyecto.actual.nestingData = nuevo;
+    unmount();
+
+    const { unmount: irse } = render(<PaymentPage />);
+    expect(screen.getByText("Tus archivos de corte")).toBeTruthy();
+    expect(screen.getByTestId("cambios-a-mano").textContent).toContain("Sacaste 1 pieza en las planchas: A20. No se corta.");
+    irse();
+
+    planchas();
+    expect(screen.getByRole("button", { name: "Recuperar A20" })).toBeTruthy();
+    expect(document.body.textContent).not.toContain("Pared Vertical");
+    const d = await generar();
+    expect(d.textContent).not.toContain("Todo listo para generar");
+    expect(d.textContent).toContain("Sacaste 1 pieza en las planchas: A20. No se corta.");
+    expect(d.textContent).toContain("Pasaste 1 línea a marcar, en B1: el láser la dibuja, no la corta.");
+  });
+
+  it("recuperar una pieza después de pasar por la Descarga devuelve lo que se había decidido sobre ella", () => {
+    proyecto.actual.nestingData = trabajo({}, true);
+    proyecto.actual.savedOverrides = [{ groupId: 20, newCategory: "floor" }];
+    planchas().unmount();
+    const { unmount } = planchas();
+    eliminarA20();
+    unmount();
+    planchas();
+    fireEvent.click(screen.getByRole("button", { name: "Recuperar A20" }));
+    expect(setSavedOverrides).toHaveBeenLastCalledWith([{ groupId: 20, newCategory: "floor" }]);
+  });
+});
+
+describe("Descarga", () => {
+  it("los mismos renglones que en Planchas, con qué hacer, y el instructivo antes que los textos", async () => {
+    proyecto.actual.nestingData = trabajo(FALTA);
+    params.actual = "generar=1";
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    vi.spyOn(api, "generateProjectFiles").mockResolvedValue({
+      zip_base64: "UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==", zip_filename: "casa_planos.zip",
+      generated_files: ["LEEME.txt", "casa_Paredes_corte.dxf", "casa_Pisos_corte.dxf", "casa_Escaleras_corte.dxf", "casa_Acetato_corte.dxf"],
+    } as never);
+    render(<PaymentPage />);
+    const instructivo = await screen.findByRole("button", { name: "Ver el instructivo de armado" });
+    const estado = screen.getByRole("region", { name: "Antes de cortar" });
+    expect(within(estado).getAllByTestId("renglon-importante")).toHaveLength(2);
+    expect(estado.textContent).toContain("Falta un piso o un techo: 86 m²");
+    expect(estado.textContent).toContain("Tocá «Cortarla».");
+    expect(document.body.textContent).not.toMatch(/están listas/);
+    const laser = screen.getByTestId("para-cortar");
+    expect(laser.textContent).toContain("casa_Escaleras_corte.dxf");
+    expect(instructivo.compareDocumentPosition(laser) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  const props = { stem: "casa", combineSheets: false, pageMode: "single_page" as const, escala: 50 };
+  it("E2: nombra todos los _corte.dxf del .zip, menos el acetato, que va aparte", () => {
+    render(
+      <ContenidoDescarga {...props} nesting={trabajo()} zipNombre="casa.zip"
+        archivos={["LEEME.txt", "x/casa_Paredes_corte.dxf", "x/casa_Paredes_corte.pdf", "x/casa_Escaleras_corte.dxf", "x/casa_Escaleras_con_referencias.pdf", "x/casa_Acetato_corte.dxf"]} />,
+    );
+    const nombres = [...screen.getByTestId("para-cortar").querySelectorAll("code")].map((c) => c.textContent);
+    expect(nombres).toEqual(["casa_Paredes_corte.dxf", "casa_Escaleras_corte.dxf"]);
+    expect(screen.getByText("Acetato (opcional):")).toBeTruthy();
+    expect(screen.getByText("casa_Escaleras_con_referencias")).toBeTruthy();
+  });
+
+  it("E2, E3: antes de generar, un archivo por tipo de plancha; y los metros, al lado", () => {
+    render(<ContenidoDescarga {...props} nesting={trabajo()} />);
+    const t = screen.getByTestId("para-cortar").textContent!;
+    expect(t).toContain("estos 3 archivos");
+    expect(t).toContain("casa_Escaleras_corte.dxf");
+    expect(t).toMatch(/Los DXF están en metros.*mil veces más chico.*importalo en metros o escalalo por 1000/);
+  });
+});
+
+describe("E4: la probeta se lee sin bajarla y no promete lo que no hay", () => {
+  it("«Cómo se usa» muestra los pasos, sin descarga, y dice que la medida no se carga acá", async () => {
+    vi.spyOn(api, "fetchProbeta").mockResolvedValue({
+      generatedFiles: [], zipBase64: "", zipFilename: "probeta.zip",
+      instrucciones: { espesorNominalMm: 3, anchosMm: [], pasos: ["Cortá la probeta."], lectura: "Si la muesca que entra justa no es la de 3.1, van a quedar duros o flojos." },
+    });
+    const bajar = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(<ProbetaCard enPlanchas />);
+    fireEvent.click(screen.getByRole("button", { name: "Cómo se usa" }));
+    const t = (await screen.findByTestId("instrucciones-probeta")).textContent!;
+    expect(t).toContain("Cortá la probeta.");
+    expect(t).toContain("la de 3,1,");
+    expect(t).toContain("Hoy esa medida no se puede cambiar acá.");
+    expect(bajar).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar cómo se usa" }));
+    expect(screen.queryByTestId("instrucciones-probeta")).toBeNull();
+  });
+});
