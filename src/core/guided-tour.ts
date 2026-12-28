@@ -126,7 +126,7 @@ export const PASOS: Record<AlcanceDelRecorrido, TourStep[]> = {
       pantalla: "modelo",
       target: "inspector",
       title: "Sacar o cambiar una pieza",
-      body: "Elegimos una pared para mostrarte. Con los botones de arriba la sacás de la maqueta o elegís todas las parecidas de una vez. Más abajo podés dejarle una nota, curvarla, reforzarla o unirla con otra. Todo se deshace con la flecha de la barra.",
+      body: "Elegimos una pared para mostrarte. Con los botones de arriba la sacás de la maqueta o elegís de una vez todas las de la misma medida. Más abajo podés dejarle una nota, curvarla, reforzarla o unirla con otra. Todo se deshace con la flecha de la barra.",
       placement: "right",
       companions: ["viewer-3d"],
       tarjetaJuntoAlAncla: true,

@@ -114,7 +114,7 @@ const BEATS = [
     start: 0.49,
     step: "03 · planchas",
     title: "Las piezas, en sus planchas",
-    body: "Cada pieza va acostada, a la escala de tu maqueta. Las podés mover antes de bajar los archivos.",
+    body: "Cada pieza va acostada, a la escala de tu maqueta. Podés elegir qué se corta y qué se marca antes de bajar los archivos.",
   },
   {
     start: 0.71,

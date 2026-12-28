@@ -35,6 +35,7 @@ import {
 import { claseDeEtiqueta, conPasosDeEscaleras, nombreDeEscalera } from "@/core/escaleras";
 import { centroDePlacement, esTechoInclinado, groupLabel, stepsFromAssemblySteps } from "@/core/assembly-guide-build";
 import { useProjectContext } from "@/context/ProjectContext";
+import { recordarCodigos } from "@/core/piezas-sacadas";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import InteractiveAssemblyViewer from "@/components/InteractiveAssemblyViewer";
 import {
@@ -747,7 +748,7 @@ export default function AssemblyWindow({
   const [view, setView] = useState<"elevations" | "table">("elevations");
   // Reporte y piezas recortadas de `/verificacion`. Se llama `nestingData` en
   // lo que sigue porque tiene la misma forma, sin las planchas.
-  const { instructivoData: nestingData, scale, vanosAbiertos, cortarEscaleras, caras, placaMm } = useProjectContext();
+  const { instructivoData: nestingData, scale, vanosAbiertos, cortarEscaleras, caras, placaMm, fileId } = useProjectContext();
   // Espesor de la placa elegida (§7.11) a la escala actual. No se lee de la topología:
   // con el instructivo abierto queda la de antes de cambiar la escala o la placa.
   const slabThicknessM = resolveSlabThicknessM(placaMm / 1000, scale);
@@ -911,6 +912,8 @@ export default function AssemblyWindow({
    * MODELO y contradecía a éste.
    */
   const verificacion = nestingData?.verificacion;
+  // C2: Planchas y Descarga nombran lo que se saca con el código que la persona vio acá.
+  useEffect(() => recordarCodigos(fileId, verificacion), [fileId, verificacion]);
   /** §7.7: "A1 · Muro_Sur" en la tarjeta de cada pieza. */
   const objetosDePieza = useCallback(
     (id: string) => verificacion?.piezas.get(id)?.objetos ?? [],

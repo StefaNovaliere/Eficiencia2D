@@ -107,7 +107,7 @@ export const COMMANDS: Command[] = [
     perform: (a) => a.emitIntent("redo") },
 
   // ─────────── Selección / clasificación (requieren selección) ───────────
-  { id: "sel.similar", title: "Elegir todas las parecidas", group: "Selección",
+  { id: "sel.similar", title: "Elegir las de la misma medida", group: "Selección",
     keywords: ["parecidas", "iguales", "repetidas", "todas", "lamas", "parasoles", "varias"], when: inReview,
     enabled: (c) => c.selectionCount === 1, requirement: REQ_1, perform: (a) => a.emitIntent("similares") },
   { id: "sel.floor", title: "Clasificar como Piso", group: "Selección",
