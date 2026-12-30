@@ -12,3 +12,6 @@ export const EDIFICIO: Ejemplo = { ruta: "/demo/edificio.obj", nombre: "edificio
 
 /** La casa que se cortó en láser y encajó entera en el primer armado real. No modificar el archivo. */
 export const CASA: Ejemplo = { ruta: "/demo/casa.obj", nombre: "casa_moderna.obj", escala: 50 };
+
+/** «Probar con un ejemplo» en la portada: la misma casa del recorrido. Subir la abre sola. */
+export const EJEMPLO_DE_LA_PORTADA = "/home?ejemplo=casa";

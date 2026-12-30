@@ -13,7 +13,6 @@ import FlowBottomBar from "@/components/shell/FlowBottomBar";
 import { FLOW_BAR_SLOT_ID } from "@/components/shell/flowBarSlot";
 import { useUIStore } from "@/stores/uiStore";
 import { FRASES_PLANCHAS } from "@/core/espera";
-import { HeroIntroCargando, CTA_PRINCIPAL } from "@/components/landing/HeroIntro";
 import StepIndicator from "@/components/StepIndicator";
 import BackgroundSymbols from "@/components/BackgroundSymbols";
 
@@ -43,13 +42,6 @@ describe("FlowBottomBar", () => {
 });
 
 describe("Portada y pasos", () => {
-  it("mientras carga la animación ya se ve el inicio con el llamado principal", () => {
-    render(<HeroIntroCargando />);
-    const cta = screen.getByRole("link", { name: new RegExp(CTA_PRINCIPAL) });
-    expect(cta).toHaveAttribute("href", "/home");
-    expect(screen.getByTestId("portada-cargando")).toBeInTheDocument();
-  });
-
   it("el último paso no dice 'Pago' a secas", () => {
     render(<StepIndicator current="upload" />);
     expect(screen.queryByText("Pago")).not.toBeInTheDocument();

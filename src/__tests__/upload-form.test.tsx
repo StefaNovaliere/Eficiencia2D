@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 
@@ -33,6 +33,7 @@ vi.mock("@/context/ProjectContext", () => ({ useProjectContext: () => ctx }));
 
 import { RevisarArchivoError, uploadDemoObj } from "@/services/api";
 import UploadForm from "@/components/UploadForm";
+import { CASA, EJEMPLO_DE_LA_PORTADA } from "@/core/ejemplos";
 import FlowBottomBar from "@/components/shell/FlowBottomBar";
 import { CameraNavigationProvider } from "@/context/CameraNavigationContext";
 
@@ -407,5 +408,48 @@ describe("Subir: espera y paso siguiente (B6, B11)", () => {
     );
     expect(screen.queryByTestId("linea-programa-origen")).not.toBeInTheDocument();
     expect(screen.queryByTestId("unidad-del-archivo")).not.toBeInTheDocument();
+  });
+});
+
+describe("«Probar con un ejemplo», desde la portada", () => {
+  const entrar = (url: string) => window.history.replaceState(null, "", url);
+  const demo = vi.mocked(uploadDemoObj);
+  beforeEach(() => {
+    demo.mockReset().mockRejectedValue(new Error("sin servidor"));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: async () => "v 0 0 0" }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    entrar("/");
+  });
+
+  it("abre sola la casa que se cortó, una vez; al recargar no se abre de nuevo", async () => {
+    entrar(EJEMPLO_DE_LA_PORTADA);
+    const { rerender } = render(<Harness initial={{}} />);
+    await vi.waitFor(() => expect(demo).toHaveBeenCalledTimes(1));
+    expect(demo.mock.calls[0][1]).toBe(CASA.nombre);
+    expect(window.location.search).toBe("");
+    rerender(<Harness initial={{}} />);
+    cleanup();
+    render(<Harness initial={{}} />);
+    await act(async () => {});
+    expect(demo).toHaveBeenCalledTimes(1);
+  });
+
+  it("espera a saber si había un proyecto, y no lo pisa", async () => {
+    entrar(EJEMPLO_DE_LA_PORTADA);
+    const { rerender } = render(<Harness initial={{ isLoadingSession: true }} />);
+    await act(async () => {});
+    expect(demo).not.toHaveBeenCalled();
+    rerender(<Harness initial={{ phase1Result: PHASE1, fileId: "f1", projectFileName: "mia.obj" }} />);
+    await act(async () => {});
+    expect(demo).not.toHaveBeenCalled();
+  });
+
+  it("entrando a Subir por el camino de siempre no se abre nada", async () => {
+    entrar("/home");
+    render(<Harness initial={{}} />);
+    await act(async () => {});
+    expect(demo).not.toHaveBeenCalled();
   });
 });

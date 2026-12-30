@@ -421,6 +421,20 @@ export default function UploadForm() {
     }
   };
 
+  // «Probar con un ejemplo», desde la portada (`EJEMPLO_DE_LA_PORTADA`): se abre solo, una vez, y nunca encima de un proyecto o de un
+  // archivo ya elegido. La dirección se lee acá, sin `useSearchParams`, que obligaría a envolver la página en un Suspense.
+  const ejemploMirado = useRef(false);
+  useEffect(() => {
+    if (isLoadingSession || ejemploMirado.current) return;
+    ejemploMirado.current = true;
+    if (new URLSearchParams(window.location.search).get("ejemplo") !== "casa") return;
+    // Al recargar o al volver atrás no se abre de nuevo.
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    if (!hasActiveProject && !file) void handleLoadDemo(CASA);
+    // Sólo al entrar, cuando ya se sabe si había un proyecto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoadingSession]);
+
   const handleOpenSavedProject = useCallback(
     async (project: UserProject) => {
       if (!token) return;
