@@ -49,6 +49,8 @@ const ANGOSTA = 820;
 /** El muro del ejemplo «no arma», y cuánto se acorta: 20 cm del edificio, a 1:50. */
 const MURO_CORTO = "Muro_PB_Este";
 const FALTA = 0.4;
+/** La losa que tapa los ambientes: hasta que llega, la casa se ve por dentro. */
+const TECHO = "Losa_Techo_PA";
 /** Ancho de la cinta de corte, en cm: el trazo va en el medio y el resplandor, alrededor. */
 const CINTA = 1.5;
 const GRADOS = Math.PI / 180;
@@ -98,6 +100,26 @@ const fibra = () =>
       g.fillRect(azar() * n, azar() * n, 1 + azar() * 5, 1 + azar() * 1.6);
     }
   });
+
+/** Lo que el láser deja quemado en la cara de arriba: más oscuro junto a cada corte, y nada fuera de la pieza. */
+function quemadura(partes: Anillos[], min: THREE.Vector3, max: THREE.Vector3) {
+  const w = max.x - min.x, h = max.y - min.y, k = Math.min(16, 640 / Math.max(w, h));
+  return dibujo(Math.ceil(w * k), Math.ceil(h * k), (g) => {
+    const borde = new Path2D();
+    for (const anillo of partes.flat()) {
+      anillo.forEach(([x, y], i) => (i ? borde.lineTo((x - min.x) * k, (max.y - y) * k) : borde.moveTo((x - min.x) * k, (max.y - y) * k)));
+      borde.closePath();
+    }
+    g.clip(borde, "evenodd");
+    g.lineJoin = "round";
+    // Muchos trazos tenues, cada uno más angosto que el anterior: se funden en un degradé.
+    for (let i = 0; i < 16; i++) {
+      g.strokeStyle = `rgba(38,17,6,${0.035 + i * 0.006})`;
+      g.lineWidth = 2 * k * (1.9 * (1 - i / 16) ** 1.5 + 0.12);
+      g.stroke(borde);
+    }
+  });
+}
 
 const chispazo = () =>
   dibujo(128, 128, (g) => {
@@ -192,6 +214,7 @@ export function montarEscena({ lienzo, secciones, datos: D, letra, quieto, alAva
   const casaMdf = new THREE.Group(), casaModelo = new THREE.Group();
   E.add(casaMdf, casaModelo);
   const codigos: THREE.MeshBasicMaterial[] = [];
+  const mQuemado: THREE.MeshStandardMaterial[] = [];
 
   const P = D.piezas.map((d) => {
     const u = V(...d.u), v = V(...d.v);
@@ -207,6 +230,13 @@ export function montarEscena({ lienzo, secciones, datos: D, letra, quieto, alAva
     const solido = new THREE.Mesh(geo, mdf);
     solido.castShadow = solido.receiveShadow = true;
     casaMdf.add(solido);
+    // En el archivo la pieza va con su marco: la cara de arriba, la que marca el láser, es la de +z.
+    const quemado = new THREE.MeshStandardMaterial({ map: quemadura(d.partes, min, max), transparent: true, depthWrite: false, roughness: 0.95 });
+    mQuemado.push(quemado);
+    const marca = new THREE.Mesh(new THREE.PlaneGeometry(max.x - min.x, max.y - min.y), quemado);
+    marca.position.set((min.x + max.x) / 2, (min.y + max.y) / 2, E3 / 2 + 0.02);
+    marca.receiveShadow = true;
+    solido.add(marca);
 
     const corto = d.obj === MURO_CORTO;
     const caras = new THREE.Mesh(geo, corto ? mCorto : mModelo);
@@ -240,10 +270,14 @@ export function montarEscena({ lienzo, secciones, datos: D, letra, quieto, alAva
     // La casa abierta: cada pieza se aleja del centro.
     const lateral = d.piso ? 0.12 : 0.5;
     const abierta = V(centro.x * lateral, abajo * 1.25 + (d.piso ? 0.4 : 1.4), centro.z * lateral);
-    return { d, casa, plancha, solido, modelo, caras, corto, centro, abajo, abierta, min, max, enLaCasa, turno: 0 };
+    return { d, casa, plancha, solido, modelo, caras, corto, centro, abajo, abierta, min, max, enLaCasa, turno: 0, tanda: 0, orden: 0 };
   });
-  // Se arma de abajo hacia arriba.
-  [...P].sort((a, b) => a.abajo - b.abajo || a.centro.x - b.centro.x).forEach((p, i) => { p.turno = i / (P.length - 1); });
+  // Se arma de abajo hacia arriba, en dos tandas: primero sin techos, para ver la casa por dentro.
+  const deAbajoArriba = [...P].sort((a, b) => a.abajo - b.abajo || a.centro.x - b.centro.x);
+  const techo = P.find((p) => p.d.obj === TECHO)!.abajo;
+  deAbajoArriba.forEach((p, i) => { p.turno = i / (P.length - 1); });
+  [deAbajoArriba.filter((p) => p.abajo < techo), deAbajoArriba.filter((p) => p.abajo >= techo)].forEach((grupo, tanda) =>
+    grupo.forEach((p, i) => { p.tanda = tanda; p.orden = i / (grupo.length - 1); }));
 
   const resto = new THREE.Mesh(cuerpo(D.resto), mdf);
   resto.rotation.x = -Math.PI / 2;
@@ -461,18 +495,20 @@ export function montarEscena({ lienzo, secciones, datos: D, letra, quieto, alAva
     const afuera = (1 - entre(t, 3.46, 3.8)) * 150; // la plancha entra deslizando
     resto.visible = t > 3.45;
     resto.position.x = TABLERO.x - 50 + afuera;
-    const arma = (t - 5.42) / 0.86;
-    for (const p of P) {
+    const arma = [(t - 5.42) / 0.58, (t - 6.42) / 0.52];
+    const avance = lim((t - 4.55) / 0.82) * 1.04;
+    P.forEach((p, i) => {
+      const { t0, t1 } = cortes[i];
+      mQuemado[i].opacity = t < 3 ? 1 : lim((avance - t0) / (t1 - t0));
       p.solido.visible = t < 1 || t > 3.45;
       if (t < 3) {
         p.solido.position.copy(p.casa.p);
         p.solido.quaternion.copy(p.casa.q);
       } else {
-        viaje(p.solido, p.plancha, p.casa, lim((arma - p.turno * 0.68) / 0.32), 13);
+        viaje(p.solido, p.plancha, p.casa, lim((arma[p.tanda] - p.orden * 0.64) / 0.36), 13);
         p.solido.position.x += afuera;
       }
-    }
-    const avance = lim((t - 4.55) / 0.82) * 1.04;
+    });
     tinta.avance.value = avance;
     tinta.ver.value = entre(t, 4.2, 4.45) * (1 - entre(t, 5.4, 5.6));
     lineas.visible = tinta.ver.value > 0.01;
@@ -488,7 +524,7 @@ export function montarEscena({ lienzo, secciones, datos: D, letra, quieto, alAva
 
   function mirar(ms: number) {
     const [, g0, h0, d0, x0, y0, z0] = tomaEn(t, TOMAS);
-    const mece = quieto ? 0 : Math.sin(ms / 4200) * 5 * (1 - entre(t, 0.2, 0.6) + entre(t, 6.3, 6.5)) - mouse * 4;
+    const mece = quieto ? 0 : Math.sin(ms / 4200) * 5 * (1 - entre(t, 0.2, 0.6) + entre(t, 7.1, 7.3)) - mouse * 4;
     const enPlancha = entre(t, 3.6, 3.9) * (1 - entre(t, 5.5, 5.9));
     const lejos = d0 * (angosta
       ? Math.max(1, 0.98 / C.aspect) * (0.92 + 0.2 * enPlancha)
@@ -513,7 +549,7 @@ export function montarEscena({ lienzo, secciones, datos: D, letra, quieto, alAva
     antes = ms;
     const meta = puntoDelRecorrido(scrollY, altos);
     // Al principio y al final la maqueta se mece; en el resto, si nada cambió no se dibuja.
-    const viva = !quieto && (t < 0.6 || t > 6.2);
+    const viva = !quieto && (t < 0.6 || t > 7);
     const firma = `${meta},${quiere.toFixed(2)},${mouse.toFixed(3)}`;
     if (!sucio && !viva && firma === ultima && t === meta && Math.abs(quiere - giro) < 0.01) return;
     sucio = false;
@@ -527,7 +563,7 @@ export function montarEscena({ lienzo, secciones, datos: D, letra, quieto, alAva
     const baja = entre(t, 0.3, 0.92), y = 18.6 - baja * 19.6;
     corteMdf.constant = y;
     corteModelo.constant = t > 3.4 ? 999 : -y;
-    for (const m of mdf) m.clippingPlanes = t < 1.2 ? [corteMdf] : null;
+    for (const m of [...mdf, ...mQuemado]) m.clippingPlanes = t < 1.2 ? [corteMdf] : null;
     barrido.visible = baja > 0.001 && baja < 0.999;
     barrido.position.y = y;
 

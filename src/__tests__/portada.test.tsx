@@ -51,8 +51,8 @@ describe("Portada", () => {
     await vi.waitFor(() => expect(montarEscena).toHaveBeenCalledTimes(1));
     const textos = [...container.querySelectorAll<HTMLElement>("[data-texto]")];
     for (const el of textos) el.getBoundingClientRect = () => ({ top: -400 }) as DOMRect;
-    montarEscena.mock.calls[0][0].alAvanzar(7, { alto: 800, angosta: false });
-    expect(textos.map((el) => Number(el.style.opacity) === 1)).toEqual([false, false, false, false, false, false, true]);
+    montarEscena.mock.calls[0][0].alAvanzar(8, { alto: 800, angosta: false });
+    expect(textos.map((el) => Number(el.style.opacity) === 1)).toEqual([false, false, false, false, false, false, false, true]);
   });
 
   it("cada paso de arriba lleva a una sección que existe", () => {
@@ -62,10 +62,10 @@ describe("Portada", () => {
     for (const a of pasos) expect(container.querySelector(a.getAttribute("href")!)).not.toBeNull();
   });
 
-  it("le pasa a la escena las siete secciones y la desarma al salir", async () => {
+  it("le pasa a la escena las ocho secciones y la desarma al salir", async () => {
     const { unmount } = render(<LandingPage />);
     await vi.waitFor(() => expect(montarEscena).toHaveBeenCalledTimes(1));
-    expect(montarEscena.mock.calls[0][0].secciones.map((s: HTMLElement) => s.id)).toEqual(["inicio", "subir", "revisar", "arma", "planchas", "descarga", "maqueta"]);
+    expect(montarEscena.mock.calls[0][0].secciones.map((s: HTMLElement) => s.id)).toEqual(["inicio", "subir", "revisar", "arma", "planchas", "descarga", "adentro", "maqueta"]);
     unmount();
     expect(desarmar).toHaveBeenCalledTimes(1);
   });
@@ -76,7 +76,7 @@ describe("Portada", () => {
     const { container } = render(<LandingPage />);
     await vi.waitFor(() => expect(container.querySelector('img[src="/images/maqueta.svg"]')).not.toBeNull());
     expect(container.querySelector("canvas")).toBeNull();
-    expect(screen.getAllByRole("heading")).toHaveLength(7);
+    expect(screen.getAllByRole("heading")).toHaveLength(8);
   });
 
   it("con el cobro apagado no habla de precios; prendido, sí", () => {
@@ -98,12 +98,12 @@ describe("Línea de tiempo de la portada", () => {
   it("los pasos se encienden uno detrás del otro", () => {
     PASOS.slice(1).forEach((p, i) => expect(p.de).toBe(PASOS[i].a));
     expect(PASOS.map((_, i) => encendido(0, i))).toEqual([0, 0, 0, 0, 0]);
-    expect(PASOS.map((_, i) => encendido(6.3, i))).toEqual([1, 1, 1, 1, 1]);
+    expect(PASOS.map((_, i) => encendido(7.2, i))).toEqual([1, 1, 1, 1, 1]);
   });
 
   it("la cámara no pega saltos", () => {
     const lista = tomas({ x: 0, y: 5, z: 0 }, { x: 74, z: -46 });
-    for (let t = 0; t < 7; t += 0.005) {
+    for (let t = 0; t < 8; t += 0.005) {
       const a = tomaEn(t, lista), b = tomaEn(t + 0.005, lista);
       a.slice(1).forEach((x, i) => expect(Math.abs(b[i + 1] - x)).toBeLessThan(3));
     }

@@ -1,4 +1,4 @@
-// La línea de tiempo de la portada. `t` es el número de sección: 0 el inicio, 1 «Subís tu modelo»… 6 «Y encaja»; 2,5 es a mitad de camino.
+// La línea de tiempo de la portada. `t` es el número de sección: 0 el inicio, 1 «Subís tu modelo»… 7 «Y encaja»; 2,5 es a mitad de camino.
 
 export const lim = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const suave = (x: number) => {
@@ -22,7 +22,7 @@ export const PASOS = [
   { id: "revisar", nombre: "Revisar y armar", de: 1.5, a: 3.66 },
   { id: "planchas", nombre: "Planchas", de: 3.66, a: 4.6 },
   { id: "descarga", nombre: "Descarga", de: 4.6, a: 5.5 },
-  { id: "maqueta", nombre: "Tu maqueta", de: 5.5, a: 6.25 },
+  { id: "maqueta", nombre: "Tu maqueta", de: 5.5, a: 7.1 },
 ] as const;
 
 export const encendido = (t: number, i: number) => lim((t - PASOS[i].de) / (PASOS[i].a - PASOS[i].de));
@@ -39,7 +39,8 @@ export function tomas(esquina: { x: number; y: number; z: number }, plancha: { x
     [3.36, -40, 30, 96, 0, 7.5, 0], [3.52, -34, 32, 100, 0, 7.5, 0],
     [3.9, -2, 60, 208, px - 3, 0, pz + 2], [4.5, 0, 62, 202, px - 3, 0, pz + 2],
     [4.95, 2, 52, 198, px - 5, 0, pz + 2], [5.36, 4, 50, 196, px - 5, 0, pz + 2],
-    [5.8, -14, 34, 178, 28, 4, -20], [6.22, -38, 23, 95, 0, 7, 0], [7, -46, 21, 93, 0, 7, 0],
+    [5.72, -16, 38, 172, 28, 4, -20], [6.02, -40, 48, 94, 0, 4, 0], [6.36, -50, 46, 92, 0, 4, 0],
+    [6.95, -38, 23, 95, 0, 7, 0], [8, -46, 21, 93, 0, 7, 0],
   ];
 }
 

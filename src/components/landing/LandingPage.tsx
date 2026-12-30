@@ -182,6 +182,13 @@ export default function LandingPage() {
           </div>
         </section>
 
+        <section id="adentro" data-seccion data-alto="medio" className={e.seccion}>
+          <div className={e.texto} data-texto>
+            <h2>La cara quemada queda adentro</h2>
+            <p>El láser quema una cara. Espejamos las piezas para que quede del lado de adentro y la maqueta se vea limpia por fuera.</p>
+          </div>
+        </section>
+
         <section id="maqueta" data-seccion data-alto="final" className={e.seccion}>
           <div className={e.texto} data-texto>
             <h2>Y encaja</h2>
