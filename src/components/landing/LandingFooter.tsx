@@ -16,22 +16,6 @@ export default function LandingFooter() {
           <p className="font-semibold text-sm">Eficiencia2D</p>
         </div>
 
-        <div className="flex flex-col items-center gap-2 text-center">
-          <p className="text-xs text-base-content/50">Una aplicación hecha por</p>
-          <div className="flex items-center gap-2.5">
-            <img
-              src="/images/ideas_haus_sinFondo.svg"
-              alt=""
-              width={148}
-              height={52}
-              className="h-10 md:h-11 w-auto opacity-95"
-            />
-            <span className="text-base md:text-lg font-bold tracking-tight text-base-content/90">
-              IdeasHaus
-            </span>
-          </div>
-        </div>
-
         <div className="flex flex-col items-center gap-3 text-xs md:items-end">
           <Contacto className="text-center text-base-content/70 md:text-right" />
           <div className="flex gap-4 text-base-content/45">
