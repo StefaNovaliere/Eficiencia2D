@@ -3,6 +3,7 @@
 import UploadForm from "@/components/UploadForm";
 import ProbetaCard from "@/components/ProbetaCard";
 import Tapete from "@/components/Tapete";
+import Contacto from "@/components/Contacto";
 import { useProjectContext } from "@/context/ProjectContext";
 import { usePago } from "@/core/pago";
 
@@ -31,6 +32,7 @@ export default function AppHomePage() {
             ? "No necesitás cuenta para revisar tu modelo. Hace falta para descargar los archivos de corte y para guardar tus proyectos."
             : "No necesitás cuenta para generar tus planos. Creá una sólo si querés guardar tus proyectos y seguir desde otro dispositivo."}
         </p>
+        <Contacto className="mt-6 text-right text-sm text-base-content/70" />
       </section>
     </main>
   );
