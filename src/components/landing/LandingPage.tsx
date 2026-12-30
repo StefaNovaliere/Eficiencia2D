@@ -126,7 +126,7 @@ export default function LandingPage() {
       <main className={e.recorrido}>
         <section id="inicio" data-seccion data-alto="inicio" className={e.seccion}>
           <div className={e.texto} data-texto>
-            <h1>Tu modelo 3D, hecho maqueta</h1>
+            <h1 className="e2d-titular">Tu modelo 3D, hecho maqueta</h1>
             <p>Subís el .obj, te decimos si arma antes de cortar y bajás las planchas para el láser.</p>
             <div className={e.botones}>
               <Link href={CTA_HREF} className={e.principal}>
@@ -142,7 +142,7 @@ export default function LandingPage() {
 
         <section id="subir" data-seccion className={e.seccion}>
           <div className={e.texto} data-texto>
-            <h2>Subís tu modelo</h2>
+            <h2 className="e2d-titular">Subís tu modelo</h2>
             <p>El .obj que exportás de SketchUp, Revit, Rhino o Blender. Elegís la escala y el material.</p>
             <p className={e.dato}>
               Esta casa, a <b>1:50</b> en <b>MDF de 3&nbsp;mm</b>, mide <b>28&nbsp;×&nbsp;33&nbsp;cm</b>.
@@ -152,7 +152,7 @@ export default function LandingPage() {
 
         <section id="revisar" data-seccion className={e.seccion}>
           <div className={e.texto} data-texto>
-            <h2>Lo separamos en piezas</h2>
+            <h2 className="e2d-titular">Lo separamos en piezas</h2>
             <p>Cada pared, cada losa y cada techo pasa a ser una pieza con su código, su espesor y sus ventanas.</p>
             <p className={e.dato}>
               <b>32 piezas</b>. Las que no quieras cortar, las sacás.
@@ -162,21 +162,21 @@ export default function LandingPage() {
 
         <section id="arma" data-seccion data-alto="largo" className={e.seccion}>
           <div className={e.texto} data-texto>
-            <h2>Te avisamos si no arma</h2>
+            <h2 className="e2d-titular">Te avisamos si no arma</h2>
             <p>Y si hay un problema en el modelo, te ofrecemos soluciones.</p>
           </div>
         </section>
 
         <section id="planchas" data-seccion className={e.seccion}>
           <div className={e.texto} data-texto>
-            <h2>Aprovechamos cada plancha</h2>
+            <h2 className="e2d-titular">Aprovechamos cada plancha</h2>
             <p>Las piezas se distribuyen solas para gastar menos material: las chicas van en los huecos de las grandes.</p>
           </div>
         </section>
 
         <section id="descarga" data-seccion className={e.seccion}>
           <div className={e.texto} data-texto>
-            <h2>Bajás los archivos y cortás</h2>
+            <h2 className="e2d-titular">Bajás los archivos y cortás</h2>
             <p>Un DXF listo para el láser, los planos en PDF y las instrucciones para cortarlo.</p>
             <p className={e.dato}>Con una cuenta, seguís tu proyecto desde cualquier dispositivo.</p>
           </div>
@@ -184,14 +184,14 @@ export default function LandingPage() {
 
         <section id="adentro" data-seccion data-alto="medio" className={e.seccion}>
           <div className={e.texto} data-texto>
-            <h2>La cara quemada queda adentro</h2>
+            <h2 className="e2d-titular">La cara quemada queda adentro</h2>
             <p>El láser quema una cara. Espejamos las piezas para que quede del lado de adentro y la maqueta se vea limpia por fuera.</p>
           </div>
         </section>
 
         <section id="maqueta" data-seccion data-alto="final" className={e.seccion}>
           <div className={e.texto} data-texto>
-            <h2>Y encaja</h2>
+            <h2 className="e2d-titular">Y encaja</h2>
             <p>Esta casa la cortamos en MDF de 3&nbsp;mm y se armó entera. Probá con la tuya.</p>
             <div className={e.botones}>
               <Link href={CTA_HREF} className={e.principal}>

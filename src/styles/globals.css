@@ -176,6 +176,14 @@
   color: #afc8bc;
 }
 
+/* Títulos grandes. Es muy ancha: sólo de 24 px para arriba, nunca en textos ni botones. */
+.e2d-titular {
+  font-family: var(--font-titulares), var(--font-e2d), sans-serif;
+  font-weight: 800;
+  font-variant-numeric: lining-nums;
+  letter-spacing: -0.02em;
+}
+
 .e2d-tapete {
   background-color: var(--tapete, var(--color-base-200));
   background-image:

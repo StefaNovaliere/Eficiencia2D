@@ -13,7 +13,7 @@ export default function AppHomePage() {
   return (
     <main className="e2d-app-home flex flex-col pb-[var(--flow-bar-h,4.5rem)] lg:min-h-[calc(100dvh-4.25rem)] lg:flex-row">
       <Tapete className="lg:flex-1">
-        <h1 className="mx-5 mt-4 max-w-[13em] text-3xl font-bold leading-[1.1] md:mx-10 md:mt-9 md:text-[2.75rem]">
+        <h1 className="e2d-titular mx-5 mt-4 max-w-[15em] text-2xl leading-[1.12] md:mx-10 md:mt-9 md:text-[2.1rem]">
           De tu modelo 3D a las planchas para el láser
         </h1>
         <p className="mx-5 mb-5 mt-3 max-w-[34em] md:mx-10 md:text-lg">

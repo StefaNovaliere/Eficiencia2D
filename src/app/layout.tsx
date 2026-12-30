@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
-import { Overpass, Overpass_Mono } from "next/font/google";
+import { Overpass, Overpass_Mono, Syne } from "next/font/google";
 import "@/styles/globals.css";
 
 /*
  * Tipografía: Overpass, que viene de la señalética vial (seria y muy legible), y su versión
  * de ancho fijo para medidas y nombres de pieza. Se enganchan en `@theme` de globals.css.
+ *
+ * Los títulos grandes van en Syne extra negra (`.e2d-titular`). El dueño eligió Solvetica (30/12),
+ * que se vende: ésta es la libre que más se le parece. Con la licencia web comprada, alcanza con
+ * cambiar `titulares` por `localFont({ src: "…", variable: "--font-titulares" })`.
  */
 const sans = Overpass({
   subsets: ["latin"],
@@ -17,6 +21,13 @@ const mono = Overpass_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "700"],
   variable: "--font-mono-e2d",
+  display: "swap",
+});
+
+const titulares = Syne({
+  subsets: ["latin"],
+  weight: ["800"],
+  variable: "--font-titulares",
   display: "swap",
 });
 import { AuthProvider } from "@/context/AuthContext";
@@ -64,7 +75,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" suppressHydrationWarning className={`${sans.variable} ${mono.variable}`}>
+    <html lang="es" suppressHydrationWarning className={`${sans.variable} ${mono.variable} ${titulares.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>

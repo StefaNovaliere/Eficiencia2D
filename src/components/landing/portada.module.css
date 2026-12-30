@@ -124,9 +124,9 @@
   justify-content: center;
   padding: calc(var(--barra) + 16px) 0 24px max(24px, 6vw);
 }
-.texto h1, .texto h2 { font-weight: 800; letter-spacing: -0.02em; line-height: 1.04; text-wrap: balance; }
-.texto h1 { font-size: clamp(38px, 5vw, 72px); }
-.texto h2 { font-size: clamp(32px, 3.9vw, 56px); }
+.texto h1, .texto h2 { line-height: 1.08; text-wrap: balance; }
+.texto h1 { font-size: clamp(32px, 3.7vw, 54px); }
+.texto h2 { font-size: clamp(28px, 3vw, 44px); }
 .texto p { margin-top: 18px; max-width: 24em; font-size: clamp(17px, 1.35vw, 20px); line-height: 1.5; text-wrap: pretty; }
 .texto .dato { margin-top: 14px; font-size: 16px; color: var(--suave); }
 .dato b { color: var(--tinta); }
@@ -169,8 +169,8 @@
   .ingresar { display: none; }
   .subir { min-height: 38px; padding: 0 12px; font-size: 14px; }
   .texto { width: 100%; justify-content: flex-end; padding: 0 20px 34px; }
-  .texto h1 { font-size: clamp(34px, 10vw, 46px); }
-  .texto h2 { font-size: clamp(29px, 8.4vw, 40px); }
+  .texto h1 { font-size: clamp(26px, 8vw, 38px); }
+  .texto h2 { font-size: clamp(24px, 7vw, 34px); }
   .texto p { margin-top: 12px; font-size: 17px; }
   .texto .dato { margin-top: 10px; font-size: 15px; }
   .botones { margin-top: 20px; }
