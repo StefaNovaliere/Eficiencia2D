@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Contacto from "@/components/Contacto";
 
 export default function LandingFooter() {
   return (
@@ -31,13 +32,16 @@ export default function LandingFooter() {
           </div>
         </div>
 
-        <div className="flex gap-4 text-xs text-base-content/45">
-          <Link href="/settings" className="hover:text-primary">
-            Configuración
-          </Link>
-          <Link href="/login" className="hover:text-primary">
-            Ingresar
-          </Link>
+        <div className="flex flex-col items-center gap-3 text-xs md:items-end">
+          <Contacto className="text-center text-base-content/70 md:text-right" />
+          <div className="flex gap-4 text-base-content/45">
+            <Link href="/settings" className="hover:text-primary">
+              Configuración
+            </Link>
+            <Link href="/login" className="hover:text-primary">
+              Ingresar
+            </Link>
+          </div>
         </div>
       </div>
     </footer>
